@@ -20,11 +20,24 @@ class ServerRunner(
     private val random: SecureRandom = SecureRandom(),
     private val acceptorFactory: (InetAddress, Int, Logger) -> ServerAcceptor = { addr, port, log ->
         TcpServerAcceptor(addr, port, log, args.sendBufferBytes)
-    }
+    },
+    private val onReady: (Int) -> Unit = {}
 ) : Closeable {
     private val lock = Any()
     private var guard: SessionGuard? = null
     private var closed = false
+
+    @Volatile
+    private var listeningPort: Int? = null
+
+    val boundPort: Int?
+        get() = listeningPort
+
+    val isRunning: Boolean
+        get() = synchronized(lock) { guard != null && !closed }
+
+    val hasActiveSession: Boolean
+        get() = synchronized(lock) { guard?.currentActiveSession != null }
 
     fun run() {
         val acceptor = acceptorFactory(args.bindAddress, args.port, logger)
@@ -46,10 +59,12 @@ class ServerRunner(
                 return
             }
             guard = sessionGuard
+            listeningPort = acceptor.localPort
         }
 
         stdout.println("READY port=${acceptor.localPort} nonce=$nonceHex")
         stdout.flush()
+        onReady(acceptor.localPort)
 
         try {
             sessionGuard.runAcceptLoop()
@@ -62,6 +77,7 @@ class ServerRunner(
         val toClose = synchronized(lock) {
             if (closed) return
             closed = true
+            listeningPort = null
             guard.also { guard = null }
         }
         toClose?.close()
