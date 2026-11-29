@@ -12,5 +12,7 @@
 - [adb-pairing-test-plan.md](adb-pairing-test-plan.md) - manual real-device test plan for Wireless Debugging QR/code pairing, dynamic ports and typed errors (`S07A`)
 - [adb-launch-test-plan.md](adb-launch-test-plan.md) - manual real-device test plan for `AdbLauncher`, Wi-Fi tunnel fallback, `PrepareRunner` and `DeviceStore` (`S07B`)
 - [adb-usb-test-plan.md](adb-usb-test-plan.md) - manual two-phone test plan for USB OTG transport, authorisation dialog, auto-fallback and target reboot recovery (`S07C`)
+- [host-checklist-test-plan.md](host-checklist-test-plan.md) - manual real-device test plan for `:app-host` `ChecklistEngine`, `HostStatus`, local status query and regression alerts (`S08A`)
+- [host-keepalive-test-plan.md](host-keepalive-test-plan.md) - `S08B` observed Android 16 (`M2101K6G`) checks and owner device test plan for `KeepAliveService`, `BootReceiver`, `PairingProvider`, and `BootStatus`
 - [dependencies.md](dependencies.md) - dependency, version and licence record (agents keep it current)
 - ../prompts/ - one prompt file per step and prompts/templates.md
