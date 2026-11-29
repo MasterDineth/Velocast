@@ -73,4 +73,27 @@
     <string name="notif_regression_single_body">%1$s switched off. %2$s</string>
     <!-- Notification body when multiple checklist items regress; %1$d is count, %2$s is first item title -->
     <string name="notif_regression_multi_body">%1$d required settings switched off, starting with %2$s.</string>
+
+    <!-- Notification channel name for persistent keep-alive foreground service -->
+    <string name="notif_channel_keepalive_name">Old phone keep-alive</string>
+    <!-- Notification channel description for persistent keep-alive foreground service -->
+    <string name="notif_channel_keepalive_description">Keeps this old phone reachable over Wi-Fi while charging or mirroring.</string>
+    <!-- Keep-alive notification title while a viewer session is actively streaming -->
+    <string name="keepalive_title_streaming">Mirroring to viewer</string>
+    <!-- Keep-alive notification body while a viewer session is actively streaming -->
+    <string name="keepalive_body_streaming">Holding low-latency Wi-Fi and wake lock for the active rescue session.</string>
+    <!-- Keep-alive notification title while plugged in and ready for rescue -->
+    <string name="keepalive_title_charging_ready">Old phone ready on charge</string>
+    <!-- Keep-alive notification body while plugged in and ready for rescue -->
+    <string name="keepalive_body_charging_ready">Holding low-latency Wi-Fi while charging so the viewer can connect anytime.</string>
+    <!-- Keep-alive notification title when unplugged and idle -->
+    <string name="keepalive_title_idle">Old phone standing by</string>
+    <!-- Keep-alive notification body when unplugged and idle -->
+    <string name="keepalive_body_idle">Unplugged and idle; Wi-Fi and wake locks are released to save battery.</string>
+    <!-- Keep-alive notification title when a required checklist item needs attention -->
+    <string name="keepalive_title_attention">Old phone needs attention</string>
+    <!-- Keep-alive notification body when a required checklist item needs attention -->
+    <string name="keepalive_body_attention">Open this app on the old phone to check why rescue readiness paused.</string>
+    <!-- Action button on the keep-alive notification to stop the foreground service -->
+    <string name="keepalive_action_stop">Stop keep-alive</string>
 </resources>

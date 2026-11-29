@@ -3,7 +3,7 @@
 Update this file whenever you stop. The owner will say "Continue" and you resume from here.
 
 ## Current step
-S08A — `:app-host` `ChecklistEngine`, `HostStatus` `StateFlow` + persistence, local socket/Binder status queries, removal of 2-second `su` polling, and high-importance regression notifications (complete on `step/S08a-host-checklist`, closing `PERF-06`).
+S08B — `:app-host` `KeepAliveService`, `BootReceiver`, `PairingProvider`, and `BootStatus` (complete on `step/S08b-host-keepalive`).
 
 ## Done
 - S01 — Restructure, toolchain and SDK 36 (merged in PR #2).
@@ -75,15 +75,21 @@ S08A — `:app-host` `ChecklistEngine`, `HostStatus` `StateFlow` + persistence, 
   - Added `ServerStatusClient` (`LocalSocketServerStatusClient`, `BinderServerStatusClient`, `CompositeServerStatusClient`, `ServerStatusProtocol`) and replaced the 2-second `su` / `/proc` polling in `DaemonController.isRunning` and `HostMainActivity`.
   - Added `RegressionNotifier` (`AndroidRegressionNotifier`) posting high-importance notifications on `velocast_host_regression` when satisfied items regress and clearing automatically upon recovery.
   - Added unit tests (`ChecklistItemsTest`, `ChecklistEngineAndStatusTest`, `RegressionNotificationTest`, `ServerStatusProtocolTest`) and manual device verification plan (`docs/host-checklist-test-plan.md`).
+- S08B — `:app-host` `KeepAliveService`, `BootReceiver`, `PairingProvider`, and `BootStatus` (complete on `step/S08b-host-keepalive`):
+  - Added `KeepAliveService` (`FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE`), `KeepAliveController`, `AndroidKeepAliveLockDriver` (`WIFI_MODE_FULL_LOW_LATENCY` + bounded `PARTIAL_WAKE_LOCK` held only while charging or session active, released immediately when unplugged and idle), `KeepAliveTelemetry` (`AndroidKeepAliveTelemetrySource`, `KeepAliveMetricsRecorder`), and power-state `BroadcastReceiver` + `HostMainActivity.onResume()` / `BOOT_COMPLETED` triggers.
+  - Added Direct-Boot-aware `BootReceiver` (`LOCKED_BOOT_COMPLETED` and `BOOT_COMPLETED`), `BootRecoveryJobService`, `BootRecoveryCoordinator` (10-minute `600_000 ms` capped exponential backoff, `adb_enabled=1` + `adb_wifi_enabled=1` write & readback verification, post-unlock launcher/keep-alive deferral when locked), `BootStatus`, and Device-Encrypted `SharedPreferencesBootStatusStore` wired into `HostStatus` / `HostStatusRepository`.
+  - Added `PairingProvider` (`content://com.mastersoft.velocast.host.pairing`), `PairingCallHandler` (allowing `setPairing` only for `uid 2000` or `uid 0` when unlocked AND pairing window open or no secret stored; storing via `HostSecretStore` from `S06`; rejecting & logging all else with `SecretRedactor`), and `PairingWindowController`.
+  - Added unit tests (`PairingProviderTest`, `BootReceiverAndRecoveryTest`, `KeepAliveServiceLifecycleTest`) and verified live on `6f8d1516` (`M2101K6G`, Android 16): `PairingProvider` `content call` stored `0600` `pairing_secret.vck` and rejected a subsequent closed-window call with `SecurityException`; `KeepAliveService` ran as `types=0x00000010` (`connectedDevice`), held `VeloCast:HostKeepAliveWake` + `VeloCast:HostKeepAliveWifi` (`type=4`) for ~81.5 s (`33.4 °C -> 33.5 °C`, `90% -> 90%`, `Thermal Status: 0`), and released both locks immediately on `dumpsys battery unplug` (hardware state restored with `dumpsys battery reset`).
+  - Documented observed measurements and owner device checks in `docs/host-keepalive-test-plan.md` and updated `docs/README.md`.
 
 ## Next
-- Proceed to S08B — Host app: `KeepAliveService`, `BootReceiver`, and `PairingProvider` (`step/S08b-host-keepalive`).
+- Proceed to S09 — Shizuku launcher (`step/S09-shizuku`).
 
 ## Open questions
 - None.
 
 ## Owner checks pending (needs a real phone)
-- Confirm on device (`S08A`): execute `docs/host-checklist-test-plan.md` (`M-S08A-01` through `M-S08A-05`) on a real old phone to verify instant persisted `HostStatus` hydration, zero `su` polling, `WRITE_SECURE_SETTINGS` direct repairs + OEM behaviour, Settings guide intents, and high-importance regression notifications.
+- Confirm on device (`S08B`): execute `docs/host-keepalive-test-plan.md` (`M-S08B-01` through `M-S08B-05`) on a real old phone to verify post-reboot wireless debugging recovery (unlocked and with a secure PIN/pattern lock `L10`), physical charger unplug/replug, and the full 1-hour on-charge `KeepAliveService` thermal/battery soak.
 - Confirm on device (`S07C`): execute `docs/adb-usb-test-plan.md` (`M-S07C-01` through `M-S07C-04`) across two physical Android phones with a USB OTG cable to confirm `CableDetected` -> `Authorising` -> `Ready`, `AUTH_EXPIRED` timeout & OTG-mouse retry, automatic Wi-Fi-to-USB `ADB_TUNNEL` session, and seamless reconnection when the old phone reboots while connected (both unlocked and with a secure PIN lock `L10`).
 - Confirm on device (`S07B`): execute `docs/adb-launch-test-plan.md` (`M-S07B-01` through `M-S07B-04`) against a real unrooted Android 11+ / Android 16 phone to confirm end-to-end launch/streaming, Wi-Fi tunnel fallback, all 5 `PrepareRunner` commands across target OEMs, and `EncryptedFileDeviceStore` persistence across restarts.
 - Confirm on device (`S07A`): execute `docs/adb-pairing-test-plan.md` (`M-S07A-01` through `M-S07A-06`) against an unrooted Android 11+ / Android 16 phone to verify QR pairing, 6-digit code pairing, Wireless Debugging toggle port re-discovery, `STLS` connect + `shell`/`push`, Keystore persistence across app restarts, and typed errors.
