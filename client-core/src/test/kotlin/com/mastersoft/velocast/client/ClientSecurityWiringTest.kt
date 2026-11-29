@@ -26,6 +26,7 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.nio.file.Files
 import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -63,9 +64,14 @@ class ClientSecurityWiringTest {
 
             ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { server ->
                 val serverError = AtomicReference<Throwable?>(null)
+                val scopeError = AtomicReference<Throwable?>(null)
                 val serverThread = startDeviceInfoServer(server, serverAuth, serverError)
                 val scopeJob = SupervisorJob()
-                val scope = CoroutineScope(scopeJob + Dispatchers.IO)
+                val scope = CoroutineScope(
+                    scopeJob + Dispatchers.IO + CoroutineExceptionHandler { _, t ->
+                        scopeError.compareAndSet(null, t)
+                    }
+                )
                 val engine = SessionEngine(
                     serverLauncher = fixedEndpointLauncher(server.localPort, clientAuth),
                     transport = MirrorClient(ioDispatcher = Dispatchers.IO),
@@ -89,7 +95,7 @@ class ClientSecurityWiringTest {
                     serverAuth.close()
                     serverThread.join(2_000L)
                 }
-                val err = serverError.get()
+                val err = serverError.get() ?: scopeError.get()
                 if (err != null) throw err
             }
         } finally {
@@ -248,8 +254,13 @@ class ClientSecurityWiringTest {
             }.apply { start() }
 
             val auth = HkdfAuthenticator(clientSecret)
+            val scopeError = AtomicReference<Throwable?>(null)
             val scopeJob = SupervisorJob()
-            val scope = CoroutineScope(scopeJob + Dispatchers.IO)
+            val scope = CoroutineScope(
+                scopeJob + Dispatchers.IO + CoroutineExceptionHandler { _, t ->
+                    scopeError.compareAndSet(null, t)
+                }
+            )
             val engine = SessionEngine(
                 serverLauncher = fixedEndpointLauncher(server.localPort, auth),
                 transport = MirrorClient(ioDispatcher = Dispatchers.IO),
@@ -276,7 +287,7 @@ class ClientSecurityWiringTest {
                 auth.close()
                 serverThread.join(2_000L)
             }
-            val err = serverError.get()
+            val err = serverError.get() ?: scopeError.get()
             if (err != null) throw err
         }
     }

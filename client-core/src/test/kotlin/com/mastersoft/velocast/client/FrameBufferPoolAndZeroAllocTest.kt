@@ -14,6 +14,8 @@ import com.mastersoft.velocast.protocol.testing.HmacTestAuthenticator
 import java.lang.management.ManagementFactory
 import java.net.InetAddress
 import java.net.ServerSocket
+import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -152,18 +154,28 @@ class FrameBufferPoolAndZeroAllocTest {
             val payloadSize = 1_024
 
             ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { server ->
-                val serverError = arrayOfNulls<Throwable>(1)
+                val serverError = AtomicReference<Throwable?>(null)
                 val serverThread = Thread {
                     try {
                         runPooledMockServer(server, auth, totalFrames, payloadSize)
                     } catch (t: Throwable) {
-                        serverError[0] = t
+                        serverError.compareAndSet(null, t)
                     }
                 }.apply { start() }
 
-                drivePooledClientSession(client, server.localPort, auth, totalFrames, payloadSize)
-                serverThread.join(5_000L)
-                if (serverError[0] != null) throw serverError[0]!!
+                try {
+                    drivePooledClientSession(
+                        client,
+                        server.localPort,
+                        auth,
+                        totalFrames,
+                        payloadSize
+                    )
+                } finally {
+                    serverThread.join(5_000L)
+                }
+                val err = serverError.get()
+                if (err != null) throw err
             }
 
             assertEquals(totalFrames.toLong(), framePool.pooledAcquireCount)
@@ -223,8 +235,13 @@ class FrameBufferPoolAndZeroAllocTest {
         totalFrames: Int,
         payloadSize: Int
     ) {
+        val scopeError = AtomicReference<Throwable?>(null)
         val scopeJob = SupervisorJob()
-        val scope = CoroutineScope(Dispatchers.IO + scopeJob)
+        val scope = CoroutineScope(
+            Dispatchers.IO + scopeJob + CoroutineExceptionHandler { _, t ->
+                scopeError.compareAndSet(null, t)
+            }
+        )
         val endpoint = ServerEndpoint("127.0.0.1", port, auth)
         try {
             client.connect(endpoint, readTimeoutMs = 5_000L, scope = scope)
@@ -263,5 +280,7 @@ class FrameBufferPoolAndZeroAllocTest {
                 scopeJob.cancelAndJoin()
             }
         }
+        val err = scopeError.get()
+        if (err != null) throw err
     }
 }

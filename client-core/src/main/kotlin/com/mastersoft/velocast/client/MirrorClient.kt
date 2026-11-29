@@ -393,13 +393,21 @@ private class InboundFrameReader(
         try {
             readLoop(reader, header)
         } catch (e: ProtocolException) {
-            if (!closing.get()) incomingFrames.send(ReadSignal.Failure(e))
+            if (!closing.get()) sendTerminalSignal(ReadSignal.Failure(e))
         } catch (e: IOException) {
-            if (!closing.get()) incomingFrames.send(ReadSignal.Failure(e))
+            if (!closing.get()) sendTerminalSignal(ReadSignal.Failure(e))
         } finally {
             reader.cipher?.close()
             reader.cipher = null
             incomingFrames.close()
+        }
+    }
+
+    private suspend fun sendTerminalSignal(signal: ReadSignal) {
+        try {
+            incomingFrames.send(signal)
+        } catch (_: ClosedSendChannelException) {
+            // Channel closed during concurrent teardown.
         }
     }
 
@@ -411,7 +419,7 @@ private class InboundFrameReader(
             }
             val hasNext = reader.readHeader(header)
             if (!hasNext) {
-                incomingFrames.send(ReadSignal.Eof)
+                sendTerminalSignal(ReadSignal.Eof)
                 break
             }
             val frame = readFramePayload(reader, header)
