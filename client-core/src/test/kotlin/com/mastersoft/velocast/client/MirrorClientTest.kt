@@ -16,6 +16,7 @@ import com.mastersoft.velocast.protocol.Pong
 import com.mastersoft.velocast.protocol.ProtocolV2
 import com.mastersoft.velocast.protocol.ServerHandshake
 import com.mastersoft.velocast.protocol.testing.HmacTestAuthenticator
+import java.io.IOException
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.SocketTimeoutException
@@ -176,6 +177,8 @@ class MirrorClientTest {
                         client.readFrame()
                     } catch (_: CancellationException) {
                         // Expected on cancellation
+                    } catch (_: IOException) {
+                        // SocketException: Socket closed can race ahead of CancellationException
                     }
                 }
 
