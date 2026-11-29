@@ -36,6 +36,7 @@ dependencies {
     implementation(project(":launcher-shizuku"))
     implementation(project(":launcher-root"))
     implementation(project(":designsystem"))
+    implementation(libs.shizuku.provider)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)
     implementation(libs.material)

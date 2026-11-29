@@ -204,6 +204,21 @@ class BinderServerStatusClient(
     }
 }
 
+/**
+ * Queries server status over an active Shizuku `ServerUserService` Binder proxy without spawning
+ * any shell process or touching `/proc`.
+ */
+class ShizukuServerStatusClient(
+    private val statusLineProvider: () -> String?,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+) : ServerStatusClient {
+
+    override suspend fun queryStatus(port: Int): ServerProcessState = withContext(ioDispatcher) {
+        val line = statusLineProvider() ?: return@withContext ServerProcessState.Stopped
+        ServerStatusProtocol.parseStatusLine(line, port)
+    }
+}
+
 /** Queries [primary] (e.g. Binder) first and falls back to [fallback] (e.g. local socket). */
 class CompositeServerStatusClient(
     private val primary: ServerStatusClient,

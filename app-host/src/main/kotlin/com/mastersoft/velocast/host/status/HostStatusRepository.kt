@@ -1,16 +1,17 @@
 package com.mastersoft.velocast.host.status
 
 import android.content.Context
+import android.content.pm.PackageManager
 import android.os.IBinder
 import android.util.Log
 import com.mastersoft.velocast.host.HostSecretStore
 import com.mastersoft.velocast.host.boot.AndroidUserUnlockProbe
 import com.mastersoft.velocast.host.boot.BootRecoveryCoordinator
 import com.mastersoft.velocast.host.boot.BootStatusStore
-import com.mastersoft.velocast.host.boot.DefaultBootLauncherStarter
 import com.mastersoft.velocast.host.boot.InMemoryBootStatusStore
 import com.mastersoft.velocast.host.boot.PostUnlockKeepAliveStarter
 import com.mastersoft.velocast.host.boot.SharedPreferencesBootStatusStore
+import com.mastersoft.velocast.host.boot.ShizukuBootLauncherStarter
 import com.mastersoft.velocast.host.checklist.AndroidGuideIntentFactory
 import com.mastersoft.velocast.host.checklist.AndroidSettingsReader
 import com.mastersoft.velocast.host.checklist.ChecklistEngine
@@ -25,6 +26,11 @@ import com.mastersoft.velocast.host.notification.RegressionNotifier
 import com.mastersoft.velocast.host.pairing.AndroidPairingAuditLogger
 import com.mastersoft.velocast.host.pairing.PairingCallHandler
 import com.mastersoft.velocast.host.pairing.PairingWindowController
+import com.mastersoft.velocast.launcher.shizuku.AndroidNsdServiceAdvertiser
+import com.mastersoft.velocast.launcher.shizuku.AndroidShizukuFacade
+import com.mastersoft.velocast.launcher.shizuku.ShizukuLauncher
+import com.mastersoft.velocast.launcher.shizuku.ShizukuState
+import com.mastersoft.velocast.launcher.shizuku.nextAction
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -51,6 +57,7 @@ class HostStatusRepository(
     private val statusStore: HostStatusStore,
     private val regressionNotifier: RegressionNotifier,
     private val bootStatusStore: BootStatusStore = InMemoryBootStatusStore(),
+    private val shizukuLauncher: ShizukuLauncher? = null,
     private val clock: () -> Long = System::currentTimeMillis,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) {
@@ -89,6 +96,10 @@ class HostStatusRepository(
                 previous.method
             }
 
+            val shizukuState = shizukuLauncher?.refreshState() ?: previous.shizukuState
+            val isMdnsAdvertising = shizukuLauncher?.isAdvertising?.value
+                ?: previous.isMdnsAdvertising
+
             val next = previous.copy(
                 readiness = engine.computeReadiness(snapshot.states),
                 checklistStates = snapshot.states,
@@ -97,6 +108,9 @@ class HostStatusRepository(
                 port = targetPort,
                 method = resolvedMethod,
                 serverState = serverState,
+                shizukuState = shizukuState,
+                shizukuNextAction = shizukuState.nextAction(),
+                isMdnsAdvertising = isMdnsAdvertising,
                 batteryPercent = battery?.levelPercent ?: previous.batteryPercent,
                 isCharging = battery?.isCharging ?: false,
                 bootStatus = bootStatusStore.load(),
@@ -145,19 +159,41 @@ class HostStatusRepository(
         statusStore.save(next)
     }
 
+    fun updateShizukuState(
+        state: ShizukuState,
+        isAdvertising: Boolean = _status.value.isMdnsAdvertising
+    ) {
+        val next = _status.value.copy(
+            shizukuState = state,
+            shizukuNextAction = state.nextAction(),
+            isMdnsAdvertising = isAdvertising,
+            updatedAtEpochMs = clock()
+        )
+        _status.value = next
+        statusStore.save(next)
+    }
+
     companion object {
         fun createDefault(
             context: Context,
             binderProvider: () -> IBinder? = { null },
             bootStatusStore: BootStatusStore =
-                SharedPreferencesBootStatusStore.createDeviceProtected(context)
+                SharedPreferencesBootStatusStore.createDeviceProtected(context),
+            shizukuLauncher: ShizukuLauncher? = null
         ): HostStatusRepository {
             val appContext = context.applicationContext
             val settingsReader = AndroidSettingsReader(appContext)
             val guideFactory = AndroidGuideIntentFactory(appContext.packageName)
             val engine = ChecklistEngine(settingsReader, guideFactory)
+            val shizukuStatusClient = if (shizukuLauncher != null) {
+                ShizukuServerStatusClient(statusLineProvider = {
+                    shizukuLauncher.queryStatusLine()
+                })
+            } else {
+                BinderServerStatusClient(binderProvider)
+            }
             val statusClient = CompositeServerStatusClient(
-                primary = BinderServerStatusClient(binderProvider),
+                primary = shizukuStatusClient,
                 fallback = LocalSocketServerStatusClient()
             )
             val store = SharedPreferencesHostStatusStore(appContext)
@@ -171,7 +207,8 @@ class HostStatusRepository(
                 serverStatusClient = statusClient,
                 statusStore = store,
                 regressionNotifier = notifier,
-                bootStatusStore = bootStatusStore
+                bootStatusStore = bootStatusStore,
+                shizukuLauncher = shizukuLauncher
             )
         }
     }
@@ -192,6 +229,9 @@ object HostAppServices {
     @Volatile
     private var coordinator: BootRecoveryCoordinator? = null
 
+    @Volatile
+    private var shizuku: ShizukuLauncher? = null
+
     val pairingWindowController: PairingWindowController = PairingWindowController()
 
     val keepAliveMetricsRecorder: KeepAliveMetricsRecorder = KeepAliveMetricsRecorder()
@@ -201,11 +241,16 @@ object HostAppServices {
             .also { bootStore = it }
     }
 
+    fun shizukuLauncher(context: Context): ShizukuLauncher = shizuku ?: synchronized(lock) {
+        shizuku ?: createShizukuLauncher(context.applicationContext).also { shizuku = it }
+    }
+
     fun statusRepository(context: Context): HostStatusRepository =
         repository ?: synchronized(lock) {
             repository ?: HostStatusRepository.createDefault(
                 context = context,
-                bootStatusStore = bootStatusStore(context)
+                bootStatusStore = bootStatusStore(context),
+                shizukuLauncher = shizukuLauncher(context)
             ).also { repository = it }
         }
 
@@ -225,17 +270,48 @@ object HostAppServices {
         )
     }
 
+    private fun createShizukuLauncher(appContext: Context): ShizukuLauncher {
+        val versionCode = resolveAppVersionCode(appContext)
+        val deviceIdStore = HostDeviceIdStore(appContext)
+        return ShizukuLauncher(
+            facade = AndroidShizukuFacade(appContext),
+            hostPackageName = appContext.packageName,
+            versionCode = versionCode,
+            advertiser = AndroidNsdServiceAdvertiser(appContext),
+            deviceIdProvider = { deviceIdStore.getOrCreateDeviceId() }
+        )
+    }
+
+    private fun resolveAppVersionCode(appContext: Context): Int = try {
+        @Suppress("DEPRECATION")
+        appContext.packageManager.getPackageInfo(appContext.packageName, 0)
+            .longVersionCode
+            .toInt()
+    } catch (_: PackageManager.NameNotFoundException) {
+        1
+    }
+
     private fun createBootCoordinator(appContext: Context): BootRecoveryCoordinator {
         val settingsReader = AndroidSettingsReader(appContext)
+        val launcher = shizukuLauncher(appContext)
         val statusClient = CompositeServerStatusClient(
-            primary = BinderServerStatusClient({ null }),
+            primary = ShizukuServerStatusClient(statusLineProvider = {
+                launcher.queryStatusLine()
+            }),
             fallback = LocalSocketServerStatusClient()
+        )
+        val launcherStarter = ShizukuBootLauncherStarter(
+            serverStatusClient = statusClient,
+            shizukuLauncher = launcher,
+            pairingSecretProvider = {
+                HostSecretStore(appContext).getSecret(HostSecretStore.PAIRING_SECRET_ALIAS)
+            }
         )
         return BootRecoveryCoordinator(
             settingsReader = settingsReader,
             bootStatusStore = bootStatusStore(appContext),
             userUnlockProbe = AndroidUserUnlockProbe(appContext),
-            launcherStarter = DefaultBootLauncherStarter(statusClient),
+            launcherStarter = launcherStarter,
             postUnlockStarter = PostUnlockKeepAliveStarter { port ->
                 backgroundScope.launch {
                     val refreshed = statusRepository(appContext).refresh(port)

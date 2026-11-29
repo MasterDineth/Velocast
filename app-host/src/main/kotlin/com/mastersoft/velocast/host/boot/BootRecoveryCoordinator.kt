@@ -327,14 +327,25 @@ private object BootAttemptEvaluator {
         val secureSettingsState = settingsReader.hasWriteSecureSettings()
         val wifiConnected = settingsReader.readWifiState().isConnected == true
         return when {
-            secureSettingsState == false -> BootOutcomeFactory.missingPermissionOutcome(
-                attemptNumber,
-                elapsedMs,
-                epochMs,
-                trigger,
-                unlocked,
-                wifiConnected
-            )
+            secureSettingsState == false -> {
+                val (launcherResult, launcherDetail) = if (
+                    configuredLauncher == HostLaunchMethod.SHIZUKU && unlocked
+                ) {
+                    launcherStarter.startLauncher(configuredLauncher, port)
+                } else {
+                    LauncherBootResult.NOT_APPLICABLE to ""
+                }
+                BootOutcomeFactory.missingPermissionOutcome(
+                    attemptNumber = attemptNumber,
+                    elapsedMs = elapsedMs,
+                    epochMs = epochMs,
+                    trigger = trigger,
+                    unlocked = unlocked,
+                    wifiConnected = wifiConnected,
+                    launcherResult = launcherResult,
+                    launcherDetail = launcherDetail.takeIf { it.isNotBlank() }
+                )
+            }
 
             secureSettingsState != true -> BootOutcomeFactory.unreadablePermissionOutcome(
                 attemptNumber,
@@ -476,24 +487,38 @@ private object BootOutcomeFactory {
         epochMs: Long,
         trigger: BootTrigger,
         unlocked: Boolean,
-        wifiConnected: Boolean
-    ): AttemptOutcome = AttemptOutcome.ImmediateFailure(
-        entry = BootAttemptEntry(
-            attemptNumber = attemptNumber,
-            elapsedMs = elapsedMs,
-            timestampEpochMs = epochMs,
-            trigger = trigger,
-            userUnlocked = unlocked,
-            wifiConnected = wifiConnected,
-            hasWriteSecureSettings = false,
-            wroteAdbEnabled = false,
-            wroteAdbWifiEnabled = false,
-            verifiedAdbWifiEnabled = false,
-            outcomeDetail = BootFailureReason.MISSING_WRITE_SECURE_SETTINGS.defaultSummary
-        ),
-        reason = BootFailureReason.MISSING_WRITE_SECURE_SETTINGS,
-        detail = BootFailureReason.MISSING_WRITE_SECURE_SETTINGS.defaultSummary
-    )
+        wifiConnected: Boolean,
+        launcherResult: LauncherBootResult = LauncherBootResult.NOT_APPLICABLE,
+        launcherDetail: String? = null
+    ): AttemptOutcome {
+        val baseDetail = BootFailureReason.MISSING_WRITE_SECURE_SETTINGS.defaultSummary
+        val entryDetail = if (launcherResult != LauncherBootResult.NOT_APPLICABLE &&
+            !launcherDetail.isNullOrBlank()
+        ) {
+            "$baseDetail launcher=$launcherResult ($launcherDetail)"
+        } else {
+            baseDetail
+        }
+        return AttemptOutcome.ImmediateFailure(
+            entry = BootAttemptEntry(
+                attemptNumber = attemptNumber,
+                elapsedMs = elapsedMs,
+                timestampEpochMs = epochMs,
+                trigger = trigger,
+                userUnlocked = unlocked,
+                wifiConnected = wifiConnected,
+                hasWriteSecureSettings = false,
+                wroteAdbEnabled = false,
+                wroteAdbWifiEnabled = false,
+                verifiedAdbWifiEnabled = false,
+                outcomeDetail = entryDetail
+            ),
+            reason = BootFailureReason.MISSING_WRITE_SECURE_SETTINGS,
+            detail = baseDetail,
+            launcherResult = launcherResult,
+            launcherDetail = launcherDetail
+        )
+    }
 
     fun unreadablePermissionOutcome(
         attemptNumber: Int,
@@ -681,7 +706,9 @@ private sealed interface AttemptOutcome {
     data class ImmediateFailure(
         override val entry: BootAttemptEntry,
         val reason: BootFailureReason,
-        val detail: String
+        val detail: String,
+        val launcherResult: LauncherBootResult = LauncherBootResult.NOT_APPLICABLE,
+        val launcherDetail: String? = null
     ) : AttemptOutcome {
         override fun terminalStatus(
             trigger: BootTrigger,
@@ -703,7 +730,9 @@ private sealed interface AttemptOutcome {
             nowEpoch = nowEpoch,
             elapsedSinceBootRun = elapsedSinceBootRun,
             reason = reason,
-            detail = detail
+            detail = detail,
+            launcherResult = launcherResult,
+            launcherDetail = launcherDetail
         )
     }
 
@@ -751,24 +780,28 @@ private fun buildFailureStatus(
     nowEpoch: Long,
     elapsedSinceBootRun: Long,
     reason: BootFailureReason,
-    detail: String
-): BootStatus = BootStatus(
-    phase = BootPhase.FAILED,
-    lastTrigger = trigger,
-    userUnlocked = unlocked,
-    wirelessDebuggingRestored = false,
-    recoveryDurationMs = elapsedSinceBootRun,
-    failureReason = reason,
-    failureDetail = detail,
-    configuredLauncher = configuredLauncher,
-    launcherResult = if (!unlocked) {
-        LauncherBootResult.DEFERRED_UNTIL_UNLOCK
-    } else {
-        LauncherBootResult.NOT_APPLICABLE
-    },
-    launcherDetail = null,
-    attemptCount = attemptNumber,
-    attempts = attempts,
-    startedAtElapsedMs = startElapsed,
-    updatedAtEpochMs = nowEpoch
-)
+    detail: String,
+    launcherResult: LauncherBootResult = LauncherBootResult.NOT_APPLICABLE,
+    launcherDetail: String? = null
+): BootStatus {
+    val resolvedLauncherResult = when {
+        !unlocked -> LauncherBootResult.DEFERRED_UNTIL_UNLOCK
+        else -> launcherResult
+    }
+    return BootStatus(
+        phase = BootPhase.FAILED,
+        lastTrigger = trigger,
+        userUnlocked = unlocked,
+        wirelessDebuggingRestored = false,
+        recoveryDurationMs = elapsedSinceBootRun,
+        failureReason = reason,
+        failureDetail = detail,
+        configuredLauncher = configuredLauncher,
+        launcherResult = resolvedLauncherResult,
+        launcherDetail = launcherDetail,
+        attemptCount = attemptNumber,
+        attempts = attempts,
+        startedAtElapsedMs = startElapsed,
+        updatedAtEpochMs = nowEpoch
+    )
+}

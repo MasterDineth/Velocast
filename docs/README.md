@@ -14,5 +14,6 @@
 - [adb-usb-test-plan.md](adb-usb-test-plan.md) - manual two-phone test plan for USB OTG transport, authorisation dialog, auto-fallback and target reboot recovery (`S07C`)
 - [host-checklist-test-plan.md](host-checklist-test-plan.md) - manual real-device test plan for `:app-host` `ChecklistEngine`, `HostStatus`, local status query and regression alerts (`S08A`)
 - [host-keepalive-test-plan.md](host-keepalive-test-plan.md) - `S08B` observed Android 16 (`M2101K6G`) checks and owner device test plan for `KeepAliveService`, `BootReceiver`, `PairingProvider`, and `BootStatus`
+- [shizuku-launcher-test-plan.md](shizuku-launcher-test-plan.md) - manual real-device test plan for `:launcher-shizuku` (`ShizukuLauncher`, `ServerUserService`), `_velocast._tcp` mDNS discovery, and post-reboot Shizuku binder wait (`S09`)
 - [dependencies.md](dependencies.md) - dependency, version and licence record (agents keep it current)
 - ../prompts/ - one prompt file per step and prompts/templates.md

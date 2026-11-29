@@ -3,7 +3,7 @@
 Update this file whenever you stop. The owner will say "Continue" and you resume from here.
 
 ## Current step
-S08B — `:app-host` `KeepAliveService`, `BootReceiver`, `PairingProvider`, and `BootStatus` (complete on `step/S08b-host-keepalive`).
+S09 — Shizuku launcher (`:launcher-shizuku`, `:app-host`, `:protocol`, `:server-core`, `:client-core`) (complete on `step/S09-shizuku`).
 
 ## Done
 - S01 — Restructure, toolchain and SDK 36 (merged in PR #2).
@@ -81,14 +81,22 @@ S08B — `:app-host` `KeepAliveService`, `BootReceiver`, `PairingProvider`, and 
   - Added `PairingProvider` (`content://com.mastersoft.velocast.host.pairing`), `PairingCallHandler` (allowing `setPairing` only for `uid 2000` or `uid 0` when unlocked AND pairing window open or no secret stored; storing via `HostSecretStore` from `S06`; rejecting & logging all else with `SecretRedactor`), and `PairingWindowController`.
   - Added unit tests (`PairingProviderTest`, `BootReceiverAndRecoveryTest`, `KeepAliveServiceLifecycleTest`) and verified live on `6f8d1516` (`M2101K6G`, Android 16): `PairingProvider` `content call` stored `0600` `pairing_secret.vck` and rejected a subsequent closed-window call with `SecurityException`; `KeepAliveService` ran as `types=0x00000010` (`connectedDevice`), held `VeloCast:HostKeepAliveWake` + `VeloCast:HostKeepAliveWifi` (`type=4`) for ~81.5 s (`33.4 °C -> 33.5 °C`, `90% -> 90%`, `Thermal Status: 0`), and released both locks immediately on `dumpsys battery unplug` (hardware state restored with `dumpsys battery reset`).
   - Documented observed measurements and owner device checks in `docs/host-keepalive-test-plan.md` and updated `docs/README.md`.
+- S09 — Shizuku launcher (`:launcher-shizuku`, `:app-host`, `:protocol`, `:server-core`, `:client-core`) (complete on `step/S09-shizuku`):
+  - Recorded `dev.rikka.shizuku:api` (`13.1.5`, MIT) and `dev.rikka.shizuku:provider` (`13.1.5`, MIT) in `docs/dependencies.md` and `gradle/libs.versions.toml`; enabled `:launcher-shizuku` -> `:server-core` dependency in `build.gradle.kts` (`verifyModuleDependencies`).
+  - Added `VeloCastDiscoveryRecord` (`_velocast._tcp`, TXT keys `id`, `pv`, `m`) in `:protocol` (`VeloCastDiscoveryRecord.kt`) and Host-side `ServerLauncher` / `HostServerLaunchConfig` / `LaunchedServerEndpoint` + `ServerRunner.onReady` / `boundPort` / `isRunning` / `hasActiveSession` hooks in `:server-core`.
+  - Implemented `ShizukuLauncher : ServerLauncher` (`NotInstalled`, `NotRunning`, `PermissionNeeded`, `Ready`), `ShizukuFacade` / `AndroidShizukuFacade` (binder received/dead + permission listeners, `UserService` binding without deprecated `newProcess`), `IServerUserService.aidl`, `ServerUserService` + Context-free `ServerUserServiceRuntime` (delivering `PAIRING_SECRET` strictly via Binder memory, never argv, with clean `destroy()` shutdown), and `AndroidNsdServiceAdvertiser` (`_velocast._tcp`).
+  - Added viewer-side `_velocast._tcp` discovery and endpoint resolution (`VeloCastMdnsDiscovery`, `AndroidVeloCastNsdBackend`, `HostEndpointResolver`, `HostDirectServerLauncher`) in `:client-core` preferring live discovery results over stored IPs.
+  - Integrated Shizuku state, exact next action, in-app guidance + setup/download links (without blocking ADB), `ShizukuServerStatusClient`, `HostDeviceIdStore`, `ShizukuProvider` manifest entry, and post-boot binder wait with capped exponential back-off (`ShizukuBootLauncherStarter`, `BootRecoveryCoordinator`, `HostStatusRepository`, `HostMainActivity`) into `:app-host`.
+  - Added unit tests (`VeloCastDiscoveryRecordTest`, `ShizukuLauncherStateMachineTest`, `ServerRunnerContextFreeTest`, `VeloCastDiscoveryAndResolverTest`, `ShizukuHostIntegrationTest`) and real-device test plan (`docs/shizuku-launcher-test-plan.md`).
 
 ## Next
-- Proceed to S09 — Shizuku launcher (`step/S09-shizuku`).
+- Proceed to S10 — Root launcher (`step/S10-root`).
 
 ## Open questions
 - None.
 
 ## Owner checks pending (needs a real phone)
+- Confirm on device (`S09`): execute `docs/shizuku-launcher-test-plan.md` (`M-S09-01` through `M-S09-04`) on a real old phone with Shizuku installed (standard and/or start-on-boot fork) to verify all 4 Shizuku states, `uid 2000` `ServerUserService` launch & `destroy()`, `_velocast._tcp` discovery preference over stale stored IP, and post-reboot binder wait.
 - Confirm on device (`S08B`): execute `docs/host-keepalive-test-plan.md` (`M-S08B-01` through `M-S08B-05`) on a real old phone to verify post-reboot wireless debugging recovery (unlocked and with a secure PIN/pattern lock `L10`), physical charger unplug/replug, and the full 1-hour on-charge `KeepAliveService` thermal/battery soak.
 - Confirm on device (`S07C`): execute `docs/adb-usb-test-plan.md` (`M-S07C-01` through `M-S07C-04`) across two physical Android phones with a USB OTG cable to confirm `CableDetected` -> `Authorising` -> `Ready`, `AUTH_EXPIRED` timeout & OTG-mouse retry, automatic Wi-Fi-to-USB `ADB_TUNNEL` session, and seamless reconnection when the old phone reboots while connected (both unlocked and with a secure PIN lock `L10`).
 - Confirm on device (`S07B`): execute `docs/adb-launch-test-plan.md` (`M-S07B-01` through `M-S07B-04`) against a real unrooted Android 11+ / Android 16 phone to confirm end-to-end launch/streaming, Wi-Fi tunnel fallback, all 5 `PrepareRunner` commands across target OEMs, and `EncryptedFileDeviceStore` persistence across restarts.
