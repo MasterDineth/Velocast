@@ -361,7 +361,7 @@ Recommendation: Add LICENSE (needed before sharing), docs/protocol.md, docs/trou
 
 ---
 
-## Findings traceability (`S00`–`S07C`)
+## Findings traceability (`S00`–`S08A`)
 
 | Finding | Status | Evidence / Where closed |
 | --- | --- | --- |
@@ -386,6 +386,7 @@ Recommendation: Add LICENSE (needed before sharing), docs/protocol.md, docs/trou
 | `PERF-02` | Closed (`S04B`) | Capacity-6 `DROP_OLDEST` `VideoFrameQueue` with `< 50 ms` measured recovery after 1 s stall (`VideoDecoderInstrumentedTest`). |
 | `PERF-03` | Closed (`S03A`, `S04B`) | Zero-allocation touch arrays in `InputInjector` and `FrameBufferPool` / `ControlPacketPool` in `:client-core` (`TouchStateMachineTest`, `FrameBufferPoolAndZeroAllocTest`). |
 | `PERF-04` | Closed (`S03B`) | Explicit `CBR`/`VBR`, `KEY_MAX_B_FRAMES = 0`, constrained baseline profile, and sync-frame headers (`EncoderSettingsAndNalTest`). |
+| `PERF-06` | Closed (`S08A`) | Removed the 2-second `su` / `/proc` polling loop from `HostMainActivity` and `DaemonController.isRunning`; status now comes from the in-process `ChecklistEngine` / `HostStatusRepository` `StateFlow` and `LocalSocketServerStatusClient` / `BinderServerStatusClient`. |
 | `PERF-07` | Closed (`S04B`) | Asynchronous `MediaCodec.Callback` decoder with dedicated render thread (`VideoDecoderTest`). |
 | `PERF-08` | Plumbing closed (`S02`, `S03B`, `S04B`; camera benchmark in `S15`) | Monotonic `captureUs` + min-RTT `PING`/`PONG` clock offset + per-stage `SessionMetrics` (`SessionMetricsTest`). |
 | `PERF-09` | Closed (`S03B`) | Long GOP paired with on-demand `PARAMETER_KEY_REQUEST_SYNC_FRAME` (`EncoderSettingsAndNalTest`). |

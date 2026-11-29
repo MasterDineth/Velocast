@@ -3,7 +3,7 @@
 Update this file whenever you stop. The owner will say "Continue" and you resume from here.
 
 ## Current step
-S07C — USB OTG transport, permission/attach/detach handling, authorisation dialog (`AUTH_EXPIRED`), automatic Wi-Fi-to-USB fallback, and reboot recovery (complete on `step/S07c-usb`, completing `S07` and closing `SEC-04` for ADB Wi-Fi + USB OTG).
+S08A — `:app-host` `ChecklistEngine`, `HostStatus` `StateFlow` + persistence, local socket/Binder status queries, removal of 2-second `su` polling, and high-importance regression notifications (complete on `step/S08a-host-checklist`, closing `PERF-06`).
 
 ## Done
 - S01 — Restructure, toolchain and SDK 36 (merged in PR #2).
@@ -68,14 +68,22 @@ S07C — USB OTG transport, permission/attach/detach handling, authorisation dia
   - Added `AdbUsbController` and UI-facing `AdbUsbState` (`Disconnected`, `CableDetected`, `Authorising` with `VIEWER_USB_PERMISSION` and `DEVICE_ADB_APPROVAL`, `Ready`) (`AdbUsbState.kt`, `AdbUsbController.kt`), package-explicit `PendingIntent` + `RECEIVER_NOT_EXPORTED` hotplug/permission broadcasts, `AdbAuthorizationRequiredException` + `AdbOperationStage.USB_CONNECT` mapping unapproved/expired target prompts to `AUTH_EXPIRED`, and reboot detach/re-enumeration correlation across new USB bus addresses.
   - Wired `AdbClient.usb` (`InHouseAdbClient`, `AdbClientFactory`) and `AdbLauncher` (`bindUsbReconnectTrigger`, automatic USB OTG selection when Wi-Fi debugging is unavailable and an ADB cable is attached, loopback `ADB_TUNNEL` data channel, and retryable `LINK_LOST` mapping across reboot boot-up gaps).
   - Added unit & integration tests (`AdbUsbTransportFramingTest`, `AdbUsbLifecycleAndLauncherTest`) and manual two-phone verification plan (`docs/adb-usb-test-plan.md`).
+- S08A — `:app-host` `ChecklistEngine`, `HostStatus`, local status query, and regression notifications (complete on `step/S08a-host-checklist`, closing `PERF-06`):
+  - Added `ChecklistEngine`, `ChecklistItem`, `ChecklistItemId`, `ItemState` (`Done`, `NeedsAction`, `Optional`, `Unknown`), `FixResult`, `SettingsReader` (`AndroidSettingsReader`), and `GuideIntentFactory` (`AndroidGuideIntentFactory`) covering all 12 items (`DEV_OPTIONS_ENABLED`, `USB_DEBUGGING`, `WIRELESS_DEBUGGING`, `NO_AUTH_TIMEOUT`, `STAY_AWAKE_WHILE_CHARGING`, `BATTERY_OPTIMISATION_OFF`, `NOTIFICATIONS_ALLOWED`, `SECURE_SETTINGS_GRANTED`, `BOOT_RECEIVER_READY`, `WIFI_CONNECTED`, `CHARGING_STATE`, `OPTIONAL_LAUNCHER_AVAILABLE`).
+  - Implemented direct `Settings.Global` fixes when `WRITE_SECURE_SETTINGS` is granted (always re-running `check()` after writing and returning `FixResult.Failed` if verification fails) and Settings guide `Intent` fallbacks otherwise.
+  - Added `HostStatus`, `HostReadiness`, `HostStatusStore` (`SharedPreferencesHostStatusStore` + `InMemoryHostStatusStore`), and `HostStatusRepository` exposing `StateFlow<HostStatus>` hydrated synchronously on launch.
+  - Added `ServerStatusClient` (`LocalSocketServerStatusClient`, `BinderServerStatusClient`, `CompositeServerStatusClient`, `ServerStatusProtocol`) and replaced the 2-second `su` / `/proc` polling in `DaemonController.isRunning` and `HostMainActivity`.
+  - Added `RegressionNotifier` (`AndroidRegressionNotifier`) posting high-importance notifications on `velocast_host_regression` when satisfied items regress and clearing automatically upon recovery.
+  - Added unit tests (`ChecklistItemsTest`, `ChecklistEngineAndStatusTest`, `RegressionNotificationTest`, `ServerStatusProtocolTest`) and manual device verification plan (`docs/host-checklist-test-plan.md`).
 
 ## Next
-- Proceed to S08 — Host app: Prepare and keep-alive (`step/S08-host-prepare`).
+- Proceed to S08B — Host app: `KeepAliveService`, `BootReceiver`, and `PairingProvider` (`step/S08b-host-keepalive`).
 
 ## Open questions
 - None.
 
 ## Owner checks pending (needs a real phone)
+- Confirm on device (`S08A`): execute `docs/host-checklist-test-plan.md` (`M-S08A-01` through `M-S08A-05`) on a real old phone to verify instant persisted `HostStatus` hydration, zero `su` polling, `WRITE_SECURE_SETTINGS` direct repairs + OEM behaviour, Settings guide intents, and high-importance regression notifications.
 - Confirm on device (`S07C`): execute `docs/adb-usb-test-plan.md` (`M-S07C-01` through `M-S07C-04`) across two physical Android phones with a USB OTG cable to confirm `CableDetected` -> `Authorising` -> `Ready`, `AUTH_EXPIRED` timeout & OTG-mouse retry, automatic Wi-Fi-to-USB `ADB_TUNNEL` session, and seamless reconnection when the old phone reboots while connected (both unlocked and with a secure PIN lock `L10`).
 - Confirm on device (`S07B`): execute `docs/adb-launch-test-plan.md` (`M-S07B-01` through `M-S07B-04`) against a real unrooted Android 11+ / Android 16 phone to confirm end-to-end launch/streaming, Wi-Fi tunnel fallback, all 5 `PrepareRunner` commands across target OEMs, and `EncryptedFileDeviceStore` persistence across restarts.
 - Confirm on device (`S07A`): execute `docs/adb-pairing-test-plan.md` (`M-S07A-01` through `M-S07A-06`) against an unrooted Android 11+ / Android 16 phone to verify QR pairing, 6-digit code pairing, Wireless Debugging toggle port re-discovery, `STLS` connect + `shell`/`push`, Keystore persistence across app restarts, and typed errors.
