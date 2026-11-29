@@ -16,12 +16,15 @@ import com.mastersoft.velocast.protocol.Pong
 import com.mastersoft.velocast.protocol.ProtocolV2
 import com.mastersoft.velocast.protocol.ServerHandshake
 import com.mastersoft.velocast.protocol.testing.HmacTestAuthenticator
+import java.io.IOException
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.SocketTimeoutException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -64,8 +67,13 @@ class MirrorClientTest {
                 }
             }.apply { start() }
 
+            val scopeError = AtomicReference<Throwable?>(null)
             val scopeJob = SupervisorJob()
-            val scope = CoroutineScope(Dispatchers.IO + scopeJob)
+            val scope = CoroutineScope(
+                Dispatchers.IO + scopeJob + CoroutineExceptionHandler { _, t ->
+                    scopeError.compareAndSet(null, t)
+                }
+            )
             val endpoint = ServerEndpoint("127.0.0.1", server.localPort, auth)
 
             try {
@@ -100,10 +108,11 @@ class MirrorClientTest {
                     client.close()
                     scopeJob.cancelAndJoin()
                 }
+                serverThread.join(2_000L)
             }
 
-            serverThread.join(2_000L)
-            if (serverError[0] != null) throw serverError[0]!!
+            val err = serverError[0] ?: scopeError.get()
+            if (err != null) throw err
             assertEquals(0, scopeJob.children.count { it.isActive })
         }
     }
@@ -114,15 +123,24 @@ class MirrorClientTest {
             val connectedLatch = CountDownLatch(1)
             val releaseServer = CountDownLatch(1)
             val serverThread = Thread {
-                server.accept().use {
-                    connectedLatch.countDown()
-                    releaseServer.await(2, TimeUnit.SECONDS)
+                try {
+                    server.accept().use {
+                        connectedLatch.countDown()
+                        releaseServer.await(2, TimeUnit.SECONDS)
+                    }
+                } catch (_: IOException) {
+                } catch (_: InterruptedException) {
                 }
             }.apply { start() }
 
             val client = MirrorClient(ioDispatcher = Dispatchers.IO)
+            val scopeError = AtomicReference<Throwable?>(null)
             val scopeJob = SupervisorJob()
-            val scope = CoroutineScope(Dispatchers.IO + scopeJob)
+            val scope = CoroutineScope(
+                Dispatchers.IO + scopeJob + CoroutineExceptionHandler { _, t ->
+                    scopeError.compareAndSet(null, t)
+                }
+            )
             try {
                 val endpoint = ServerEndpoint(
                     "127.0.0.1",
@@ -147,6 +165,8 @@ class MirrorClientTest {
                 }
                 serverThread.join(2_000L)
             }
+            val err = scopeError.get()
+            if (err != null) throw err
         }
     }
 
@@ -156,39 +176,57 @@ class MirrorClientTest {
             ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { server ->
                 val releaseServer = CountDownLatch(1)
                 val serverThread = Thread {
-                    server.accept().use {
-                        releaseServer.await(2, TimeUnit.SECONDS)
+                    try {
+                        server.accept().use {
+                            releaseServer.await(2, TimeUnit.SECONDS)
+                        }
+                    } catch (_: IOException) {
+                    } catch (_: InterruptedException) {
                     }
                 }.apply { start() }
 
                 val client = MirrorClient(ioDispatcher = Dispatchers.IO)
+                val scopeError = AtomicReference<Throwable?>(null)
                 val scopeJob = SupervisorJob()
-                val scope = CoroutineScope(Dispatchers.IO + scopeJob)
+                val scope = CoroutineScope(
+                    Dispatchers.IO + scopeJob + CoroutineExceptionHandler { _, t ->
+                        scopeError.compareAndSet(null, t)
+                    }
+                )
                 val endpoint = ServerEndpoint(
                     "127.0.0.1",
                     server.localPort,
                     HmacTestAuthenticator(ByteArray(32))
                 )
 
-                client.connect(endpoint, readTimeoutMs = 5_000L, scope = scope)
-                val readerCaller = scope.launch {
-                    try {
-                        client.readFrame()
-                    } catch (_: CancellationException) {
-                        // Expected on cancellation
+                try {
+                    client.connect(endpoint, readTimeoutMs = 5_000L, scope = scope)
+                    val readerCaller = scope.launch {
+                        try {
+                            client.readFrame()
+                        } catch (_: CancellationException) {
+                            // Expected on cancellation
+                        } catch (_: IOException) {
+                            // SocketException: Socket closed can race ahead of CancellationException
+                        }
                     }
-                }
 
-                scope.cancel()
-                withTimeout(2_000L) {
-                    readerCaller.join()
-                    scopeJob.children.forEach { it.join() }
+                    scope.cancel()
+                    withTimeout(2_000L) {
+                        readerCaller.join()
+                        scopeJob.children.forEach { it.join() }
+                    }
+                    assertEquals(0, scopeJob.children.count { it.isActive })
+                } finally {
+                    releaseServer.countDown()
+                    withContext(NonCancellable) {
+                        client.close()
+                        scopeJob.cancelAndJoin()
+                    }
+                    serverThread.join(2_000L)
                 }
-                assertEquals(0, scopeJob.children.count { it.isActive })
-
-                releaseServer.countDown()
-                client.close()
-                serverThread.join(2_000L)
+                val err = scopeError.get()
+                if (err != null) throw err
             }
         }
 

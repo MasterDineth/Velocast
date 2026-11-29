@@ -5,6 +5,8 @@ import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -41,49 +43,72 @@ class DataChannelTransportTest {
                 ioDispatcher = Dispatchers.IO,
                 socketConnector = directConnector
             )
-            val scopeJob = SupervisorJob()
-            val scope = CoroutineScope(Dispatchers.IO + scopeJob)
-            try {
-                client.connect(
-                    endpoint = ServerEndpoint(
-                        host = "192.168.1.50",
-                        port = 27183,
-                        authenticator = defaultTestAuthenticator(),
-                        dataChannelMode = DataChannelMode.DIRECT_TCP
-                    ),
-                    readTimeoutMs = 1_000L,
-                    scope = scope
-                )
-                assertEquals(1, directCalls)
-                assertEquals(0, tunnelCalls)
+            withCheckedIoScope { scope ->
+                try {
+                    client.connect(
+                        endpoint = ServerEndpoint(
+                            host = "192.168.1.50",
+                            port = 27183,
+                            authenticator = defaultTestAuthenticator(),
+                            dataChannelMode = DataChannelMode.DIRECT_TCP
+                        ),
+                        readTimeoutMs = 1_000L,
+                        scope = scope
+                    )
+                    assertEquals(1, directCalls)
+                    assertEquals(0, tunnelCalls)
 
-                client.connect(
-                    endpoint = ServerEndpoint(
-                        host = "127.0.0.1",
-                        port = 39876,
-                        authenticator = defaultTestAuthenticator(),
-                        dataChannelMode = DataChannelMode.ADB_TUNNEL,
-                        dataChannelReason = "usb_transport",
-                        tunnelConnector = tunnelConnector
-                    ),
-                    readTimeoutMs = 1_000L,
-                    scope = scope
-                )
-                assertEquals(1, directCalls)
-                assertEquals(1, tunnelCalls)
-            } finally {
-                withContext(NonCancellable) {
-                    client.close()
-                    scopeJob.cancelAndJoin()
+                    client.connect(
+                        endpoint = ServerEndpoint(
+                            host = "127.0.0.1",
+                            port = 39876,
+                            authenticator = defaultTestAuthenticator(),
+                            dataChannelMode = DataChannelMode.ADB_TUNNEL,
+                            dataChannelReason = "usb_transport",
+                            tunnelConnector = tunnelConnector
+                        ),
+                        readTimeoutMs = 1_000L,
+                        scope = scope
+                    )
+                    assertEquals(1, directCalls)
+                    assertEquals(1, tunnelCalls)
+                } finally {
+                    withContext(NonCancellable) {
+                        client.close()
+                    }
                 }
             }
         }
 
+    private suspend fun withCheckedIoScope(block: suspend (CoroutineScope) -> Unit) {
+        val scopeError = AtomicReference<Throwable?>(null)
+        val scopeJob = SupervisorJob()
+        val scope = CoroutineScope(
+            Dispatchers.IO + scopeJob + CoroutineExceptionHandler { _, t ->
+                scopeError.compareAndSet(null, t)
+            }
+        )
+        try {
+            block(scope)
+        } finally {
+            withContext(NonCancellable) {
+                scopeJob.cancelAndJoin()
+            }
+        }
+        val err = scopeError.get()
+        if (err != null) throw err
+    }
+
     @Test
     fun `MirrorClient fails loudly when ADB_TUNNEL has no tunnelConnector`() = runBlocking {
         val client = MirrorClient(ioDispatcher = Dispatchers.IO)
+        val scopeError = AtomicReference<Throwable?>(null)
         val scopeJob = SupervisorJob()
-        val scope = CoroutineScope(Dispatchers.IO + scopeJob)
+        val scope = CoroutineScope(
+            Dispatchers.IO + scopeJob + CoroutineExceptionHandler { _, t ->
+                scopeError.compareAndSet(null, t)
+            }
+        )
         try {
             client.connect(
                 endpoint = ServerEndpoint(
@@ -105,6 +130,8 @@ class DataChannelTransportTest {
                 scopeJob.cancelAndJoin()
             }
         }
+        val err = scopeError.get()
+        if (err != null) throw err
     }
 
     @Test

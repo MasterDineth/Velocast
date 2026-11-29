@@ -67,32 +67,37 @@ class VideoDecoderTest {
         val stream640 = parseH264Fixture(loadResource("h264/sample_640x480.h264"))
 
         decoder.start(dummySurface())
-        val firstAdapter = factory.instances[0]
-        verifyInitial320Pass(decoder, firstAdapter, stream320)
-        assertTrue(renderLatch320.await(3, TimeUnit.SECONDS))
+        try {
+            val firstAdapter = factory.instances[0]
+            verifyInitial320Pass(decoder, firstAdapter, stream320)
+            assertTrue(renderLatch320.await(3, TimeUnit.SECONDS))
 
-        // New CONFIG carrying 640x480 SPS must recreate the codec at 640x480.
-        secondPhase = true
-        decoder.onCodecConfig(CodecConfig(Codec.H264, stream640.csd), FrameFlags.CONFIG)
-        assertEquals(2, factory.instances.size)
-        assertTrue(firstAdapter.released)
-        assertTrue(sizeChanges.contains(640 to 480))
-        val secondAdapter = factory.instances[1]
-        assertEquals(640, secondAdapter.configuredFormat!!.width)
-        assertEquals(480, secondAdapter.configuredFormat!!.height)
+            // New CONFIG carrying 640x480 SPS must recreate the codec at 640x480.
+            secondPhase = true
+            decoder.onCodecConfig(CodecConfig(Codec.H264, stream640.csd), FrameFlags.CONFIG)
+            assertEquals(2, factory.instances.size)
+            assertTrue(firstAdapter.released)
+            assertTrue(sizeChanges.contains(640 to 480))
+            val secondAdapter = factory.instances[1]
+            assertEquals(640, secondAdapter.configuredFormat!!.width)
+            assertEquals(480, secondAdapter.configuredFormat!!.height)
 
-        secondAdapter.offerInputBuffer(0) // new CONFIG
-        decoder.feedFrame(videoFrame(3, 67_000L, stream640.accessUnits[0].second, isKey = true))
-        decoder.feedFrame(videoFrame(4, 100_000L, stream640.accessUnits[1].second, isKey = false))
-        secondAdapter.offerInputBuffer(1)
-        secondAdapter.offerInputBuffer(2)
-        secondAdapter.emitOutputBuffer(0, 67_000L, 0, stream640.accessUnits[0].second.size)
-        secondAdapter.emitOutputBuffer(1, 100_000L, 0, stream640.accessUnits[1].second.size)
+            secondAdapter.offerInputBuffer(0) // new CONFIG
+            decoder.feedFrame(videoFrame(3, 67_000L, stream640.accessUnits[0].second, isKey = true))
+            decoder.feedFrame(
+                videoFrame(4, 100_000L, stream640.accessUnits[1].second, isKey = false)
+            )
+            secondAdapter.offerInputBuffer(1)
+            secondAdapter.offerInputBuffer(2)
+            secondAdapter.emitOutputBuffer(0, 67_000L, 0, stream640.accessUnits[0].second.size)
+            secondAdapter.emitOutputBuffer(1, 100_000L, 0, stream640.accessUnits[1].second.size)
 
-        assertTrue(renderLatch640.await(3, TimeUnit.SECONDS))
-        assertTrue(renderedThreads.all { it == "velocast-decoder-render" })
-        assertEquals(4L, metrics.state.value.renderedFrames)
-        decoder.stop()
+            assertTrue(renderLatch640.await(3, TimeUnit.SECONDS))
+            assertTrue(renderedThreads.all { it == "velocast-decoder-render" })
+            assertEquals(4L, metrics.state.value.renderedFrames)
+        } finally {
+            decoder.stop()
+        }
     }
 
     private fun verifyInitial320Pass(
@@ -131,29 +136,32 @@ class VideoDecoderTest {
         )
 
         decoder.start(dummySurface())
-        val adapter = factory.instances.single()
+        try {
+            val adapter = factory.instances.single()
 
-        val valid320 = parseH264Fixture(loadResource("h264/sample_320x240.h264"))
-        val truncIdr = loadResource("h264/truncated_idr.h264")
-        val corruptSlice = loadResource("h264/corrupted_slice.h264")
-        val corruptSps = loadResource("h264/corrupted_sps.h264")
+            val valid320 = parseH264Fixture(loadResource("h264/sample_320x240.h264"))
+            val truncIdr = loadResource("h264/truncated_idr.h264")
+            val corruptSlice = loadResource("h264/corrupted_slice.h264")
+            val corruptSps = loadResource("h264/corrupted_sps.h264")
 
-        // Feed corrupt SPS config and truncated/corrupted frames; decoder stays Running and responsive.
-        decoder.onCodecConfig(CodecConfig(Codec.H264, corruptSps), FrameFlags.CONFIG)
-        decoder.feedFrame(videoFrame(1, 100L, truncIdr, isKey = true))
-        decoder.feedFrame(videoFrame(2, 200L, corruptSlice, isKey = false))
-        repeat(3) { idx -> adapter.offerInputBuffer(idx) }
+            // Feed corrupt SPS config and truncated/corrupted frames; decoder stays Running.
+            decoder.onCodecConfig(CodecConfig(Codec.H264, corruptSps), FrameFlags.CONFIG)
+            decoder.feedFrame(videoFrame(1, 100L, truncIdr, isKey = true))
+            decoder.feedFrame(videoFrame(2, 200L, corruptSlice, isKey = false))
+            repeat(3) { idx -> adapter.offerInputBuffer(idx) }
 
-        // Now feed clean CONFIG + IDR and verify normal rendering continues.
-        decoder.onCodecConfig(CodecConfig(Codec.H264, valid320.csd), FrameFlags.CONFIG)
-        decoder.feedFrame(videoFrame(3, 300L, valid320.accessUnits[0].second, isKey = true))
-        adapter.offerInputBuffer(3)
-        adapter.offerInputBuffer(4)
-        adapter.emitOutputBuffer(0, 300L, 0, valid320.accessUnits[0].second.size)
+            // Now feed clean CONFIG + IDR and verify normal rendering continues.
+            decoder.onCodecConfig(CodecConfig(Codec.H264, valid320.csd), FrameFlags.CONFIG)
+            decoder.feedFrame(videoFrame(3, 300L, valid320.accessUnits[0].second, isKey = true))
+            adapter.offerInputBuffer(3)
+            adapter.offerInputBuffer(4)
+            adapter.emitOutputBuffer(0, 300L, 0, valid320.accessUnits[0].second.size)
 
-        assertTrue(renderLatch.await(2, TimeUnit.SECONDS))
-        assertTrue(decoder.state.value is DecoderState.Running)
-        decoder.stop()
+            assertTrue(renderLatch.await(2, TimeUnit.SECONDS))
+            assertTrue(decoder.state.value is DecoderState.Running)
+        } finally {
+            decoder.stop()
+        }
     }
 
     @Test
@@ -176,8 +184,20 @@ class VideoDecoderTest {
 
         val valid320 = parseH264Fixture(loadResource("h264/sample_320x240.h264"))
         decoder.start(dummySurface())
-        decoder.onCodecConfig(CodecConfig(Codec.H264, valid320.csd), FrameFlags.CONFIG)
+        try {
+            decoder.onCodecConfig(CodecConfig(Codec.H264, valid320.csd), FrameFlags.CONFIG)
+            verifyRecoveryAndExhaustion(decoder, factory, keyframeRequests, fatalErrors)
+        } finally {
+            decoder.stop()
+        }
+    }
 
+    private fun verifyRecoveryAndExhaustion(
+        decoder: VideoDecoder,
+        factory: FakeDecoderCodecFactory,
+        keyframeRequests: AtomicInteger,
+        fatalErrors: CopyOnWriteArrayList<SessionError>
+    ) {
         val firstAdapter = factory.instances[0]
 
         // 1. Transient error -> flush + restart + request keyframe.
@@ -188,7 +208,7 @@ class VideoDecoderTest {
         assertEquals(1, keyframeRequests.get())
         assertTrue(decoder.state.value is DecoderState.Running)
 
-        // 2. Recoverable error -> reset + reconfigure + start + re-queue CONFIG + request keyframe.
+        // 2. Recoverable error -> reset + reconfigure + start + re-queue CONFIG + keyframe.
         firstAdapter.registeredCallback!!.onError(
             CodecFailure(isRecoverable = true, isTransient = false, diagnosticInfo = "recoverable")
         )
@@ -210,21 +230,17 @@ class VideoDecoderTest {
         assertEquals(3, keyframeRequests.get())
         assertTrue(decoder.state.value is DecoderState.Running)
 
-        // 4. Exhaust maxConsecutiveRecoveryAttempts -> enters DecoderState.Failed and notifies onFatalError.
-        val secondAdapter = factory.instances[1]
-        secondAdapter.registeredCallback!!.onError(
+        // 4. Exhaust maxConsecutiveRecoveryAttempts -> DecoderState.Failed + onFatalError.
+        factory.instances[1].registeredCallback!!.onError(
             CodecFailure(isRecoverable = false, isTransient = false, diagnosticInfo = "err-2")
         )
-        val thirdAdapter = factory.instances[2]
-        thirdAdapter.registeredCallback!!.onError(
+        factory.instances[2].registeredCallback!!.onError(
             CodecFailure(isRecoverable = false, isTransient = false, diagnosticInfo = "err-3")
         )
 
-        val failedState = decoder.state.value
-        assertTrue(failedState is DecoderState.Failed)
+        assertTrue(decoder.state.value is DecoderState.Failed)
         assertEquals(1, fatalErrors.size)
         assertNotNull(fatalErrors.single())
-        decoder.stop()
     }
 
     @Test
@@ -241,30 +257,35 @@ class VideoDecoderTest {
         val secondSurface = dummySurface()
 
         decoder.start(firstSurface)
-        val adapter = factory.instances.single()
-        assertEquals(0, adapter.setOutputSurfaceCalls.get())
+        try {
+            val adapter = factory.instances.single()
+            assertEquals(0, adapter.setOutputSurfaceCalls.get())
 
-        // Attaching the exact same surface again while codec is active must be a no-op.
-        decoder.attachSurface(firstSurface)
-        assertEquals(0, adapter.setOutputSurfaceCalls.get())
+            // Attaching the exact same surface again while codec is active must be a no-op.
+            decoder.attachSurface(firstSurface)
+            assertEquals(0, adapter.setOutputSurfaceCalls.get())
 
-        // Attaching a different surface delegates to setOutputSurface once.
-        decoder.attachSurface(secondSurface)
-        assertEquals(1, adapter.setOutputSurfaceCalls.get())
+            // Attaching a different surface delegates to setOutputSurface once.
+            decoder.attachSurface(secondSurface)
+            assertEquals(1, adapter.setOutputSurfaceCalls.get())
 
-        // Attaching secondSurface again must also be a no-op.
-        decoder.attachSurface(secondSurface)
-        assertEquals(1, adapter.setOutputSurfaceCalls.get())
-
-        decoder.stop()
+            // Attaching secondSurface again must also be a no-op.
+            decoder.attachSurface(secondSurface)
+            assertEquals(1, adapter.setOutputSurfaceCalls.get())
+        } finally {
+            decoder.stop()
+        }
     }
 
     @Test
     fun `stop shuts down default recoveryExecutor without shutting down caller executor`() {
         val factory = FakeDecoderCodecFactory()
         val defaultDecoder = VideoDecoder(codecFactory = factory)
-        defaultDecoder.start(dummySurface())
-        defaultDecoder.stop()
+        try {
+            defaultDecoder.start(dummySurface())
+        } finally {
+            defaultDecoder.stop()
+        }
 
         val callerExecutor = Executors.newSingleThreadExecutor()
         try {
@@ -272,8 +293,11 @@ class VideoDecoderTest {
                 codecFactory = factory,
                 recoveryExecutor = callerExecutor
             )
-            callerDecoder.start(dummySurface())
-            callerDecoder.stop()
+            try {
+                callerDecoder.start(dummySurface())
+            } finally {
+                callerDecoder.stop()
+            }
             assertFalse(callerExecutor.isShutdown)
         } finally {
             callerExecutor.shutdownNow()

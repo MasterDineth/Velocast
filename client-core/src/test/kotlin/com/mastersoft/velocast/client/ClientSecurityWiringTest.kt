@@ -14,15 +14,19 @@ import com.mastersoft.velocast.protocol.LaunchMode
 import com.mastersoft.velocast.protocol.MessageType
 import com.mastersoft.velocast.protocol.Phase
 import com.mastersoft.velocast.protocol.Pong
+import com.mastersoft.velocast.protocol.ProtocolException
 import com.mastersoft.velocast.protocol.ProtocolV2
 import com.mastersoft.velocast.protocol.ServerHandshake
 import com.mastersoft.velocast.protocol.SessionCipher
 import com.mastersoft.velocast.protocol.SessionSecrets
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.nio.file.Files
+import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -59,9 +63,15 @@ class ClientSecurityWiringTest {
             val serverAuth = HkdfAuthenticator(pairingSecret, AuthMode.PAIRING_SECRET)
 
             ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { server ->
-                val serverThread = startDeviceInfoServer(server, serverAuth)
+                val serverError = AtomicReference<Throwable?>(null)
+                val scopeError = AtomicReference<Throwable?>(null)
+                val serverThread = startDeviceInfoServer(server, serverAuth, serverError)
                 val scopeJob = SupervisorJob()
-                val scope = CoroutineScope(scopeJob + Dispatchers.IO)
+                val scope = CoroutineScope(
+                    scopeJob + Dispatchers.IO + CoroutineExceptionHandler { _, t ->
+                        scopeError.compareAndSet(null, t)
+                    }
+                )
                 val engine = SessionEngine(
                     serverLauncher = fixedEndpointLauncher(server.localPort, clientAuth),
                     transport = MirrorClient(ioDispatcher = Dispatchers.IO),
@@ -85,6 +95,8 @@ class ClientSecurityWiringTest {
                     serverAuth.close()
                     serverThread.join(2_000L)
                 }
+                val err = serverError.get() ?: scopeError.get()
+                if (err != null) throw err
             }
         } finally {
             dir.toFile().deleteRecursively()
@@ -165,8 +177,12 @@ class ClientSecurityWiringTest {
         assertTrue(logged.contains("<redacted>"))
     }
 
-    private fun startDeviceInfoServer(server: ServerSocket, serverAuth: HkdfAuthenticator): Thread =
-        Thread {
+    private fun startDeviceInfoServer(
+        server: ServerSocket,
+        serverAuth: HkdfAuthenticator,
+        serverError: AtomicReference<Throwable?>
+    ): Thread = Thread {
+        try {
             server.accept().use { socket ->
                 val cr = ControlReader(socket.getInputStream())
                 val fw = FrameWriter(socket.getOutputStream())
@@ -199,7 +215,14 @@ class ClientSecurityWiringTest {
                 assertTrue(cr.read(p))
                 assertEquals(MessageType.BYE, p.type)
             }
-        }.apply { start() }
+        } catch (_: IOException) {
+            // Expected if client disconnects or closes socket early.
+        } catch (_: ProtocolException) {
+            // Expected on aborted handshake/session teardown.
+        } catch (t: Throwable) {
+            serverError.compareAndSet(null, t)
+        }
+    }.apply { start() }
 
     private fun fixedEndpointLauncher(port: Int, auth: HkdfAuthenticator): ServerLauncher =
         object : ServerLauncher {
@@ -217,13 +240,27 @@ class ClientSecurityWiringTest {
         serverAction: (Socket) -> Unit
     ) {
         ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { server ->
+            val serverError = AtomicReference<Throwable?>(null)
             val serverThread = Thread {
-                server.accept().use { socket -> serverAction(socket) }
+                try {
+                    server.accept().use { socket -> serverAction(socket) }
+                } catch (_: IOException) {
+                    // Expected when client closes connection on failure.
+                } catch (_: ProtocolException) {
+                    // Expected on protocol error tests.
+                } catch (t: Throwable) {
+                    serverError.compareAndSet(null, t)
+                }
             }.apply { start() }
 
             val auth = HkdfAuthenticator(clientSecret)
+            val scopeError = AtomicReference<Throwable?>(null)
             val scopeJob = SupervisorJob()
-            val scope = CoroutineScope(scopeJob + Dispatchers.IO)
+            val scope = CoroutineScope(
+                scopeJob + Dispatchers.IO + CoroutineExceptionHandler { _, t ->
+                    scopeError.compareAndSet(null, t)
+                }
+            )
             val engine = SessionEngine(
                 serverLauncher = fixedEndpointLauncher(server.localPort, auth),
                 transport = MirrorClient(ioDispatcher = Dispatchers.IO),
@@ -250,6 +287,8 @@ class ClientSecurityWiringTest {
                 auth.close()
                 serverThread.join(2_000L)
             }
+            val err = serverError.get() ?: scopeError.get()
+            if (err != null) throw err
         }
     }
 
