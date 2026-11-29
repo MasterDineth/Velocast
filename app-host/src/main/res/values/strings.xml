@@ -2,4 +2,75 @@
 <resources>
     <string name="app_name">VeloCast Host</string>
     <string name="host_subtitle">Rooted low-latency mirroring server</string>
+
+    <!-- Checklist item title: Developer options enabled on the old phone -->
+    <string name="checklist_dev_options_title">Developer options</string>
+    <!-- Checklist item reason: explains why Developer options is needed -->
+    <string name="checklist_dev_options_reason">Developer options must be on so debugging settings are available on this old phone.</string>
+
+    <!-- Checklist item title: USB debugging enabled on the old phone -->
+    <string name="checklist_usb_debugging_title">USB debugging</string>
+    <!-- Checklist item reason: explains why USB debugging is needed -->
+    <string name="checklist_usb_debugging_reason">USB debugging lets the viewer connect over a cable after a reboot.</string>
+
+    <!-- Checklist item title: Wireless debugging enabled on the old phone -->
+    <string name="checklist_wireless_debugging_title">Wireless debugging</string>
+    <!-- Checklist item reason: explains why Wireless debugging is needed -->
+    <string name="checklist_wireless_debugging_reason">Wireless debugging lets the viewer connect over Wi-Fi without touching this old phone.</string>
+
+    <!-- Checklist item title: ADB authorisation expiry disabled -->
+    <string name="checklist_no_auth_timeout_title">Keep viewer authorisation</string>
+    <!-- Checklist item reason: explains why the 7-day ADB authorisation timeout must be off -->
+    <string name="checklist_no_auth_timeout_reason">Turning off the 7-day debugging timeout prevents the viewer from losing access.</string>
+
+    <!-- Checklist item title: Stay awake while charging enabled -->
+    <string name="checklist_stay_awake_title">Stay awake while charging</string>
+    <!-- Checklist item reason: explains why stay-awake while plugged in is needed -->
+    <string name="checklist_stay_awake_reason">Keeping the old phone awake while plugged in helps it stay reachable for rescue.</string>
+
+    <!-- Checklist item title: Battery optimisation exempted for VeloCast Host -->
+    <string name="checklist_battery_opt_title">Unrestricted battery</string>
+    <!-- Checklist item reason: explains why battery optimisation must be off for the Host app -->
+    <string name="checklist_battery_opt_reason">Turning off battery optimisation stops the system from sleeping this app while waiting for the viewer.</string>
+
+    <!-- Checklist item title: Notifications allowed for VeloCast Host -->
+    <string name="checklist_notifications_title">Allow notifications</string>
+    <!-- Checklist item reason: explains why notifications are needed -->
+    <string name="checklist_notifications_reason">Notifications warn you when a required setting switches off and keep background readiness active.</string>
+
+    <!-- Checklist item title: WRITE_SECURE_SETTINGS permission granted to VeloCast Host -->
+    <string name="checklist_secure_settings_title">Automatic setting repair</string>
+    <!-- Checklist item reason: explains why WRITE_SECURE_SETTINGS is needed -->
+    <string name="checklist_secure_settings_reason">This permission lets the old phone turn wireless debugging back on after a restart.</string>
+
+    <!-- Checklist item title: Boot receiver component enabled and ready -->
+    <string name="checklist_boot_receiver_title">Start after restart</string>
+    <!-- Checklist item reason: explains why boot recovery readiness is needed -->
+    <string name="checklist_boot_receiver_reason">Boot recovery restores wireless debugging automatically once the old phone restarts.</string>
+
+    <!-- Checklist item title: Wi-Fi connected on the old phone -->
+    <string name="checklist_wifi_connected_title">Wi-Fi connected</string>
+    <!-- Checklist item reason: explains why Wi-Fi connectivity is needed -->
+    <string name="checklist_wifi_connected_reason">The old phone needs a Wi-Fi connection so the viewer can reach it wirelessly.</string>
+
+    <!-- Checklist item title: Charging state of the old phone -->
+    <string name="checklist_charging_state_title">Plugged into power</string>
+    <!-- Checklist item reason: explains why keeping the old phone on charge is recommended -->
+    <string name="checklist_charging_state_reason">Keeping this old phone plugged in prevents the battery from draining during long standby.</string>
+
+    <!-- Checklist item title: Optional Shizuku or root launcher available -->
+    <string name="checklist_optional_launcher_title">Optional background launcher</string>
+    <!-- Checklist item reason: explains optional Shizuku or root launcher support -->
+    <string name="checklist_optional_launcher_reason">Shizuku or root lets this old phone start mirroring on its own after a restart.</string>
+
+    <!-- Notification channel name for checklist regression alerts -->
+    <string name="notif_channel_regression_name">Readiness alerts</string>
+    <!-- Notification channel description for checklist regression alerts -->
+    <string name="notif_channel_regression_description">High-priority alerts when a required rescue setting switches off on the old phone.</string>
+    <!-- Notification title when one or more checklist items regress -->
+    <string name="notif_regression_title">Old phone needs attention</string>
+    <!-- Notification body when one checklist item regresses; %1$s is item title, %2$s is reason -->
+    <string name="notif_regression_single_body">%1$s switched off. %2$s</string>
+    <!-- Notification body when multiple checklist items regress; %1$d is count, %2$s is first item title -->
+    <string name="notif_regression_multi_body">%1$d required settings switched off, starting with %2$s.</string>
 </resources>

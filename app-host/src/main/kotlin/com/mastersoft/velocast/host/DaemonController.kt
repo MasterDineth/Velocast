@@ -4,6 +4,8 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.util.Log
+import com.mastersoft.velocast.host.status.LocalSocketServerStatusClient
+import com.mastersoft.velocast.host.status.ServerProcessState
 import com.mastersoft.velocast.protocol.ProtocolV2
 import com.mastersoft.velocast.protocol.SecretRedactor
 import java.io.BufferedReader
@@ -88,50 +90,19 @@ object DaemonController {
             ShellResult(-1, e.message ?: "su execution interrupted")
         }
 
+    private val localStatusClient = LocalSocketServerStatusClient()
+
     fun checkRootAccess(): Boolean {
         val res = runSu("id", 8000L)
         return res.exitCode == 0 && res.output.contains("uid=0")
     }
 
-    fun isRunning(port: Int = ProtocolV2.DEFAULT_PORT): Boolean {
-        val portHex = "%04X".format(port)
-        val cmd = """
-            if [ -f "$PID_FILE" ]; then
-                PID=$(cat "$PID_FILE" 2>/dev/null)
-                if [ -n "${'$'}PID" ] && [ -d "/proc/${'$'}PID" ]; then
-                    if [ -r "/proc/${'$'}PID/cmdline" ]; then
-                        read -r cmd < "/proc/${'$'}PID/cmdline" 2>/dev/null
-                        case "${'$'}cmd" in
-                            *$MAIN_CLASS*)
-                                echo "RUNNING"
-                                exit 0
-                                ;;
-                        esac
-                    fi
-                fi
-            fi
-            for p in /proc/[0-9]*; do
-                pid=${'$'}{p#/proc/}
-                if [ "${'$'}pid" = "${'$'}${'$'}" ]; then continue; fi
-                if [ -r "${'$'}p/cmdline" ]; then
-                    read -r cmd < "${'$'}p/cmdline" 2>/dev/null
-                    case "${'$'}cmd" in
-                        *$MAIN_CLASS*)
-                            echo "RUNNING"
-                            exit 0
-                            ;;
-                    esac
-                fi
-            done
-            if grep -q -i ":$portHex .* 0A" /proc/net/tcp /proc/net/tcp6 2>/dev/null; then
-                echo "RUNNING"
-                exit 0
-            fi
-            echo "STOPPED"
-        """.trimIndent()
-        val res = runSu(cmd, 3000L)
-        return res.output.contains("RUNNING")
-    }
+    /**
+     * Queries the server's status over its local abstract socket without spawning `su` or scanning
+     * `/proc` (`PERF-06`).
+     */
+    fun isRunning(port: Int = ProtocolV2.DEFAULT_PORT): Boolean =
+        localStatusClient.queryStatusBlocking(port) is ServerProcessState.Running
 
     fun startDaemon(context: Context, port: Int): Result<Unit> {
         val apkPath = context.applicationInfo.sourceDir
