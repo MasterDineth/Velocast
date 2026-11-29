@@ -115,9 +115,13 @@ class MirrorClientTest {
             val connectedLatch = CountDownLatch(1)
             val releaseServer = CountDownLatch(1)
             val serverThread = Thread {
-                server.accept().use {
-                    connectedLatch.countDown()
-                    releaseServer.await(2, TimeUnit.SECONDS)
+                try {
+                    server.accept().use {
+                        connectedLatch.countDown()
+                        releaseServer.await(2, TimeUnit.SECONDS)
+                    }
+                } catch (_: IOException) {
+                } catch (_: InterruptedException) {
                 }
             }.apply { start() }
 
@@ -157,8 +161,12 @@ class MirrorClientTest {
             ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { server ->
                 val releaseServer = CountDownLatch(1)
                 val serverThread = Thread {
-                    server.accept().use {
-                        releaseServer.await(2, TimeUnit.SECONDS)
+                    try {
+                        server.accept().use {
+                            releaseServer.await(2, TimeUnit.SECONDS)
+                        }
+                    } catch (_: IOException) {
+                    } catch (_: InterruptedException) {
                     }
                 }.apply { start() }
 
