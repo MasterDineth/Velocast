@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.os.Bundle
+import android.util.Log
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -18,6 +19,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.widget.NestedScrollView
 import com.google.android.material.switchmaterial.SwitchMaterial
+import com.mastersoft.velocast.host.keepalive.KeepAliveService
 import com.mastersoft.velocast.host.status.HostAppServices
 import com.mastersoft.velocast.host.status.HostStatus
 import com.mastersoft.velocast.host.status.HostStatusRepository
@@ -199,7 +201,16 @@ class HostMainActivity : AppCompatActivity() {
         super.onResume()
         val port = editServerPort.text.toString().trim().toIntOrNull() ?: ProtocolV2.DEFAULT_PORT
         uiScope.launch {
-            statusRepository.refresh(port)
+            val refreshed = statusRepository.refresh(port)
+            if (refreshed.isCharging || refreshed.serverState is ServerProcessState.Running) {
+                try {
+                    KeepAliveService.start(applicationContext)
+                } catch (e: SecurityException) {
+                    Log.w("HostMainActivity", "Unable to start KeepAliveService", e)
+                } catch (e: IllegalStateException) {
+                    Log.w("HostMainActivity", "KeepAliveService start deferred", e)
+                }
+            }
         }
     }
 
