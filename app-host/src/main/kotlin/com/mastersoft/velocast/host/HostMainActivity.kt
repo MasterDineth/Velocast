@@ -18,21 +18,23 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.widget.NestedScrollView
 import com.google.android.material.switchmaterial.SwitchMaterial
+import com.mastersoft.velocast.host.status.HostAppServices
+import com.mastersoft.velocast.host.status.HostStatus
+import com.mastersoft.velocast.host.status.HostStatusRepository
+import com.mastersoft.velocast.host.status.ServerProcessState
 import com.mastersoft.velocast.protocol.ProtocolV2
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class HostMainActivity : AppCompatActivity() {
 
     private val uiScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-    private var pollJob: Job? = null
+    private lateinit var statusRepository: HostStatusRepository
 
     private lateinit var progressStatus: ProgressBar
     private lateinit var txtStatusPill: TextView
@@ -64,6 +66,7 @@ class HostMainActivity : AppCompatActivity() {
         applyEdgeToEdgeInsets()
 
         val prefs = getSharedPreferences("velocast_host_prefs", MODE_PRIVATE)
+        statusRepository = HostAppServices.statusRepository(applicationContext)
 
         progressStatus = findViewById(R.id.progressStatus)
         txtStatusPill = findViewById(R.id.txtStatusPill)
@@ -81,14 +84,23 @@ class HostMainActivity : AppCompatActivity() {
 
         editServerPort.setText(prefs.getInt("port", ProtocolV2.DEFAULT_PORT).toString())
 
+        renderHostStatus(statusRepository.status.value)
+        uiScope.launch {
+            statusRepository.status.collectLatest { status ->
+                if (!isTransitioning) {
+                    renderHostStatus(status)
+                }
+            }
+        }
+
         btnCopyEndpoint.setOnClickListener {
-            val ip = DaemonController.getLocalWifiIp(this)
+            val ip = statusRepository.status.value.address ?: DaemonController.getLocalWifiIp(this)
             copyToClipboard("VeloCast Host IP", ip)
             Toast.makeText(this, "Copied $ip", Toast.LENGTH_SHORT).show()
         }
 
         btnGrantRoot.setOnClickListener {
-            refreshState(promptRoot = true)
+            refreshRootStatus()
         }
 
         btnToggleServer.setOnClickListener {
@@ -125,7 +137,11 @@ class HostMainActivity : AppCompatActivity() {
                         Toast.LENGTH_LONG
                     ).show()
                 }
-                refreshState(promptRoot = false)
+                statusRepository.refresh(port)
+                if (hasRoot) {
+                    val logs = withContext(Dispatchers.IO) { DaemonController.readRecentLogs() }
+                    updateLogText(logs)
+                }
             }
         }
 
@@ -181,40 +197,21 @@ class HostMainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        refreshState(promptRoot = true)
-        pollJob?.cancel()
-        pollJob = uiScope.launch {
-            while (isActive) {
-                delay(2_000L)
-                if (isTransitioning) continue
-                val port =
-                    editServerPort.text.toString().trim().toIntOrNull() ?: ProtocolV2.DEFAULT_PORT
-                val ip =
-                    withContext(Dispatchers.IO) {
-                        DaemonController.getLocalWifiIp(this@HostMainActivity)
-                    }
-                txtEndpoint.text = "$ip:$port"
-                if (hasRoot && !isTransitioning) {
-                    val running = withContext(Dispatchers.IO) { DaemonController.isRunning(port) }
-                    val logs = withContext(Dispatchers.IO) { DaemonController.readRecentLogs() }
-                    if (!isTransitioning) {
-                        updateRunningUi(running)
-                        updateLogText(logs)
-                    }
-                }
-            }
+        val port = editServerPort.text.toString().trim().toIntOrNull() ?: ProtocolV2.DEFAULT_PORT
+        uiScope.launch {
+            statusRepository.refresh(port)
         }
-    }
-
-    override fun onPause() {
-        pollJob?.cancel()
-        pollJob = null
-        super.onPause()
     }
 
     override fun onDestroy() {
         uiScope.cancel()
         super.onDestroy()
+    }
+
+    private fun renderHostStatus(status: HostStatus) {
+        val ipLabel = status.address ?: "No Wi-Fi IP"
+        txtEndpoint.text = "$ipLabel:${status.port}"
+        updateRunningUi(status.serverState is ServerProcessState.Running)
     }
 
     private fun setTransitionUi(pillLabel: String, buttonLabel: String) {
@@ -228,20 +225,10 @@ class HostMainActivity : AppCompatActivity() {
         btnToggleServer.text = buttonLabel
     }
 
-    private fun refreshState(promptRoot: Boolean) {
+    private fun refreshRootStatus() {
         val port = editServerPort.text.toString().trim().toIntOrNull() ?: ProtocolV2.DEFAULT_PORT
         uiScope.launch {
-            val ip =
-                withContext(Dispatchers.IO) {
-                    DaemonController.getLocalWifiIp(this@HostMainActivity)
-                }
-            txtEndpoint.text = "$ip:$port"
-
-            val rootOk = if (promptRoot || !hasRoot) {
-                withContext(Dispatchers.IO) { DaemonController.checkRootAccess() }
-            } else {
-                hasRoot
-            }
+            val rootOk = withContext(Dispatchers.IO) { DaemonController.checkRootAccess() }
             hasRoot = rootOk
 
             if (rootOk) {
@@ -249,12 +236,10 @@ class HostMainActivity : AppCompatActivity() {
                 txtRootStatus.setTextColor(0xFF34D399.toInt())
                 btnGrantRoot.text = "Verified"
 
-                val running = withContext(Dispatchers.IO) { DaemonController.isRunning(port) }
                 val autoStart =
                     withContext(Dispatchers.IO) { DaemonController.isAutoStartEnabled() }
                 val logs = withContext(Dispatchers.IO) { DaemonController.readRecentLogs() }
 
-                updateRunningUi(running)
                 suppressAutoStartListener = true
                 switchAutoStart.isChecked = autoStart
                 suppressAutoStartListener = false
@@ -263,8 +248,8 @@ class HostMainActivity : AppCompatActivity() {
                 txtRootStatus.text = "Root Access: Not Granted (Magisk required)"
                 txtRootStatus.setTextColor(0xFFF87171.toInt())
                 btnGrantRoot.text = "Grant Root"
-                updateRunningUi(false)
             }
+            statusRepository.refresh(port)
         }
     }
 
