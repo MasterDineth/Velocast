@@ -26,6 +26,11 @@ import com.mastersoft.velocast.host.notification.RegressionNotifier
 import com.mastersoft.velocast.host.pairing.AndroidPairingAuditLogger
 import com.mastersoft.velocast.host.pairing.PairingCallHandler
 import com.mastersoft.velocast.host.pairing.PairingWindowController
+import com.mastersoft.velocast.launcher.root.LibsuPersistentRootShell
+import com.mastersoft.velocast.launcher.root.LocalSocketRootServerStatusQuery
+import com.mastersoft.velocast.launcher.root.RootLaunchTarget
+import com.mastersoft.velocast.launcher.root.RootLauncher
+import com.mastersoft.velocast.launcher.root.RootSupervisorState
 import com.mastersoft.velocast.launcher.shizuku.AndroidNsdServiceAdvertiser
 import com.mastersoft.velocast.launcher.shizuku.AndroidShizukuFacade
 import com.mastersoft.velocast.launcher.shizuku.ShizukuLauncher
@@ -58,6 +63,7 @@ class HostStatusRepository(
     private val regressionNotifier: RegressionNotifier,
     private val bootStatusStore: BootStatusStore = InMemoryBootStatusStore(),
     private val shizukuLauncher: ShizukuLauncher? = null,
+    private val rootLauncher: RootLauncher? = null,
     private val clock: () -> Long = System::currentTimeMillis,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) {
@@ -99,6 +105,9 @@ class HostStatusRepository(
             val shizukuState = shizukuLauncher?.refreshState() ?: previous.shizukuState
             val isMdnsAdvertising = shizukuLauncher?.isAdvertising?.value
                 ?: previous.isMdnsAdvertising
+            val rootMetadata = rootLauncher?.uiMetadata ?: previous.rootLauncherMetadata
+            val rootSupervisorState = rootLauncher?.supervisorState?.value
+                ?: previous.rootSupervisorState
 
             val next = previous.copy(
                 readiness = engine.computeReadiness(snapshot.states),
@@ -111,6 +120,8 @@ class HostStatusRepository(
                 shizukuState = shizukuState,
                 shizukuNextAction = shizukuState.nextAction(),
                 isMdnsAdvertising = isMdnsAdvertising,
+                rootLauncherMetadata = rootMetadata,
+                rootSupervisorState = rootSupervisorState,
                 batteryPercent = battery?.levelPercent ?: previous.batteryPercent,
                 isCharging = battery?.isCharging ?: false,
                 bootStatus = bootStatusStore.load(),
@@ -173,13 +184,27 @@ class HostStatusRepository(
         statusStore.save(next)
     }
 
+    fun updateRootSupervisorState(
+        state: RootSupervisorState,
+        autoStartEnabled: Boolean = _status.value.isRootAutoStartEnabled
+    ) {
+        val next = _status.value.copy(
+            rootSupervisorState = state,
+            isRootAutoStartEnabled = autoStartEnabled,
+            updatedAtEpochMs = clock()
+        )
+        _status.value = next
+        statusStore.save(next)
+    }
+
     companion object {
         fun createDefault(
             context: Context,
             binderProvider: () -> IBinder? = { null },
             bootStatusStore: BootStatusStore =
                 SharedPreferencesBootStatusStore.createDeviceProtected(context),
-            shizukuLauncher: ShizukuLauncher? = null
+            shizukuLauncher: ShizukuLauncher? = null,
+            rootLauncher: RootLauncher? = null
         ): HostStatusRepository {
             val appContext = context.applicationContext
             val settingsReader = AndroidSettingsReader(appContext)
@@ -208,7 +233,8 @@ class HostStatusRepository(
                 statusStore = store,
                 regressionNotifier = notifier,
                 bootStatusStore = bootStatusStore,
-                shizukuLauncher = shizukuLauncher
+                shizukuLauncher = shizukuLauncher,
+                rootLauncher = rootLauncher
             )
         }
     }
@@ -232,6 +258,9 @@ object HostAppServices {
     @Volatile
     private var shizuku: ShizukuLauncher? = null
 
+    @Volatile
+    private var root: RootLauncher? = null
+
     val pairingWindowController: PairingWindowController = PairingWindowController()
 
     val keepAliveMetricsRecorder: KeepAliveMetricsRecorder = KeepAliveMetricsRecorder()
@@ -245,12 +274,17 @@ object HostAppServices {
         shizuku ?: createShizukuLauncher(context.applicationContext).also { shizuku = it }
     }
 
+    fun rootLauncher(context: Context): RootLauncher = root ?: synchronized(lock) {
+        root ?: createRootLauncher(context.applicationContext).also { root = it }
+    }
+
     fun statusRepository(context: Context): HostStatusRepository =
         repository ?: synchronized(lock) {
             repository ?: HostStatusRepository.createDefault(
                 context = context,
                 bootStatusStore = bootStatusStore(context),
-                shizukuLauncher = shizukuLauncher(context)
+                shizukuLauncher = shizukuLauncher(context),
+                rootLauncher = rootLauncher(context)
             ).also { repository = it }
         }
 
@@ -291,9 +325,20 @@ object HostAppServices {
         1
     }
 
+    private fun createRootLauncher(appContext: Context): RootLauncher = RootLauncher(
+        shell = LibsuPersistentRootShell(),
+        targetProvider = {
+            appContext.applicationInfo.sourceDir
+                ?.takeIf { it.isNotBlank() }
+                ?.let { RootLaunchTarget.InstalledApk(it) }
+        },
+        statusQuery = LocalSocketRootServerStatusQuery()
+    )
+
     private fun createBootCoordinator(appContext: Context): BootRecoveryCoordinator {
         val settingsReader = AndroidSettingsReader(appContext)
         val launcher = shizukuLauncher(appContext)
+        val rootLauncherInstance = rootLauncher(appContext)
         val statusClient = CompositeServerStatusClient(
             primary = ShizukuServerStatusClient(statusLineProvider = {
                 launcher.queryStatusLine()
@@ -303,6 +348,7 @@ object HostAppServices {
         val launcherStarter = ShizukuBootLauncherStarter(
             serverStatusClient = statusClient,
             shizukuLauncher = launcher,
+            rootLauncher = rootLauncherInstance,
             pairingSecretProvider = {
                 HostSecretStore(appContext).getSecret(HostSecretStore.PAIRING_SECRET_ALIAS)
             }

@@ -3,6 +3,8 @@ package com.mastersoft.velocast.host.status
 import com.mastersoft.velocast.host.boot.BootStatus
 import com.mastersoft.velocast.host.checklist.ChecklistItemId
 import com.mastersoft.velocast.host.checklist.ItemState
+import com.mastersoft.velocast.launcher.root.RootLauncherMetadata
+import com.mastersoft.velocast.launcher.root.RootSupervisorState
 import com.mastersoft.velocast.launcher.shizuku.ShizukuNextAction
 import com.mastersoft.velocast.launcher.shizuku.ShizukuState
 import com.mastersoft.velocast.launcher.shizuku.nextAction
@@ -30,6 +32,9 @@ data class HostStatus(
     val shizukuState: ShizukuState = ShizukuState.NotInstalled,
     val shizukuNextAction: ShizukuNextAction = shizukuState.nextAction(),
     val isMdnsAdvertising: Boolean = false,
+    val rootLauncherMetadata: RootLauncherMetadata = RootLauncherMetadata(),
+    val rootSupervisorState: RootSupervisorState = RootSupervisorState.Idle,
+    val isRootAutoStartEnabled: Boolean = false,
     val lastSessionEpochMs: Long? = null,
     val batteryPercent: Int? = null,
     val isCharging: Boolean = false,

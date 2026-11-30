@@ -149,4 +149,21 @@
     <string name="boot_status_empty">Boot recovery: no post-reboot run recorded yet.</string>
     <!-- Boot recovery summary line; %1$s phase, %2$s launcher result, %3$s detail -->
     <string name="boot_status_summary">Boot recovery: %1$s • Launcher: %2$s (%3$s)</string>
+
+    <!-- Badge labelling the root launcher as optional and advanced -->
+    <string name="root_badge_optional_advanced">Optional • Advanced</string>
+    <!-- Security warning displayed whenever root mode is available or shown -->
+    <string name="root_security_warning">Warning: Root mode runs capture and input injection as uid 0. Prefer ADB or Shizuku unless you specifically need Magisk boot auto-start.</string>
+    <!-- Root supervisor idle state -->
+    <string name="root_supervisor_idle">Root supervisor: idle</string>
+    <!-- Root supervisor starting state; %1$d is attempt count -->
+    <string name="root_supervisor_starting">Root supervisor: starting (attempt %1$d)…</string>
+    <!-- Root supervisor running state; %1$d is restart count -->
+    <string name="root_supervisor_running">Root supervisor: active (restarts: %1$d)</string>
+    <!-- Root supervisor backing-off state; %1$d is next retry seconds, %2$d is failures in window, %3$s is reason -->
+    <string name="root_supervisor_backing_off">Root supervisor: restarting in %1$ds (failures: %2$d; %3$s)</string>
+    <!-- Root supervisor stopped after crash loop; %1$s is explanation -->
+    <string name="root_supervisor_crash_loop">Root supervisor stopped: %1$s</string>
+    <!-- Root supervisor failed state; %1$s is failure reason -->
+    <string name="root_supervisor_failed">Root supervisor error: %1$s</string>
 </resources>
