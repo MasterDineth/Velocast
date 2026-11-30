@@ -22,5 +22,11 @@ kotlin {
 }
 
 dependencies {
-    implementation(project(":protocol"))
+    api(project(":protocol"))
+    api(project(":server-core"))
+    api(libs.kotlinx.coroutines.core)
+    implementation(libs.libsu.core)
+    testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(testFixtures(project(":protocol")))
 }
