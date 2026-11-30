@@ -96,4 +96,57 @@
     <string name="keepalive_body_attention">Open this app on the old phone to check why rescue readiness paused.</string>
     <!-- Action button on the keep-alive notification to stop the foreground service -->
     <string name="keepalive_action_stop">Stop keep-alive</string>
+
+    <!-- Section header for optional Shizuku launcher card on Host home -->
+    <string name="shizuku_section_header">OPTIONAL SHIZUKU LAUNCHER</string>
+    <!-- Shizuku status label when Shizuku is not installed -->
+    <string name="shizuku_state_not_installed">Not installed</string>
+    <!-- Exact next action when Shizuku is not installed -->
+    <string name="shizuku_action_hint_not_installed">Next: Install Shizuku to allow hands-free server start after reboot. ADB Wi-Fi and USB OTG still work without Shizuku.</string>
+    <!-- Shizuku status label when installed but service is stopped -->
+    <string name="shizuku_state_not_running">Installed, not running</string>
+    <!-- Exact next action when Shizuku is installed but not running -->
+    <string name="shizuku_action_hint_not_running">Next: Open Shizuku and start it via Wireless debugging. ADB routes remain available.</string>
+    <!-- Shizuku status label when Shizuku binder is up but permission is missing -->
+    <string name="shizuku_state_permission_needed">Permission needed</string>
+    <!-- Exact next action when Shizuku permission is needed -->
+    <string name="shizuku_action_hint_permission_needed">Next: Grant VeloCast Host permission in Shizuku so it can launch the mirror server as shell.</string>
+    <!-- Shizuku status label when ready and idle -->
+    <string name="shizuku_state_ready">Ready (uid shell)</string>
+    <!-- Exact next action when Shizuku is ready -->
+    <string name="shizuku_action_hint_ready">Ready to start the server via Shizuku and advertise over mDNS (_velocast._tcp).</string>
+    <!-- Shizuku status label when server is running via Shizuku; %1$d is TCP port -->
+    <string name="shizuku_state_running_port">Running via Shizuku on port %1$d</string>
+    <!-- mDNS advertisement suffix shown when _velocast._tcp is active -->
+    <string name="shizuku_mdns_advertising_suffix"> • Advertising _velocast._tcp</string>
+    <!-- Button label to open Shizuku download page when not installed -->
+    <string name="shizuku_btn_install">Install Shizuku</string>
+    <!-- Button label to open Shizuku app when installed but stopped -->
+    <string name="shizuku_btn_open">Open Shizuku</string>
+    <!-- Button label to request Shizuku permission -->
+    <string name="shizuku_btn_grant_permission">Grant Permission</string>
+    <!-- Button label to start the mirror server via Shizuku -->
+    <string name="shizuku_btn_start_server">Start via Shizuku</string>
+    <!-- Button label to stop the Shizuku-managed mirror server -->
+    <string name="shizuku_btn_stop_server">Stop Shizuku</string>
+    <!-- Button label opening in-app Shizuku and start-on-boot guidance -->
+    <string name="shizuku_btn_guidance">Shizuku &amp; Boot Guide</string>
+    <!-- Dialog title for in-app Shizuku guidance -->
+    <string name="shizuku_guide_dialog_title">Shizuku &amp; Start-on-Boot Guide</string>
+    <!-- Dialog body explaining Shizuku setup, community start-on-boot forks, Wi-Fi/unlock limits, and ADB independence -->
+    <string name="shizuku_guide_dialog_body">1. Standard Shizuku: install Shizuku, enable Wireless debugging, and tap Start in Shizuku. On non-rooted phones standard Shizuku stops on reboot.\n\n2. Start-on-boot forks: community Shizuku forks can auto-start after reboot once Wi-Fi connects (and after first screen unlock if a PIN/pattern is set). VeloCast Host waits for the Shizuku binder with back-off after boot and starts mirroring automatically.\n\n3. ADB always works: missing or stopped Shizuku never blocks ADB over Wi-Fi or USB OTG from the viewer.</string>
+    <!-- Dialog positive button opening the official Shizuku setup guide -->
+    <string name="shizuku_guide_open_setup">Setup Guide</string>
+    <!-- Dialog neutral button opening the Shizuku download page -->
+    <string name="shizuku_guide_open_download">Download Page</string>
+    <!-- Dialog negative button closing the Shizuku guidance dialog -->
+    <string name="shizuku_guide_close">Close</string>
+    <!-- Toast shown when pairing secret has not been provisioned yet -->
+    <string name="shizuku_missing_pairing_secret">Pair this phone from the VeloCast viewer first so a pairing secret is stored in Keystore.</string>
+    <!-- Toast shown when no browser app can open a guidance URL -->
+    <string name="shizuku_no_browser">No browser available to open guidance link.</string>
+    <!-- Boot recovery summary when no boot attempt has run yet -->
+    <string name="boot_status_empty">Boot recovery: no post-reboot run recorded yet.</string>
+    <!-- Boot recovery summary line; %1$s phase, %2$s launcher result, %3$s detail -->
+    <string name="boot_status_summary">Boot recovery: %1$s • Launcher: %2$s (%3$s)</string>
 </resources>

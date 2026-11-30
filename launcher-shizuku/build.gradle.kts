@@ -9,6 +9,11 @@ android {
 
     defaultConfig {
         minSdk = 30
+        consumerProguardFiles("consumer-rules.pro")
+    }
+
+    buildFeatures {
+        aidl = true
     }
 
     compileOptions {
@@ -22,5 +27,13 @@ kotlin {
 }
 
 dependencies {
-    implementation(project(":protocol"))
+    api(project(":protocol"))
+    api(project(":server-core"))
+    api(libs.kotlinx.coroutines.core)
+    implementation(libs.shizuku.api)
+    implementation(libs.shizuku.provider)
+
+    testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(testFixtures(project(":protocol")))
 }

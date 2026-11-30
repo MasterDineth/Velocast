@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.mastersoft.velocast.host.checklist.ChecklistItemId
 import com.mastersoft.velocast.host.checklist.ItemState
+import com.mastersoft.velocast.launcher.shizuku.ShizukuState
+import com.mastersoft.velocast.launcher.shizuku.nextAction
 import com.mastersoft.velocast.protocol.ProtocolV2
 
 /** Persistence abstraction for the last known [HostStatus]. */
@@ -62,6 +64,7 @@ class SharedPreferencesHostStatusStore(private val prefs: SharedPreferences) : H
             .takeIf { it != MISSING_LONG }
         val battery = prefs.getInt(KEY_BATTERY_PERCENT, MISSING_INT)
             .takeIf { it != MISSING_INT }
+        val shizukuState = decodeShizukuState(prefs.getString(KEY_SHIZUKU_STATE, null))
 
         return HostStatus(
             readiness = readiness,
@@ -71,6 +74,8 @@ class SharedPreferencesHostStatusStore(private val prefs: SharedPreferences) : H
             port = prefs.getInt(KEY_PORT, ProtocolV2.DEFAULT_PORT),
             method = method,
             serverState = ServerProcessState.Stopped,
+            shizukuState = shizukuState,
+            shizukuNextAction = shizukuState.nextAction(),
             lastSessionEpochMs = lastSession,
             batteryPercent = battery,
             isCharging = prefs.getBoolean(KEY_IS_CHARGING, false),
@@ -89,6 +94,7 @@ class SharedPreferencesHostStatusStore(private val prefs: SharedPreferences) : H
             .putString(KEY_ADDRESS, status.address)
             .putInt(KEY_PORT, status.port)
             .putString(KEY_METHOD, status.method.name)
+            .putString(KEY_SHIZUKU_STATE, encodeShizukuState(status.shizukuState))
             .putLong(KEY_LAST_SESSION_MS, status.lastSessionEpochMs ?: MISSING_LONG)
             .putInt(KEY_BATTERY_PERCENT, status.batteryPercent ?: MISSING_INT)
             .putBoolean(KEY_IS_CHARGING, status.isCharging)
@@ -113,6 +119,20 @@ class SharedPreferencesHostStatusStore(private val prefs: SharedPreferences) : H
             enumValues<T>().firstOrNull { it.name == raw } ?: default
         }
 
+    private fun encodeShizukuState(state: ShizukuState): String = when (state) {
+        ShizukuState.NotInstalled -> "NotInstalled"
+        ShizukuState.NotRunning -> "NotRunning"
+        ShizukuState.PermissionNeeded -> "PermissionNeeded"
+        ShizukuState.Ready -> "Ready"
+    }
+
+    private fun decodeShizukuState(raw: String?): ShizukuState = when (raw) {
+        "NotRunning" -> ShizukuState.NotRunning
+        "PermissionNeeded" -> ShizukuState.PermissionNeeded
+        "Ready" -> ShizukuState.Ready
+        else -> ShizukuState.NotInstalled
+    }
+
     companion object {
         const val PREFS_NAME = "velocast_host_status"
         private const val KEY_HAS_STATUS = "has_status"
@@ -122,6 +142,7 @@ class SharedPreferencesHostStatusStore(private val prefs: SharedPreferences) : H
         private const val KEY_ADDRESS = "address"
         private const val KEY_PORT = "port"
         private const val KEY_METHOD = "method"
+        private const val KEY_SHIZUKU_STATE = "shizuku_state"
         private const val KEY_LAST_SESSION_MS = "last_session_ms"
         private const val KEY_BATTERY_PERCENT = "battery_percent"
         private const val KEY_IS_CHARGING = "is_charging"

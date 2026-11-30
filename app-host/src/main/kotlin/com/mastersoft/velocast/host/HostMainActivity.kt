@@ -24,6 +24,7 @@ import com.mastersoft.velocast.host.status.HostAppServices
 import com.mastersoft.velocast.host.status.HostStatus
 import com.mastersoft.velocast.host.status.HostStatusRepository
 import com.mastersoft.velocast.host.status.ServerProcessState
+import com.mastersoft.velocast.launcher.shizuku.ShizukuLauncher
 import com.mastersoft.velocast.protocol.ProtocolV2
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -37,6 +38,7 @@ class HostMainActivity : AppCompatActivity() {
 
     private val uiScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private lateinit var statusRepository: HostStatusRepository
+    private lateinit var shizukuLauncher: ShizukuLauncher
 
     private lateinit var progressStatus: ProgressBar
     private lateinit var txtStatusPill: TextView
@@ -44,6 +46,7 @@ class HostMainActivity : AppCompatActivity() {
     private lateinit var btnCopyEndpoint: TextView
     private lateinit var txtRootStatus: TextView
     private lateinit var btnGrantRoot: TextView
+    private lateinit var shizukuCardController: HostShizukuCardController
     private lateinit var editServerPort: EditText
     private lateinit var switchAutoStart: SwitchMaterial
     private lateinit var btnToggleServer: AppCompatButton
@@ -69,6 +72,7 @@ class HostMainActivity : AppCompatActivity() {
 
         val prefs = getSharedPreferences("velocast_host_prefs", MODE_PRIVATE)
         statusRepository = HostAppServices.statusRepository(applicationContext)
+        shizukuLauncher = HostAppServices.shizukuLauncher(applicationContext)
 
         progressStatus = findViewById(R.id.progressStatus)
         txtStatusPill = findViewById(R.id.txtStatusPill)
@@ -77,6 +81,19 @@ class HostMainActivity : AppCompatActivity() {
         txtRootStatus = findViewById(R.id.txtRootStatus)
         btnGrantRoot = findViewById(R.id.btnGrantRoot)
         editServerPort = findViewById(R.id.editServerPort)
+        val btnShizukuAction = findViewById<AppCompatButton>(R.id.btnShizukuAction)
+        val btnShizukuGuide = findViewById<AppCompatButton>(R.id.btnShizukuGuide)
+        shizukuCardController = HostShizukuCardController(
+            context = this,
+            uiScope = uiScope,
+            statusRepository = statusRepository,
+            shizukuLauncher = shizukuLauncher,
+            txtShizukuState = findViewById(R.id.txtShizukuState),
+            txtShizukuNextAction = findViewById(R.id.txtShizukuNextAction),
+            txtBootStatusSummary = findViewById(R.id.txtBootStatusSummary),
+            btnShizukuAction = btnShizukuAction,
+            portReader = { editServerPort.text.toString().trim().toIntOrNull() }
+        )
         switchAutoStart = findViewById(R.id.switchAutoStart)
         btnToggleServer = findViewById(R.id.btnToggleServer)
         btnCopyLogs = findViewById(R.id.btnCopyLogs)
@@ -94,6 +111,14 @@ class HostMainActivity : AppCompatActivity() {
                 }
             }
         }
+        uiScope.launch {
+            shizukuLauncher.state.collectLatest { shizukuState ->
+                statusRepository.updateShizukuState(
+                    state = shizukuState,
+                    isAdvertising = shizukuLauncher.isAdvertising.value
+                )
+            }
+        }
 
         btnCopyEndpoint.setOnClickListener {
             val ip = statusRepository.status.value.address ?: DaemonController.getLocalWifiIp(this)
@@ -103,6 +128,14 @@ class HostMainActivity : AppCompatActivity() {
 
         btnGrantRoot.setOnClickListener {
             refreshRootStatus()
+        }
+
+        btnShizukuAction.setOnClickListener {
+            shizukuCardController.onActionClicked()
+        }
+
+        btnShizukuGuide.setOnClickListener {
+            shizukuCardController.showGuidanceDialog()
         }
 
         btnToggleServer.setOnClickListener {
@@ -223,6 +256,7 @@ class HostMainActivity : AppCompatActivity() {
         val ipLabel = status.address ?: "No Wi-Fi IP"
         txtEndpoint.text = "$ipLabel:${status.port}"
         updateRunningUi(status.serverState is ServerProcessState.Running)
+        shizukuCardController.render(status)
     }
 
     private fun setTransitionUi(pillLabel: String, buttonLabel: String) {

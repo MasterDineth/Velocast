@@ -3,6 +3,9 @@ package com.mastersoft.velocast.host.status
 import com.mastersoft.velocast.host.boot.BootStatus
 import com.mastersoft.velocast.host.checklist.ChecklistItemId
 import com.mastersoft.velocast.host.checklist.ItemState
+import com.mastersoft.velocast.launcher.shizuku.ShizukuNextAction
+import com.mastersoft.velocast.launcher.shizuku.ShizukuState
+import com.mastersoft.velocast.launcher.shizuku.nextAction
 import com.mastersoft.velocast.protocol.ProtocolV2
 
 /** Overall rescue-readiness classification for the old phone Host app. */
@@ -24,6 +27,9 @@ data class HostStatus(
     val port: Int = ProtocolV2.DEFAULT_PORT,
     val method: HostLaunchMethod = HostLaunchMethod.ADB_WIFI,
     val serverState: ServerProcessState = ServerProcessState.Stopped,
+    val shizukuState: ShizukuState = ShizukuState.NotInstalled,
+    val shizukuNextAction: ShizukuNextAction = shizukuState.nextAction(),
+    val isMdnsAdvertising: Boolean = false,
     val lastSessionEpochMs: Long? = null,
     val batteryPercent: Int? = null,
     val isCharging: Boolean = false,
