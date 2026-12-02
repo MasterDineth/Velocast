@@ -55,7 +55,7 @@ class SecretRedactor {
             "(?i)\\b(" +
                 "secret|pairing[_-]?secret|session[_-]?secret|" +
                 "auth[_-]?proof|proof|auth[_-]?key|c2s[_-]?key|s2c[_-]?key|" +
-                "pin|passcode|password" +
+                "unlock[_-]?pin|pin[_-]?digits|pin[_-]?code|pin|passcode|password" +
                 ")(\\s*[:=]\\s*)(?!<redacted>)([^\\s,;)\"']+)"
         )
 

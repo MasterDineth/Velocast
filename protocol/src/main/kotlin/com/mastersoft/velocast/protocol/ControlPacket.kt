@@ -23,9 +23,15 @@ class ControlPacket {
     /** The decoded ACTION. Only meaningful for a validated ACTION packet. */
     fun deviceAction(): DeviceAction = DeviceAction.entries[param - 1]
 
-    override fun toString(): String =
-        "ControlPacket(type=$type, pointer=$pointer, seq=$seq, param=$param, x=$x, y=$y, " +
-            "payloadLength=$payloadLength)"
+    override fun toString(): String {
+        val safeParam = if (type == MessageType.KEY) {
+            SecretRedactor.REDACTED_MARKER
+        } else {
+            param.toString()
+        }
+        return "ControlPacket(type=$type, pointer=$pointer, seq=$seq, param=$safeParam, " +
+            "x=$x, y=$y, payloadLength=$payloadLength)"
+    }
 }
 
 /** Per-type field rules for control packets, shared by [ControlReader] and [ControlWriter]. */

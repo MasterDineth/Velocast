@@ -110,6 +110,15 @@ class GoldenVectorTest {
             }
         )
         assertArrayEquals(vector("action-rotate"), written(11) { it.action(DeviceAction.ROTATE) })
+        assertArrayEquals(vector("action-wake"), written(17) { it.action(DeviceAction.WAKE) })
+        assertArrayEquals(
+            vector("action-display-power-off"),
+            written(18) { it.action(DeviceAction.DISPLAY_POWER_OFF) }
+        )
+        assertArrayEquals(
+            vector("action-display-power-on"),
+            written(19) { it.action(DeviceAction.DISPLAY_POWER_ON) }
+        )
         assertArrayEquals(vector("ping"), written(12) { it.ping(0x01020304) })
         assertArrayEquals(vector("bye-link-lost"), written(14) { it.bye(ErrorCode.LINK_LOST) })
         assertArrayEquals(vector("text-hi"), written(15) { it.writePayload(TextInput("Hi")) })
