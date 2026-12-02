@@ -159,7 +159,23 @@ class UnlockSequencerAndPinStoreTest {
                 injector = encrypted
             )
             assertEquals(UnlockAttemptResult.CredentialAuthRequired, authReq)
+            assertFalse(seq2.hasAttempted)
             assertTrue(encrypted.events.isEmpty())
+
+            val unlockedPin = charArrayOf('2', '4', '6', '8')
+            val afterAuth = seq2.attemptOnce(
+                pinProvider = { unlockedPin },
+                injector = encrypted
+            )
+            assertEquals(UnlockAttemptResult.Submitted, afterAuth)
+            assertTrue(seq2.hasAttempted)
+            assertTrue(unlockedPin.all { it == '\u0000' })
+
+            val third = seq2.attemptOnce(
+                pinProvider = { charArrayOf('2', '4', '6', '8') },
+                injector = encrypted
+            )
+            assertEquals(UnlockAttemptResult.AlreadyAttempted, third)
         }
 
     @Test

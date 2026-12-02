@@ -17,6 +17,7 @@ import com.mastersoft.velocast.server.platform.PlatformApiPolicy.RotationFreezeS
 import com.mastersoft.velocast.server.platform.PlatformApiPolicy.VirtualDisplayStrategy
 import com.mastersoft.velocast.server.platform.PlatformApiPolicy.WakeLockSignature
 import com.mastersoft.velocast.server.platform.PlatformContext
+import com.mastersoft.velocast.server.platform.ReflectionKeyguardBackend
 import com.mastersoft.velocast.server.platform.ServerCapabilities
 import com.mastersoft.velocast.server.platform.ShellIdentity
 import com.mastersoft.velocast.server.platform.WakeLockBinderInvoker
@@ -313,6 +314,36 @@ class PlatformApiPolicyAndShimsTest {
         assertEquals(true, KeyguardBinderInvoker.isKeyguardLocked(wm))
         wm.locked = false
         assertEquals(false, KeyguardBinderInvoker.isKeyguardLocked(wm))
+    }
+
+    @Test
+    fun parseKeyguardLockedFromDumpsysIgnoresStatusAndNavBarsAndMatchesKeyguardBlock() {
+        val unlockedWithStatusNavShowing = """
+            WINDOW MANAGER POLICY STATE (dumpsys window policy)
+              mStatusBar=Window{abc StatusBar}
+                showing=true
+                isVisible=true
+              mNavigationBar=Window{def NavigationBar}
+                showing=true
+              KeyguardServiceDelegate
+                showing=false
+              mWakeGestureEnabled=true
+        """.trimIndent()
+        assertFalse(
+            ReflectionKeyguardBackend.parseKeyguardLockedFromDumpsys(unlockedWithStatusNavShowing)
+        )
+
+        val lockedInsideKeyguardDelegate = """
+            WINDOW MANAGER POLICY STATE (dumpsys window policy)
+              mStatusBar=Window{abc StatusBar}
+                showing=true
+              KeyguardServiceDelegate
+                showingState=
+                  showing=true
+        """.trimIndent()
+        assertTrue(
+            ReflectionKeyguardBackend.parseKeyguardLockedFromDumpsys(lockedInsideKeyguardDelegate)
+        )
     }
 
     @Test

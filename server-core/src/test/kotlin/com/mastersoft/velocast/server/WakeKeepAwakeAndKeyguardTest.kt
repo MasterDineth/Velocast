@@ -255,6 +255,47 @@ class WakeKeepAwakeAndKeyguardTest {
         }
     }
 
+    @Test
+    fun wrongPinEnterWithLockedKeyguardReEmitsScreenLockedStatus() {
+        val clock = FakeServerClock(1_000L)
+        val logger =
+            Logger(minLevel = LogLevel.DEBUG, stderr = PrintStream(ByteArrayOutputStream()))
+        val env = FakeSessionEnvironment(clock, logger).apply {
+            initialKeyguardLocked = true
+        }
+        val socket = FakePeerSocket()
+        val session = newSession(socket, env, clock, logger)
+        val thread = Thread({ session.run() }, "test-wrong-pin-relock").apply { start() }
+        try {
+            val (cw, fr) = TestClientDriver.authenticate(socket)
+            val h = FrameHeader()
+            assertTrue(fr.readHeader(h))
+            fr.readPayload(h)
+            assertEquals(
+                Status(StatusKind.SCREEN_LOCKED, 1),
+                Status.decode(fr.payload, 0, h.length)
+            )
+
+            for (digit in charArrayOf('0', '0', '0', '0')) {
+                val code = KeyCodes.forDigit(digit)
+                cw.key(code, KeyAction.DOWN)
+                cw.key(code, KeyAction.UP)
+            }
+            cw.key(KeyCodes.ENTER, KeyAction.DOWN)
+            cw.key(KeyCodes.ENTER, KeyAction.UP)
+            cw.bye()
+            socket.clientOut.flush()
+
+            val statuses = readStatusesUntilBye(fr)
+            assertEquals(listOf(Status(StatusKind.SCREEN_LOCKED, 1)), statuses)
+            thread.join(2_000L)
+        } finally {
+            session.closeAndAwait()
+            thread.join(2_000L)
+            logger.close()
+        }
+    }
+
     private fun newSession(
         socket: FakePeerSocket,
         env: FakeSessionEnvironment,

@@ -129,10 +129,20 @@ internal class SessionRescueCoordinator(
     }
 
     fun onEnterKeyReleased() {
-        if (keyguard != null && lastReportedLocked && keyguard.isKeyguardLocked()) {
+        val wasLocked = lastReportedLocked
+        if (keyguard != null && wasLocked && keyguard.isKeyguardLocked()) {
             environment.sleepWakePoll(UNLOCK_SETTLE_POLL_MS)
         }
         pollAndReportRescueStatus()
+        if (wasLocked && lastReportedLocked) {
+            frameSink.enqueuePriority(Status(StatusKind.SCREEN_LOCKED, 1))
+        }
+    }
+
+    fun pollOnInputReleased() {
+        if (lastReportedLocked || lastReportedScreenOff) {
+            pollAndReportRescueStatus()
+        }
     }
 
     fun pollAndReportRescueStatus() {

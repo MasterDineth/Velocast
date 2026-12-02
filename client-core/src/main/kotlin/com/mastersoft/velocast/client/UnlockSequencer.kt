@@ -153,7 +153,7 @@ class UnlockSequencer(
         injector: UnlockInjector
     ): UnlockAttemptResult {
         var result: UnlockAttemptResult
-        if (!attempted.compareAndSet(false, true)) {
+        if (attempted.get()) {
             result = UnlockAttemptResult.AlreadyAttempted
         } else if (!injector.isEncryptedChannel) {
             onDiagnostics("outcome=blocked_unencrypted pin=****")
@@ -198,19 +198,25 @@ class UnlockSequencer(
     private suspend fun executePinSequence(
         pin: CharArray,
         injector: UnlockInjector
-    ): UnlockAttemptResult = try {
-        UnlockPinRules.validatePinDigits(pin)
-        runUnlockSequence(pin, injector)
-        onDiagnostics("outcome=submitted pin=****")
-        UnlockAttemptResult.Submitted
-    } catch (_: IllegalArgumentException) {
-        onDiagnostics("outcome=invalid_pin_format pin=****")
-        UnlockAttemptResult.Failed("invalid_pin_format")
-    } catch (_: IOException) {
-        onDiagnostics("outcome=transport_error pin=****")
-        UnlockAttemptResult.Failed("transport_error")
-    } finally {
-        pin.fill('\u0000')
+    ): UnlockAttemptResult {
+        if (!attempted.compareAndSet(false, true)) {
+            pin.fill('\u0000')
+            return UnlockAttemptResult.AlreadyAttempted
+        }
+        return try {
+            UnlockPinRules.validatePinDigits(pin)
+            runUnlockSequence(pin, injector)
+            onDiagnostics("outcome=submitted pin=****")
+            UnlockAttemptResult.Submitted
+        } catch (_: IllegalArgumentException) {
+            onDiagnostics("outcome=invalid_pin_format pin=****")
+            UnlockAttemptResult.Failed("invalid_pin_format")
+        } catch (_: IOException) {
+            onDiagnostics("outcome=transport_error pin=****")
+            UnlockAttemptResult.Failed("transport_error")
+        } finally {
+            pin.fill('\u0000')
+        }
     }
 
     private suspend fun runUnlockSequence(pin: CharArray, injector: UnlockInjector) {

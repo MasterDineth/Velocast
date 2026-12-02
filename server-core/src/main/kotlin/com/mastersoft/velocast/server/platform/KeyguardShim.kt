@@ -33,6 +33,9 @@ internal object KeyguardBinderInvoker {
  */
 internal class ReflectionKeyguardBackend(private val logger: Logger) : KeyguardBackend {
     private val windowManager: Any? = resolveWindowManager(logger)
+    private val dumpsysLock = Any()
+    private var lastDumpsysAtMs: Long = Long.MIN_VALUE
+    private var lastDumpsysLocked: Boolean = false
 
     override val isSupported: Boolean
         get() = windowManager != null
@@ -56,7 +59,19 @@ internal class ReflectionKeyguardBackend(private val logger: Logger) : KeyguardB
         null
     }
 
-    private fun queryViaDumpsysPolicy(): Boolean = try {
+    private fun queryViaDumpsysPolicy(): Boolean = synchronized(dumpsysLock) {
+        val nowMs = System.nanoTime() / NANOS_PER_MILLI
+        if (lastDumpsysAtMs != Long.MIN_VALUE && nowMs - lastDumpsysAtMs < DUMPSYS_CACHE_TTL_MS) {
+            lastDumpsysLocked
+        } else {
+            val result = runDumpsysPolicy()
+            lastDumpsysAtMs = nowMs
+            lastDumpsysLocked = result
+            result
+        }
+    }
+
+    private fun runDumpsysPolicy(): Boolean = try {
         val proc = ProcessBuilder(DUMPSYS_BIN, "window", "policy").start()
         val output = BufferedReader(InputStreamReader(proc.inputStream)).use { it.readText() }
         if (!proc.waitFor(COMMAND_TIMEOUT_MS, TimeUnit.MILLISECONDS)) {
@@ -81,12 +96,42 @@ internal class ReflectionKeyguardBackend(private val logger: Logger) : KeyguardB
         private const val TAG = "KeyguardShim"
         private const val DUMPSYS_BIN = "/system/bin/dumpsys"
         private const val COMMAND_TIMEOUT_MS = 1_500L
+        private const val DUMPSYS_CACHE_TTL_MS = 1_000L
+        private const val NANOS_PER_MILLI = 1_000_000L
 
-        internal fun parseKeyguardLockedFromDumpsys(output: String): Boolean =
-            output.contains("isStatusBarKeyguard=true") ||
-                output.contains("mIsShowing=true") ||
-                output.contains("mShowingLockscreen=true") ||
-                output.contains("showing=true")
+        internal fun parseKeyguardLockedFromDumpsys(output: String): Boolean {
+            if (output.contains("isStatusBarKeyguard=true") ||
+                output.contains("mShowingLockscreen=true")
+            ) {
+                return true
+            }
+            var inKeyguardBlock = false
+            var blockIndent = -1
+            var foundLocked = false
+            val lines = output.lineSequence().iterator()
+            while (lines.hasNext() && !foundLocked) {
+                val rawLine = lines.next()
+                if (rawLine.isNotBlank()) {
+                    val indent = rawLine.indexOfFirst { !it.isWhitespace() }
+                    val line = rawLine.trim()
+                    if (line.contains("KeyguardServiceDelegate") ||
+                        line.startsWith("mKeyguardDelegate")
+                    ) {
+                        inKeyguardBlock = true
+                        blockIndent = indent
+                    } else if (inKeyguardBlock) {
+                        if (indent <= blockIndent) {
+                            inKeyguardBlock = false
+                        } else if (line.contains("showing=true") ||
+                            line.contains("mIsShowing=true")
+                        ) {
+                            foundLocked = true
+                        }
+                    }
+                }
+            }
+            return foundLocked
+        }
 
         private fun resolveWindowManager(logger: Logger): Any? = try {
             val smClass = Class.forName("android.os.ServiceManager")

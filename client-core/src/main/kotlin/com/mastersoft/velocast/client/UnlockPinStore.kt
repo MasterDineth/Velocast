@@ -191,6 +191,9 @@ class AuthGatedAndroidKeyStoreEnvelopeCipher(
                     validitySeconds,
                     KeyProperties.AUTH_BIOMETRIC_STRONG or KeyProperties.AUTH_DEVICE_CREDENTIAL
                 )
+            } else {
+                @Suppress("DEPRECATION")
+                builder.setUserAuthenticationValidityDurationSeconds(validitySeconds)
             }
             generator.init(builder.build())
             return generator.generateKey()

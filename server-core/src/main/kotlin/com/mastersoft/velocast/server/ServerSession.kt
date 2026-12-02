@@ -529,7 +529,7 @@ private class SessionCommandDispatcher(
             if (packet.param == KeyCodes.ENTER) {
                 rescue.onEnterKeyReleased()
             } else {
-                rescue.pollAndReportRescueStatus()
+                rescue.pollOnInputReleased()
             }
         }
     }
@@ -543,7 +543,7 @@ private class SessionCommandDispatcher(
             injector.handleTouch(packet.pointer, action, packet.x, packet.y)
         }
         if (action == TouchAction.UP || action == TouchAction.CANCEL) {
-            rescue.pollAndReportRescueStatus()
+            rescue.pollOnInputReleased()
         }
     }
 
