@@ -106,6 +106,9 @@ class MirrorClient(
     @Volatile
     private var activeConnection: ActiveConnection? = null
 
+    override val isSessionEncrypted: Boolean
+        get() = activeConnection?.isSessionEncrypted == true
+
     override suspend fun connect(
         endpoint: ServerEndpoint,
         readTimeoutMs: Long,
@@ -247,6 +250,10 @@ private class ActiveConnection(
     @Volatile
     private var pendingInboundCipher: SessionCipher? = null
 
+    @Volatile
+    var isSessionEncrypted: Boolean = false
+        private set
+
     private val incomingFrames = Channel<Any>(
         capacity = INCOMING_CAPACITY,
         onUndeliveredElement = { item ->
@@ -311,6 +318,7 @@ private class ActiveConnection(
         val done = CompletableDeferred<Unit>()
         enqueueWrite(WriteRequest.SetCipher(outboundCipher, done))
         done.await()
+        isSessionEncrypted = true
     }
 
     suspend fun setPhase(phase: Phase) {
@@ -350,6 +358,7 @@ private class ActiveConnection(
     suspend fun shutdown() {
         withContext(NonCancellable) {
             closing.set(true)
+            isSessionEncrypted = false
             closeQuietly(socket)
             pendingInboundCipher?.close()
             sessionPhaseGate.cancel()

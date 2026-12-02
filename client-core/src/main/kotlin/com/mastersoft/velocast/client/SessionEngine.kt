@@ -1,5 +1,6 @@
 package com.mastersoft.velocast.client
 
+import com.mastersoft.velocast.protocol.DeviceAction
 import com.mastersoft.velocast.protocol.ProtocolException
 import com.mastersoft.velocast.protocol.ProtocolV2
 import java.io.IOException
@@ -34,7 +35,10 @@ class SessionEngine(
     private val surfaceController: SurfaceController = NoOpSurfaceController,
     private val frameConsumer: SessionFrameConsumer = NoOpSessionFrameConsumer,
     private val nonceGenerator: () -> ByteArray = defaultNonceGenerator,
-    private val lifecycleHooks: SessionLifecycleHooks = NoOpSessionLifecycleHooks
+    private val lifecycleHooks: SessionLifecycleHooks = NoOpSessionLifecycleHooks,
+    private val unlockPinStore: UnlockPinStore? = null,
+    private val unlockTimings: UnlockTimings = UnlockTimings(),
+    private val onUnlockDiagnostics: (String) -> Unit = {}
 ) {
     private val lifecycleMutex = Mutex()
     private val pauseMutex = Mutex()
@@ -70,7 +74,12 @@ class SessionEngine(
                 clock = clock,
                 frameConsumer = frameConsumer,
                 nonceGenerator = nonceGenerator,
-                lifecycleHooks = lifecycleHooks
+                lifecycleHooks = lifecycleHooks,
+                unlockConfig = UnlockEngineConfig(
+                    pinStore = unlockPinStore,
+                    timings = unlockTimings,
+                    onDiagnostics = onUnlockDiagnostics
+                )
             ).run()
         }
     }
@@ -117,7 +126,8 @@ class SessionEngine(
                         negotiatedVersion = paused.negotiatedVersion,
                         negotiatedFeatures = paused.negotiatedFeatures,
                         deviceInfo = paused.deviceInfo,
-                        videoSize = paused.videoSize
+                        videoSize = paused.videoSize,
+                        unlockAttemptState = stateHolder.lastUnlockAttemptState
                     )
                 )
             } catch (_: IOException) {
@@ -134,6 +144,20 @@ class SessionEngine(
             throw IOException("Cannot send $command while state is ${stateHolder.current}")
         }
         transport.writeControl(command)
+    }
+
+    /** Requests display wake (`KEYCODE_WAKEUP`, never a `POWER` toggle) while streaming. */
+    suspend fun wake() {
+        sendControl(ControlCommand.Action(DeviceAction.WAKE))
+    }
+
+    /** Requests physical panel power off/on while keeping screen capture active. */
+    suspend fun setDisplayPower(on: Boolean) {
+        sendControl(
+            ControlCommand.Action(
+                if (on) DeviceAction.DISPLAY_POWER_ON else DeviceAction.DISPLAY_POWER_OFF
+            )
+        )
     }
 
     /** Skips the remaining backoff delay while [SessionState.Reconnecting]. */
@@ -209,6 +233,9 @@ internal class SessionStateHolder {
 
     private val retrySignal = AtomicReference<CompletableDeferred<Unit>?>(null)
     private val pausedResumeSignal = AtomicReference<CompletableDeferred<Unit>?>(null)
+
+    @Volatile
+    var lastUnlockAttemptState: UnlockAttemptState = UnlockAttemptState.Idle
 
     @Volatile
     var isPausedLinkLost: Boolean = false
@@ -295,6 +322,12 @@ private class ActiveSessionSetup(
     }
 }
 
+private data class UnlockEngineConfig(
+    val pinStore: UnlockPinStore? = null,
+    val timings: UnlockTimings = UnlockTimings(),
+    val onDiagnostics: (String) -> Unit = {}
+)
+
 private class SessionRunner(
     private val sessionScope: CoroutineScope,
     private val stateHolder: SessionStateHolder,
@@ -304,11 +337,23 @@ private class SessionRunner(
     private val clock: SessionClock,
     private val frameConsumer: SessionFrameConsumer,
     private val nonceGenerator: () -> ByteArray,
-    private val lifecycleHooks: SessionLifecycleHooks
+    private val lifecycleHooks: SessionLifecycleHooks,
+    private val unlockConfig: UnlockEngineConfig = UnlockEngineConfig()
 ) {
     private val directFallbackHelper = DirectFallbackHelper(serverLauncher, lifecycleHooks)
 
     suspend fun run() {
+        stateHolder.lastUnlockAttemptState = UnlockAttemptState.Idle
+        val unlockSequencer = UnlockSequencer(
+            timings = unlockConfig.timings,
+            onDiagnostics = unlockConfig.onDiagnostics
+        )
+        val unlockHelper = ActiveUnlockHelper(
+            targetId = config.targetId,
+            pinStore = unlockConfig.pinStore,
+            sequencer = unlockSequencer,
+            onDiagnostics = unlockConfig.onDiagnostics
+        )
         var activeSetup = establishInitialSession()
         while (activeSetup != null) {
             stateHolder.clearPausedFlags()
@@ -316,7 +361,8 @@ private class SessionRunner(
                 SessionState.Streaming(
                     endpoint = activeSetup.endpoint,
                     negotiatedVersion = activeSetup.handshake.negotiatedVersion,
-                    negotiatedFeatures = activeSetup.handshake.negotiatedFeatures
+                    negotiatedFeatures = activeSetup.handshake.negotiatedFeatures,
+                    unlockAttemptState = unlockHelper.currentState
                 )
             )
             val endReason = ActiveSessionMonitor(
@@ -324,7 +370,13 @@ private class SessionRunner(
                 transport = transport,
                 config = config,
                 clock = clock,
-                frameConsumer = frameConsumer
+                frameConsumer = frameConsumer,
+                unlockBinding = ActiveUnlockSessionBinding(
+                    helper = unlockHelper,
+                    transport = transport,
+                    negotiatedFeatures = activeSetup.handshake.negotiatedFeatures,
+                    stateHolder = stateHolder
+                )
             ).run()
             activeSetup.closeConnection(transport)
             activeSetup = handleSessionEnd(activeSetup.endpoint, endReason)

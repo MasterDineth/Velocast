@@ -36,7 +36,9 @@ class ClientMediaSession(
         clock = clock
     ),
     private val onVideoSizeChanged: (width: Int, height: Int) -> Unit = { _, _ -> },
-    private val onFrameRendered: () -> Unit = {}
+    private val onFrameRendered: () -> Unit = {},
+    unlockPinStore: UnlockPinStore? = null,
+    unlockTimings: UnlockTimings = UnlockTimings()
 ) {
     val metrics = SessionMetrics(clock = clock)
     val viewportMapper = ViewportMapper()
@@ -135,7 +137,10 @@ class ClientMediaSession(
         clock = clock,
         surfaceController = SurfaceController { decoder.releaseSurface() },
         frameConsumer = frameConsumer,
-        lifecycleHooks = lifecycleHooks
+        lifecycleHooks = lifecycleHooks,
+        unlockPinStore = unlockPinStore,
+        unlockTimings = unlockTimings,
+        onUnlockDiagnostics = { detail -> metrics.recordDiagnosticsEvent("UNLOCK", detail) }
     )
 
     val state: StateFlow<SessionState> = sessionEngine.state

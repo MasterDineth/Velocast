@@ -10,6 +10,8 @@ import com.mastersoft.velocast.protocol.Hello
 import com.mastersoft.velocast.protocol.KeyAction
 import com.mastersoft.velocast.protocol.MessageType
 import com.mastersoft.velocast.protocol.Phase
+import com.mastersoft.velocast.protocol.ProtocolException
+import com.mastersoft.velocast.protocol.SecretRedactor
 import com.mastersoft.velocast.protocol.SessionCipher
 import com.mastersoft.velocast.protocol.TextInput
 import com.mastersoft.velocast.protocol.TouchAction
@@ -161,7 +163,10 @@ sealed interface ControlCommand {
     data class Touch(val pointer: Int, val action: TouchAction, val x: Float, val y: Float) :
         ControlCommand
 
-    data class Key(val keyCode: Int, val action: KeyAction) : ControlCommand
+    data class Key(val keyCode: Int, val action: KeyAction) : ControlCommand {
+        override fun toString(): String =
+            "Key(keyCode=${SecretRedactor.REDACTED_MARKER}, action=$action)"
+    }
 
     data class Text(val message: TextInput) : ControlCommand
 
@@ -186,6 +191,9 @@ sealed interface ControlCommand {
  * Bidirectional protocol v2 stream transport used by [SessionEngine].
  */
 interface StreamTransport {
+    val isSessionEncrypted: Boolean
+        get() = false
+
     suspend fun connect(endpoint: ServerEndpoint, readTimeoutMs: Long, scope: CoroutineScope)
 
     /** Installs directional AEAD ciphers immediately before switching to [Phase.SESSION]. */

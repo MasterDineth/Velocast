@@ -11,6 +11,7 @@ import com.mastersoft.velocast.protocol.Phase
 import com.mastersoft.velocast.protocol.Pong
 import com.mastersoft.velocast.protocol.ProtocolV2
 import com.mastersoft.velocast.protocol.ServerHandshake
+import com.mastersoft.velocast.protocol.SessionCipher
 import com.mastersoft.velocast.protocol.Status
 import com.mastersoft.velocast.protocol.VideoSize
 import com.mastersoft.velocast.protocol.testing.HmacTestAuthenticator
@@ -135,6 +136,8 @@ internal class FakeStreamTransport(
         private set
     var autoReplyPong: Boolean = true
     var autoHandshake: Boolean = true
+    override var isSessionEncrypted: Boolean = false
+        private set
 
     var onConnect: suspend (attempt: Int, endpoint: ServerEndpoint) -> Unit = { _, _ -> }
     var onWrite: suspend (command: ControlCommand) -> Unit = {}
@@ -153,6 +156,7 @@ internal class FakeStreamTransport(
     ) {
         connectRecords += ConnectRecord(endpoint, readTimeoutMs)
         currentPhase = Phase.HANDSHAKE
+        isSessionEncrypted = false
         inboundQueue = Channel(Channel.UNLIMITED)
         serverHandshake = ServerHandshake(
             authenticator = serverAuthenticator,
@@ -170,6 +174,15 @@ internal class FakeStreamTransport(
             }
         }
         onConnect(connectRecords.size, endpoint)
+    }
+
+    override suspend fun installSessionCiphers(
+        inboundCipher: SessionCipher,
+        outboundCipher: SessionCipher
+    ) {
+        isSessionEncrypted = true
+        inboundCipher.close()
+        outboundCipher.close()
     }
 
     override suspend fun setPhase(phase: Phase) {
@@ -222,6 +235,7 @@ internal class FakeStreamTransport(
 
     override suspend fun close() {
         closeCount += 1
+        isSessionEncrypted = false
         holdChildAlive?.cancel()
         childJob?.cancel()
         inboundQueue.close()
