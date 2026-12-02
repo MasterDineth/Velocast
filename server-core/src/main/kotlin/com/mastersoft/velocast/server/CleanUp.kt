@@ -39,6 +39,7 @@ object CleanUp {
                 var userRot = 0
                 var displayPower = true
                 var restoreDisplay = false
+                var stayOnWhilePluggedIn: Int? = null
                 var stateDir: Path? = null
                 var testOutput: Path? = null
 
@@ -62,6 +63,10 @@ object CleanUp {
                             restoreDisplay = nextValue(args, i++, flag).toInt() != 0
                         }
 
+                        "--stay-on" -> {
+                            stayOnWhilePluggedIn = nextValue(args, i++, flag).toInt()
+                        }
+
                         "--state-dir" -> {
                             stateDir = Paths.get(nextValue(args, i++, flag))
                         }
@@ -75,7 +80,7 @@ object CleanUp {
                     i++
                 }
                 return Args(
-                    state = SavedDeviceState(accel, userRot, displayPower),
+                    state = SavedDeviceState(accel, userRot, displayPower, stayOnWhilePluggedIn),
                     restoreDisplayPower = restoreDisplay,
                     stateDir = stateDir,
                     testOutput = testOutput
@@ -166,6 +171,12 @@ object CleanUp {
                 logger = logger,
                 callerPackage = platformContext.callerPackage
             )
+            if (state.stayOnWhilePluggedIn != null) {
+                AndroidDeviceStateController.restoreStayOnWhilePluggedIn(
+                    state.stayOnWhilePluggedIn,
+                    logger
+                )
+            }
         }
     }
 
@@ -178,10 +189,15 @@ object CleanUp {
         if (parent != null) {
             Files.createDirectories(parent)
         }
+        val stayOnSuffix = if (state.stayOnWhilePluggedIn != null) {
+            " stayOn=${state.stayOnWhilePluggedIn}"
+        } else {
+            ""
+        }
         val content = "accel=${state.accelerometerRotation} " +
             "user=${state.userRotation} " +
             "power=${if (state.displayPowerOn) 1 else 0} " +
-            "restorePower=${if (restoreDisplayPower) 1 else 0}\n"
+            "restorePower=${if (restoreDisplayPower) 1 else 0}$stayOnSuffix\n"
         Files.write(output, content.toByteArray(StandardCharsets.UTF_8))
     }
 }

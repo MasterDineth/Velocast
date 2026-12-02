@@ -55,11 +55,71 @@ class StateRestoreAndCleanUpTest {
                 userRotation = 0,
                 displayPowerOn = false
             )
-            assertEquals(listOf(expected), env.createdControllers[0].restoredStates)
+            assertEquals(expected, env.createdControllers[0].restoredStates.single())
             assertEquals(expected, env.createdGuardians[0].recordedState)
             assertTrue(env.createdGuardians[0].restoreDisplayPower)
             assertTrue(env.createdGuardians[0].disarmed.get())
             assertTrue(env.createdGuardians[0].closed.get())
+        } finally {
+            session.closeAndAwait()
+            thread.join(2_000L)
+            logger.close()
+        }
+    }
+
+    @Test
+    fun interactiveTargetRestoresDisplayPowerOnWhenSessionWokeSleepingPhone() {
+        val clock = FakeServerClock(1_000L)
+        val logger =
+            Logger(minLevel = LogLevel.DEBUG, stderr = PrintStream(ByteArrayOutputStream()))
+        val env = FakeSessionEnvironment(clock, logger).apply {
+            initialDisplayPowerOn = false
+            initialScreenInteractive = false
+            wakeKeyWakesScreen = true
+            displayPowerSupported = true
+            stayOnFallbackBaseline = 0
+        }
+        val socket = FakePeerSocket()
+        val session = ServerSession(
+            id = 2L,
+            peerSocket = socket,
+            authenticator = HkdfAuthenticator(TestClientDriver.DEFAULT_SECRET),
+            environment = env,
+            clock = clock,
+            logger = logger,
+            handshakeTimer = FakeHandshakeTimer(),
+            handshakeTimeoutMs = 3_000L,
+            sessionIdleTimeoutMs = 5_000L,
+            random = SecureRandom(),
+            onActivate = { it.markActiveFromGuard() },
+            onAuthFailed = {},
+            onClosed = {}
+        )
+        val thread = Thread({ session.run() }, "test-wake-restore").apply { start() }
+        try {
+            val (cw, fr) = TestClientDriver.authenticate(socket)
+            cw.action(com.mastersoft.velocast.protocol.DeviceAction.DISPLAY_POWER_OFF)
+            cw.bye()
+            socket.clientOut.flush()
+
+            val h = com.mastersoft.velocast.protocol.FrameHeader()
+            assertTrue(fr.readHeader(h))
+            fr.readPayload(h)
+            assertEquals(
+                com.mastersoft.velocast.protocol.Status(
+                    com.mastersoft.velocast.protocol.StatusKind.DISPLAY_POWER,
+                    0
+                ),
+                com.mastersoft.velocast.protocol.Status.decode(fr.payload, 0, h.length)
+            )
+            thread.join(2_000L)
+
+            val restored = env.createdControllers[0].restoredStates.single()
+            assertTrue(restored.displayPowerOn)
+            assertEquals(0, restored.stayOnWhilePluggedIn)
+            assertTrue(env.createdControllers[0].currentPanelPowerOn)
+            assertTrue(env.createdKeepAwakes[0].closeCount.get() >= 1)
+            assertFalse(env.createdKeepAwakes[0].isActive)
         } finally {
             session.closeAndAwait()
             thread.join(2_000L)
@@ -74,7 +134,8 @@ class StateRestoreAndCleanUpTest {
             state = SavedDeviceState(
                 accelerometerRotation = 0,
                 userRotation = 2,
-                displayPowerOn = true
+                displayPowerOn = true,
+                stayOnWhilePluggedIn = 3
             ),
             restoreDisplayPower = true,
             stateDir = stateDir
@@ -87,6 +148,8 @@ class StateRestoreAndCleanUpTest {
         assertTrue(cmd.contains("--user-rotation"))
         assertTrue(cmd.contains("--display-power"))
         assertTrue(cmd.contains("--restore-display-power"))
+        assertTrue(cmd.contains("--stay-on"))
+        assertTrue(cmd.contains("3"))
         assertTrue(cmd.contains(stateDir.toString()))
     }
 

@@ -9,7 +9,19 @@ package com.mastersoft.velocast.server.platform
 internal object PlatformApiPolicy {
     const val API_ANDROID_10 = 29
     const val API_ANDROID_11 = 30
+    const val API_ANDROID_12 = 31
     const val API_ANDROID_14 = 34
+
+    enum class WakeLockSignature {
+        /** API 34+: `(IBinder, int, String, String, WorkSource?, String?, int, IWakeLockCallback?)`. */
+        EIGHT_ARG_WITH_CALLBACK,
+
+        /** API 31-33: `(IBinder, int, String, String, WorkSource?, String?, int)`. */
+        SEVEN_ARG_WITH_DISPLAY,
+
+        /** API 26-30: `(IBinder, int, String, String, WorkSource?, String?)`. */
+        SIX_ARG_LEGACY
+    }
 
     enum class DisplayPowerStrategy {
         /** API 34+: `com.android.server.display.DisplayControl` from `services.jar` + `libandroid_servers.so`. */
@@ -155,5 +167,30 @@ internal object PlatformApiPolicy {
             ClipboardSignature.PKG_ONLY,
             ClipboardSignature.PKG_USER
         )
+    }
+
+    fun wakeLockSignatures(sdkInt: Int): List<WakeLockSignature> = when {
+        sdkInt >= API_ANDROID_14 -> listOf(
+            WakeLockSignature.EIGHT_ARG_WITH_CALLBACK,
+            WakeLockSignature.SEVEN_ARG_WITH_DISPLAY,
+            WakeLockSignature.SIX_ARG_LEGACY
+        )
+
+        sdkInt >= API_ANDROID_12 -> listOf(
+            WakeLockSignature.SEVEN_ARG_WITH_DISPLAY,
+            WakeLockSignature.EIGHT_ARG_WITH_CALLBACK,
+            WakeLockSignature.SIX_ARG_LEGACY
+        )
+
+        else -> listOf(
+            WakeLockSignature.SIX_ARG_LEGACY,
+            WakeLockSignature.SEVEN_ARG_WITH_DISPLAY
+        )
+    }
+
+    fun wakeLockCallerPackages(identity: ShellIdentity): List<String> = if (identity.isRootUid) {
+        listOf("android", "root", identity.packageName).distinct()
+    } else {
+        listOf(identity.packageName)
     }
 }

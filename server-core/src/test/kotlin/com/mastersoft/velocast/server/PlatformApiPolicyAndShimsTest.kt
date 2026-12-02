@@ -2,21 +2,29 @@ package com.mastersoft.velocast.server
 
 import android.content.ClipData
 import android.content.Context
+import android.os.Binder
+import android.os.IBinder
 import com.mastersoft.velocast.protocol.Status
 import com.mastersoft.velocast.protocol.StatusKind
 import com.mastersoft.velocast.server.platform.ClipboardBinderInvoker
+import com.mastersoft.velocast.server.platform.DisplayPowerHandlesResolver
+import com.mastersoft.velocast.server.platform.KeyguardBinderInvoker
 import com.mastersoft.velocast.server.platform.PlatformApiPolicy
 import com.mastersoft.velocast.server.platform.PlatformApiPolicy.ClipboardSignature
 import com.mastersoft.velocast.server.platform.PlatformApiPolicy.DisplayPowerStrategy
 import com.mastersoft.velocast.server.platform.PlatformApiPolicy.InputManagerClass
 import com.mastersoft.velocast.server.platform.PlatformApiPolicy.RotationFreezeStrategy
 import com.mastersoft.velocast.server.platform.PlatformApiPolicy.VirtualDisplayStrategy
+import com.mastersoft.velocast.server.platform.PlatformApiPolicy.WakeLockSignature
 import com.mastersoft.velocast.server.platform.PlatformContext
 import com.mastersoft.velocast.server.platform.ServerCapabilities
 import com.mastersoft.velocast.server.platform.ShellIdentity
+import com.mastersoft.velocast.server.platform.WakeLockBinderInvoker
 import com.mastersoft.velocast.server.platform.WindowManagerRotationHelper
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PlatformApiPolicyAndShimsTest {
@@ -225,6 +233,188 @@ class PlatformApiPolicyAndShimsTest {
             ),
             partial.degradedStatuses()
         )
+    }
+
+    @Test
+    fun wakeLockPolicySelectsSignaturesAndPackages() {
+        assertEquals(
+            WakeLockSignature.SIX_ARG_LEGACY,
+            PlatformApiPolicy.wakeLockSignatures(30).first()
+        )
+        assertEquals(
+            WakeLockSignature.SEVEN_ARG_WITH_DISPLAY,
+            PlatformApiPolicy.wakeLockSignatures(33).first()
+        )
+        assertEquals(
+            WakeLockSignature.EIGHT_ARG_WITH_CALLBACK,
+            PlatformApiPolicy.wakeLockSignatures(34).first()
+        )
+        assertEquals(
+            listOf("com.android.shell"),
+            PlatformApiPolicy.wakeLockCallerPackages(ShellIdentity(2000))
+        )
+        assertEquals(
+            listOf("android", "root", "com.android.shell"),
+            PlatformApiPolicy.wakeLockCallerPackages(ShellIdentity(0))
+        )
+    }
+
+    @Test
+    fun wakeLockBinderInvokerHandlesApi30To36Stubs() {
+        val token = Binder()
+        val pm30 = Api30PowerManagerStub()
+        assertEquals(
+            "acquireWakeLock(argCount=6)",
+            WakeLockBinderInvoker.acquireWakeLock(
+                pm30,
+                token,
+                WakeLockBinderInvoker.STREAM_WAKE_LOCK_FLAGS,
+                WakeLockBinderInvoker.WAKE_LOCK_TAG,
+                "com.android.shell",
+                sdkInt = 30
+            )
+        )
+        assertEquals("acquire6:VeloCast:StreamKeepAwake:com.android.shell", pm30.lastCall)
+        assertTrue(WakeLockBinderInvoker.releaseWakeLock(pm30, token))
+        assertEquals("release", pm30.lastCall)
+
+        val pm33 = Api33PowerManagerStub()
+        assertEquals(
+            "acquireWakeLock(argCount=7)",
+            WakeLockBinderInvoker.acquireWakeLock(
+                pm33,
+                token,
+                WakeLockBinderInvoker.STREAM_WAKE_LOCK_FLAGS,
+                WakeLockBinderInvoker.WAKE_LOCK_TAG,
+                "com.android.shell",
+                sdkInt = 33
+            )
+        )
+        assertEquals("acquire7:VeloCast:StreamKeepAwake:com.android.shell:0", pm33.lastCall)
+
+        val pm36 = Api36PowerManagerStub()
+        assertEquals(
+            "acquireWakeLock(argCount=8)",
+            WakeLockBinderInvoker.acquireWakeLock(
+                pm36,
+                token,
+                WakeLockBinderInvoker.STREAM_WAKE_LOCK_FLAGS,
+                WakeLockBinderInvoker.WAKE_LOCK_TAG,
+                "com.android.shell",
+                sdkInt = 36
+            )
+        )
+        assertEquals("acquire8:VeloCast:StreamKeepAwake:com.android.shell:0", pm36.lastCall)
+    }
+
+    @Test
+    fun keyguardBinderInvokerReadsWindowManagerState() {
+        val wm = KeyguardWindowManagerStub(locked = true)
+        assertEquals(true, KeyguardBinderInvoker.isKeyguardLocked(wm))
+        wm.locked = false
+        assertEquals(false, KeyguardBinderInvoker.isKeyguardLocked(wm))
+    }
+
+    @Test
+    fun displayPowerResolverFansOutToAllPhysicalTokensOnApi34Plus() {
+        MultiDisplaySurfaceControlStub.calls.clear()
+        val handles = DisplayPowerHandlesResolver.resolveFromClasses(
+            sdkInt = 36,
+            surfaceControl = MultiDisplaySurfaceControlStub::class.java,
+            displayControlLoader = { MultiDisplayControlStub::class.java }
+        )
+        assertEquals("DisplayControl.getPhysicalDisplayToken", handles.tokenSourceLabel)
+        val tokens = handles.resolveDisplayTokens()
+        assertEquals(2, tokens.size)
+        for (token in tokens) {
+            handles.setDisplayPowerMode.invoke(null, token, 0)
+        }
+        assertEquals(listOf("mode:0", "mode:0"), MultiDisplaySurfaceControlStub.calls)
+    }
+
+    class Api30PowerManagerStub {
+        var lastCall: String? = null
+
+        @Suppress("LongParameterList", "UNUSED_PARAMETER")
+        fun acquireWakeLock(
+            lock: IBinder,
+            flags: Int,
+            tag: String,
+            pkg: String,
+            ws: Any?,
+            historyTag: String?
+        ) {
+            lastCall = "acquire6:$tag:$pkg"
+        }
+
+        @Suppress("UNUSED_PARAMETER")
+        fun releaseWakeLock(lock: IBinder, flags: Int) {
+            lastCall = "release"
+        }
+    }
+
+    class Api33PowerManagerStub {
+        var lastCall: String? = null
+
+        @Suppress("LongParameterList", "UNUSED_PARAMETER")
+        fun acquireWakeLock(
+            lock: IBinder,
+            flags: Int,
+            tag: String,
+            pkg: String,
+            ws: Any?,
+            historyTag: String?,
+            displayId: Int
+        ) {
+            lastCall = "acquire7:$tag:$pkg:$displayId"
+        }
+    }
+
+    class Api36PowerManagerStub {
+        var lastCall: String? = null
+
+        @Suppress("LongParameterList", "UNUSED_PARAMETER")
+        fun acquireWakeLock(
+            lock: IBinder,
+            flags: Int,
+            tag: String,
+            pkg: String,
+            ws: Any?,
+            historyTag: String?,
+            displayId: Int,
+            callback: Any?
+        ) {
+            lastCall = "acquire8:$tag:$pkg:$displayId"
+        }
+    }
+
+    class KeyguardWindowManagerStub(var locked: Boolean) {
+        fun isKeyguardLocked(): Boolean = locked
+    }
+
+    object MultiDisplaySurfaceControlStub {
+        val calls = mutableListOf<String>()
+
+        @JvmStatic
+        @Suppress("UNUSED_PARAMETER")
+        fun setDisplayPowerMode(token: IBinder, mode: Int) {
+            calls += "mode:$mode"
+        }
+    }
+
+    object MultiDisplayControlStub {
+        private val token0 = Binder()
+        private val token1 = Binder()
+
+        @JvmStatic
+        fun getPhysicalDisplayIds(): LongArray = longArrayOf(100L, 200L)
+
+        @JvmStatic
+        fun getPhysicalDisplayToken(id: Long): IBinder? = when (id) {
+            100L -> token0
+            200L -> token1
+            else -> null
+        }
     }
 
     class DualSignatureWindowManager {

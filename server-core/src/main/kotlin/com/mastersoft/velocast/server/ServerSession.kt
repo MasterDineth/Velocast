@@ -11,6 +11,7 @@ import com.mastersoft.velocast.protocol.ErrorCode
 import com.mastersoft.velocast.protocol.ErrorMessage
 import com.mastersoft.velocast.protocol.FrameWriter
 import com.mastersoft.velocast.protocol.KeyAction
+import com.mastersoft.velocast.protocol.KeyCodes
 import com.mastersoft.velocast.protocol.MessageType
 import com.mastersoft.velocast.protocol.Phase
 import com.mastersoft.velocast.protocol.Pong
@@ -24,6 +25,7 @@ import com.mastersoft.velocast.protocol.TextInput
 import com.mastersoft.velocast.protocol.TouchAction
 import com.mastersoft.velocast.server.platform.ClipboardBackend
 import com.mastersoft.velocast.server.platform.DeviceStateController
+import com.mastersoft.velocast.server.platform.KeepAwakeController
 import com.mastersoft.velocast.server.platform.SavedDeviceState
 import com.mastersoft.velocast.server.platform.ServerCapabilities
 import java.io.Closeable
@@ -81,6 +83,7 @@ class ServerSession(
     private var stateController: DeviceStateController? = null
     private var initialDeviceState: SavedDeviceState? = null
     private var cleanUpGuardian: CleanUpGuardian? = null
+    private var keepAwakeController: KeepAwakeController? = null
 
     fun run() {
         try {
@@ -257,6 +260,7 @@ class ServerSession(
                 savedState = resources.savedState,
                 frameSink = frameSink
             )
+            resources.rescue.reportInitialRescueStatuses()
             resources.pipeline.start()
             logger.info(TAG, "Session $id active for ${peerSocket.remoteAddress.hostAddress}")
             readSessionCommands(resources, initialCaps)
@@ -293,12 +297,21 @@ class ServerSession(
     ): ActiveResources? {
         val injector = environment.createInjector(display)
         val controller = environment.createStateController()
-        val clipboard = environment.createClipboardBackend()
-        val savedState = controller?.captureState()
-        val guardian = if (savedState != null) {
-            environment.startCleanUpGuardian(savedState, controller.displayPowerSupported)
-        } else {
-            null
+        val keepAwake = environment.createKeepAwakeController()
+        val rescue = SessionRescueCoordinator(
+            sessionId = id,
+            injector = injector,
+            controller = controller,
+            keepAwake = keepAwake,
+            keyguard = environment.createKeyguardBackend(),
+            environment = environment,
+            frameSink = frameSink,
+            logger = logger
+        )
+        rescue.wakeOnConnectIfNeeded()
+        val savedState = rescue.captureAndActivateKeepAwake()
+        val guardian = savedState?.let {
+            environment.startCleanUpGuardian(it, controller?.displayPowerSupported == true)
         }
         val lastRotation = AtomicInteger(initialRotation)
         val pipeline = environment.createMediaPipeline(display, frameSink) { geom ->
@@ -311,25 +324,35 @@ class ServerSession(
         frameSink.setOnFrameDropped { pipeline.requestKeyframe() }
 
         val installed = synchronized(stateLock) {
-            if (state != SessionState.Active) {
-                false
-            } else {
+            if (state == SessionState.Active) {
                 inputInjector = injector
                 mediaPipeline = pipeline
                 rotationWatcherHandle = watcher
                 stateController = controller
                 initialDeviceState = savedState
                 cleanUpGuardian = guardian
+                keepAwakeController = keepAwake
                 true
+            } else {
+                false
             }
         }
-        if (!installed) {
+        return if (!installed) {
             SessionIoHelpers.closeQuietly(watcher, "rotation watcher", id, logger)
             SessionIoHelpers.closeQuietly(pipeline, "media pipeline", id, logger)
+            SessionIoHelpers.closeQuietly(keepAwake, "keep-awake controller", id, logger)
             SessionIoHelpers.disarmGuardianQuietly(guardian, id, logger)
-            return null
+            null
+        } else {
+            ActiveResources(
+                injector = injector,
+                pipeline = pipeline,
+                watcher = watcher,
+                clipboard = environment.createClipboardBackend(),
+                savedState = savedState,
+                rescue = rescue
+            )
         }
-        return ActiveResources(injector, pipeline, watcher, controller, clipboard, savedState)
     }
 
     private fun readSessionCommands(resources: ActiveResources, initialCaps: ServerCapabilities) {
@@ -352,7 +375,7 @@ class ServerSession(
                 keepReading = dispatcher.dispatch(
                     resources.injector,
                     resources.pipeline,
-                    resources.controller,
+                    resources.rescue,
                     resources.clipboard
                 )
             }
@@ -374,6 +397,7 @@ class ServerSession(
         val controller: DeviceStateController?
         val savedState: SavedDeviceState?
         val guardian: CleanUpGuardian?
+        val keepAwake: KeepAwakeController?
         synchronized(stateLock) {
             state = SessionState.Closing
             timer = handshakeTimeoutHandle.also { handshakeTimeoutHandle = null }
@@ -383,6 +407,7 @@ class ServerSession(
             controller = stateController.also { stateController = null }
             savedState = initialDeviceState.also { initialDeviceState = null }
             guardian = cleanUpGuardian.also { cleanUpGuardian = null }
+            keepAwake = keepAwakeController.also { keepAwakeController = null }
         }
         SessionIoHelpers.closeQuietly(timer, "handshake timer", id, logger)
         if (injector != null) {
@@ -396,6 +421,7 @@ class ServerSession(
         }
         SessionIoHelpers.closeQuietly(watcher, "rotation watcher", id, logger)
         SessionIoHelpers.closeQuietly(pipeline, "media pipeline", id, logger)
+        SessionIoHelpers.closeQuietly(keepAwake, "keep-awake controller", id, logger)
         SessionIoHelpers.restoreDeviceState(controller, savedState, guardian, id, logger)
         frameSink.flushAndClose()
         controlReader.cipher?.close()
@@ -409,9 +435,9 @@ class ServerSession(
         val injector: InputInjector,
         val pipeline: MediaPipeline,
         val watcher: Closeable?,
-        val controller: DeviceStateController?,
         val clipboard: ClipboardBackend?,
-        val savedState: SavedDeviceState?
+        val savedState: SavedDeviceState?,
+        val rescue: SessionRescueCoordinator
     )
 
     private companion object {
@@ -434,15 +460,13 @@ private class SessionCommandDispatcher(
     fun dispatch(
         injector: InputInjector,
         pipeline: MediaPipeline,
-        controller: DeviceStateController?,
+        rescue: SessionRescueCoordinator,
         clipboard: ClipboardBackend?
     ): Boolean {
         when (packet.type) {
-            MessageType.TOUCH -> dispatchTouch(injector)
+            MessageType.TOUCH -> dispatchTouch(injector, rescue)
 
-            MessageType.KEY -> runWithInjectionGuard(isMove = false) {
-                injector.injectKey(packet.param, packet.keyAction())
-            }
+            MessageType.KEY -> dispatchKey(injector, rescue)
 
             MessageType.TEXT -> {
                 val textInput = TextInput.decode(controlReader.payload, 0, packet.payloadLength)
@@ -463,19 +487,22 @@ private class SessionCommandDispatcher(
             MessageType.PAUSE -> {
                 injector.cancelAllPointers()
                 pipeline.pause()
+                rescue.onSessionPaused()
                 frameSink.enqueuePriority(Status(StatusKind.PAUSED, 1))
             }
 
             MessageType.RESUME -> {
+                rescue.onSessionResumed()
                 pipeline.resume()
                 frameSink.enqueuePriority(Status(StatusKind.PAUSED, 0))
             }
 
-            MessageType.ACTION -> dispatchAction(injector, controller)
+            MessageType.ACTION -> dispatchAction(injector, rescue)
 
-            MessageType.PING -> frameSink.enqueuePriority(
-                Pong(packet.param, clock.monotonicMicros())
-            )
+            MessageType.PING -> {
+                frameSink.enqueuePriority(Pong(packet.param, clock.monotonicMicros()))
+                rescue.pollAndReportRescueStatus()
+            }
 
             MessageType.BYE -> {
                 logger.info(TAG, "Session $sessionId received BYE (code=${packet.param})")
@@ -493,13 +520,30 @@ private class SessionCommandDispatcher(
         return true
     }
 
-    private fun dispatchTouch(injector: InputInjector) {
+    private fun dispatchKey(injector: InputInjector, rescue: SessionRescueCoordinator) {
+        val action = packet.keyAction()
+        runWithInjectionGuard(isMove = false) {
+            injector.injectKey(packet.param, action)
+        }
+        if (action == KeyAction.UP) {
+            if (packet.param == KeyCodes.ENTER) {
+                rescue.onEnterKeyReleased()
+            } else {
+                rescue.pollAndReportRescueStatus()
+            }
+        }
+    }
+
+    private fun dispatchTouch(injector: InputInjector, rescue: SessionRescueCoordinator) {
         val action = packet.touchAction()
         if (action == TouchAction.UP || action == TouchAction.CANCEL) {
             injectionDeniedDuringMove = false
         }
         runWithInjectionGuard(isMove = action == TouchAction.MOVE) {
             injector.handleTouch(packet.pointer, action, packet.x, packet.y)
+        }
+        if (action == TouchAction.UP || action == TouchAction.CANCEL) {
+            rescue.pollAndReportRescueStatus()
         }
     }
 
@@ -522,26 +566,17 @@ private class SessionCommandDispatcher(
         }
     }
 
-    private fun dispatchAction(injector: InputInjector, controller: DeviceStateController?) {
-        val action = packet.deviceAction()
-        if (action == DeviceAction.DISPLAY_POWER_ON || action == DeviceAction.DISPLAY_POWER_OFF) {
-            val turnOn = action == DeviceAction.DISPLAY_POWER_ON
-            val ok = controller != null &&
-                controller.displayPowerSupported &&
-                controller.setDisplayPowerOn(turnOn)
-            if (ok) {
-                frameSink.enqueuePriority(Status(StatusKind.DISPLAY_POWER, if (turnOn) 1 else 0))
-            } else {
-                frameSink.enqueuePriority(
-                    Status(
-                        StatusKind.DEGRADED,
-                        ServerCapabilities.BIT_DISPLAY_POWER,
-                        ServerCapabilities.CAP_DISPLAY_POWER
-                    )
-                )
+    private fun dispatchAction(injector: InputInjector, rescue: SessionRescueCoordinator) {
+        when (val action = packet.deviceAction()) {
+            DeviceAction.DISPLAY_POWER_ON -> rescue.handleDisplayPowerAction(turnOn = true)
+
+            DeviceAction.DISPLAY_POWER_OFF -> rescue.handleDisplayPowerAction(turnOn = false)
+
+            DeviceAction.WAKE -> rescue.handleWakeAction { denied ->
+                handleInjectionDenied(isMove = false, denied)
             }
-        } else {
-            runWithInjectionGuard(isMove = false) {
+
+            else -> runWithInjectionGuard(isMove = false) {
                 injector.performAction(action)
             }
         }
@@ -551,20 +586,24 @@ private class SessionCommandDispatcher(
         try {
             block()
         } catch (e: InjectionDeniedException) {
-            if (!injectionDegradedReported) {
-                injectionDegradedReported = true
-                frameSink.enqueuePriority(
-                    Status(StatusKind.DEGRADED, 0, ServerCapabilities.CAP_INPUT_INJECTION)
-                )
-            }
-            if (!isMove || !injectionDeniedDuringMove) {
-                if (isMove) injectionDeniedDuringMove = true
-                logger.warn(TAG, "Session $sessionId input injection denied", e)
-                val detail = SessionIoHelpers.truncateErrorDetail(
-                    e.message ?: "Input injection denied"
-                )
-                frameSink.enqueuePriority(ErrorMessage(ErrorCode.INJECTION_DENIED, false, detail))
-            }
+            handleInjectionDenied(isMove, e)
+        }
+    }
+
+    private fun handleInjectionDenied(isMove: Boolean, error: InjectionDeniedException) {
+        if (!injectionDegradedReported) {
+            injectionDegradedReported = true
+            frameSink.enqueuePriority(
+                Status(StatusKind.DEGRADED, 0, ServerCapabilities.CAP_INPUT_INJECTION)
+            )
+        }
+        if (!isMove || !injectionDeniedDuringMove) {
+            if (isMove) injectionDeniedDuringMove = true
+            logger.warn(TAG, "Session $sessionId input injection denied", error)
+            val detail = SessionIoHelpers.truncateErrorDetail(
+                error.message ?: "Input injection denied"
+            )
+            frameSink.enqueuePriority(ErrorMessage(ErrorCode.INJECTION_DENIED, false, detail))
         }
     }
 
