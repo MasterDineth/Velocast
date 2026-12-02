@@ -21,9 +21,12 @@ import androidx.core.widget.NestedScrollView
 import com.google.android.material.switchmaterial.SwitchMaterial
 import com.mastersoft.velocast.host.keepalive.KeepAliveService
 import com.mastersoft.velocast.host.status.HostAppServices
+import com.mastersoft.velocast.host.status.HostLaunchMethod
 import com.mastersoft.velocast.host.status.HostStatus
 import com.mastersoft.velocast.host.status.HostStatusRepository
 import com.mastersoft.velocast.host.status.ServerProcessState
+import com.mastersoft.velocast.launcher.root.RootLauncher
+import com.mastersoft.velocast.launcher.root.RootSupervisorState
 import com.mastersoft.velocast.launcher.shizuku.ShizukuLauncher
 import com.mastersoft.velocast.protocol.ProtocolV2
 import kotlinx.coroutines.CoroutineScope
@@ -39,12 +42,16 @@ class HostMainActivity : AppCompatActivity() {
     private val uiScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private lateinit var statusRepository: HostStatusRepository
     private lateinit var shizukuLauncher: ShizukuLauncher
+    private lateinit var rootLauncher: RootLauncher
 
     private lateinit var progressStatus: ProgressBar
     private lateinit var txtStatusPill: TextView
     private lateinit var txtEndpoint: TextView
     private lateinit var btnCopyEndpoint: TextView
+    private lateinit var txtRootOptionalBadge: TextView
     private lateinit var txtRootStatus: TextView
+    private lateinit var txtRootSecurityWarning: TextView
+    private lateinit var txtRootSupervisorStatus: TextView
     private lateinit var btnGrantRoot: TextView
     private lateinit var shizukuCardController: HostShizukuCardController
     private lateinit var editServerPort: EditText
@@ -73,12 +80,16 @@ class HostMainActivity : AppCompatActivity() {
         val prefs = getSharedPreferences("velocast_host_prefs", MODE_PRIVATE)
         statusRepository = HostAppServices.statusRepository(applicationContext)
         shizukuLauncher = HostAppServices.shizukuLauncher(applicationContext)
+        rootLauncher = HostAppServices.rootLauncher(applicationContext)
 
         progressStatus = findViewById(R.id.progressStatus)
         txtStatusPill = findViewById(R.id.txtStatusPill)
         txtEndpoint = findViewById(R.id.txtEndpoint)
         btnCopyEndpoint = findViewById(R.id.btnCopyEndpoint)
+        txtRootOptionalBadge = findViewById(R.id.txtRootOptionalBadge)
         txtRootStatus = findViewById(R.id.txtRootStatus)
+        txtRootSecurityWarning = findViewById(R.id.txtRootSecurityWarning)
+        txtRootSupervisorStatus = findViewById(R.id.txtRootSupervisorStatus)
         btnGrantRoot = findViewById(R.id.btnGrantRoot)
         editServerPort = findViewById(R.id.editServerPort)
         val btnShizukuAction = findViewById<AppCompatButton>(R.id.btnShizukuAction)
@@ -119,6 +130,11 @@ class HostMainActivity : AppCompatActivity() {
                 )
             }
         }
+        uiScope.launch {
+            rootLauncher.supervisorState.collectLatest { supervisorState ->
+                statusRepository.updateRootSupervisorState(supervisorState)
+            }
+        }
 
         btnCopyEndpoint.setOnClickListener {
             val ip = statusRepository.status.value.address ?: DaemonController.getLocalWifiIp(this)
@@ -155,17 +171,21 @@ class HostMainActivity : AppCompatActivity() {
 
             uiScope.launch {
                 val result = withContext(Dispatchers.IO) {
-                    if (!hasRoot) hasRoot = DaemonController.checkRootAccess()
+                    if (!hasRoot) hasRoot = DaemonController.checkRootAccess(this@HostMainActivity)
                     if (!hasRoot) {
                         Result.failure(IllegalStateException("Root permission denied"))
                     } else if (stopping) {
-                        DaemonController.stopDaemon(port)
+                        DaemonController.stopDaemon(this@HostMainActivity)
                     } else {
                         DaemonController.startDaemon(this@HostMainActivity, port)
                     }
                 }
                 isTransitioning = false
-                result.onFailure { err ->
+                result.onSuccess {
+                    if (!stopping) {
+                        statusRepository.updateConfig(port, HostLaunchMethod.ROOT)
+                    }
+                }.onFailure { err ->
                     Toast.makeText(
                         this@HostMainActivity,
                         err.message ?: "Action failed",
@@ -174,7 +194,9 @@ class HostMainActivity : AppCompatActivity() {
                 }
                 statusRepository.refresh(port)
                 if (hasRoot) {
-                    val logs = withContext(Dispatchers.IO) { DaemonController.readRecentLogs() }
+                    val logs = withContext(Dispatchers.IO) {
+                        DaemonController.readRecentLogs(this@HostMainActivity)
+                    }
                     updateLogText(logs)
                 }
             }
@@ -187,7 +209,7 @@ class HostMainActivity : AppCompatActivity() {
 
             uiScope.launch {
                 val res = withContext(Dispatchers.IO) {
-                    if (!hasRoot) hasRoot = DaemonController.checkRootAccess()
+                    if (!hasRoot) hasRoot = DaemonController.checkRootAccess(this@HostMainActivity)
                     if (!hasRoot) {
                         Result.failure(
                             IllegalStateException("Root required for Magisk boot script")
@@ -197,6 +219,13 @@ class HostMainActivity : AppCompatActivity() {
                     }
                 }
                 res.onSuccess {
+                    if (checked) {
+                        statusRepository.updateConfig(port, HostLaunchMethod.ROOT)
+                    }
+                    statusRepository.updateRootSupervisorState(
+                        state = rootLauncher.supervisorState.value,
+                        autoStartEnabled = checked
+                    )
                     val msg = if (checked) {
                         "Auto-start enabled in Magisk service.d"
                     } else {
@@ -224,7 +253,7 @@ class HostMainActivity : AppCompatActivity() {
 
         btnClearLogs.setOnClickListener {
             uiScope.launch {
-                withContext(Dispatchers.IO) { DaemonController.clearLogs() }
+                withContext(Dispatchers.IO) { DaemonController.clearLogs(this@HostMainActivity) }
                 updateLogText("Logs cleared.")
             }
         }
@@ -256,7 +285,38 @@ class HostMainActivity : AppCompatActivity() {
         val ipLabel = status.address ?: "No Wi-Fi IP"
         txtEndpoint.text = "$ipLabel:${status.port}"
         updateRunningUi(status.serverState is ServerProcessState.Running)
+        renderRootUi(status)
         shizukuCardController.render(status)
+    }
+
+    private fun renderRootUi(status: HostStatus) {
+        val meta = status.rootLauncherMetadata
+        txtRootOptionalBadge.visibility =
+            if (meta.isOptional || meta.isAdvanced) View.VISIBLE else View.GONE
+        txtRootSecurityWarning.visibility =
+            if (meta.requiresSecurityWarning) View.VISIBLE else View.GONE
+        txtRootSupervisorStatus.text = when (val sup = status.rootSupervisorState) {
+            RootSupervisorState.Idle -> getString(R.string.root_supervisor_idle)
+
+            is RootSupervisorState.Starting ->
+                getString(R.string.root_supervisor_starting, sup.attempt)
+
+            is RootSupervisorState.Running ->
+                getString(R.string.root_supervisor_running, sup.restartCount)
+
+            is RootSupervisorState.BackingOff -> getString(
+                R.string.root_supervisor_backing_off,
+                sup.nextRetryDelayMs / MS_PER_SECOND,
+                sup.failureCountInWindow,
+                sup.lastFailureReason
+            )
+
+            is RootSupervisorState.StoppedAfterCrashLoop ->
+                getString(R.string.root_supervisor_crash_loop, sup.reason)
+
+            is RootSupervisorState.Failed ->
+                getString(R.string.root_supervisor_failed, sup.reason)
+        }
     }
 
     private fun setTransitionUi(pillLabel: String, buttonLabel: String) {
@@ -273,7 +333,9 @@ class HostMainActivity : AppCompatActivity() {
     private fun refreshRootStatus() {
         val port = editServerPort.text.toString().trim().toIntOrNull() ?: ProtocolV2.DEFAULT_PORT
         uiScope.launch {
-            val rootOk = withContext(Dispatchers.IO) { DaemonController.checkRootAccess() }
+            val rootOk = withContext(Dispatchers.IO) {
+                DaemonController.checkRootAccess(this@HostMainActivity)
+            }
             hasRoot = rootOk
 
             if (rootOk) {
@@ -281,13 +343,20 @@ class HostMainActivity : AppCompatActivity() {
                 txtRootStatus.setTextColor(0xFF34D399.toInt())
                 btnGrantRoot.text = "Verified"
 
-                val autoStart =
-                    withContext(Dispatchers.IO) { DaemonController.isAutoStartEnabled() }
-                val logs = withContext(Dispatchers.IO) { DaemonController.readRecentLogs() }
+                val autoStart = withContext(Dispatchers.IO) {
+                    DaemonController.isAutoStartEnabled(this@HostMainActivity)
+                }
+                val logs = withContext(Dispatchers.IO) {
+                    DaemonController.readRecentLogs(this@HostMainActivity)
+                }
 
                 suppressAutoStartListener = true
                 switchAutoStart.isChecked = autoStart
                 suppressAutoStartListener = false
+                statusRepository.updateRootSupervisorState(
+                    state = rootLauncher.supervisorState.value,
+                    autoStartEnabled = autoStart
+                )
                 updateLogText(logs)
             } else {
                 txtRootStatus.text = "Root Access: Not Granted (Magisk required)"
@@ -361,5 +430,9 @@ class HostMainActivity : AppCompatActivity() {
             windowInsets
         }
         ViewCompat.requestApplyInsets(rootScroll)
+    }
+
+    private companion object {
+        const val MS_PER_SECOND = 1_000L
     }
 }

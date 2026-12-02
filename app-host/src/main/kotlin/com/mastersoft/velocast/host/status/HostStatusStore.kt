@@ -76,6 +76,7 @@ class SharedPreferencesHostStatusStore(private val prefs: SharedPreferences) : H
             serverState = ServerProcessState.Stopped,
             shizukuState = shizukuState,
             shizukuNextAction = shizukuState.nextAction(),
+            isRootAutoStartEnabled = prefs.getBoolean(KEY_ROOT_AUTO_START, false),
             lastSessionEpochMs = lastSession,
             batteryPercent = battery,
             isCharging = prefs.getBoolean(KEY_IS_CHARGING, false),
@@ -95,6 +96,7 @@ class SharedPreferencesHostStatusStore(private val prefs: SharedPreferences) : H
             .putInt(KEY_PORT, status.port)
             .putString(KEY_METHOD, status.method.name)
             .putString(KEY_SHIZUKU_STATE, encodeShizukuState(status.shizukuState))
+            .putBoolean(KEY_ROOT_AUTO_START, status.isRootAutoStartEnabled)
             .putLong(KEY_LAST_SESSION_MS, status.lastSessionEpochMs ?: MISSING_LONG)
             .putInt(KEY_BATTERY_PERCENT, status.batteryPercent ?: MISSING_INT)
             .putBoolean(KEY_IS_CHARGING, status.isCharging)
@@ -143,6 +145,7 @@ class SharedPreferencesHostStatusStore(private val prefs: SharedPreferences) : H
         private const val KEY_PORT = "port"
         private const val KEY_METHOD = "method"
         private const val KEY_SHIZUKU_STATE = "shizuku_state"
+        private const val KEY_ROOT_AUTO_START = "root_auto_start"
         private const val KEY_LAST_SESSION_MS = "last_session_ms"
         private const val KEY_BATTERY_PERCENT = "battery_percent"
         private const val KEY_IS_CHARGING = "is_charging"

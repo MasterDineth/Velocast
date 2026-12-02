@@ -65,7 +65,7 @@ abstract class VerifyModuleDependenciesTask : DefaultTask() {
             ":client-core" to setOf(":protocol"),
             ":launcher-adb" to setOf(":protocol", ":client-core"),
             ":launcher-shizuku" to setOf(":protocol", ":server-core"),
-            ":launcher-root" to setOf(":protocol"),
+            ":launcher-root" to setOf(":protocol", ":server-core"),
             ":designsystem" to emptySet(),
             ":app-viewer" to setOf(":protocol", ":client-core", ":launcher-adb", ":designsystem"),
             ":app-host" to

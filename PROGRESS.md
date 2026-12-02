@@ -3,7 +3,7 @@
 Update this file whenever you stop. The owner will say "Continue" and you resume from here.
 
 ## Current step
-S09 — Shizuku launcher (`:launcher-shizuku`, `:app-host`, `:protocol`, `:server-core`, `:client-core`) (complete on `step/S09-shizuku`).
+S10 — Root launcher (`:launcher-root`, `:app-host`, `:server-core`) (complete on `step/S10-root`).
 
 ## Done
 - S01 — Restructure, toolchain and SDK 36 (merged in PR #2).
@@ -88,14 +88,21 @@ S09 — Shizuku launcher (`:launcher-shizuku`, `:app-host`, `:protocol`, `:serve
   - Added viewer-side `_velocast._tcp` discovery and endpoint resolution (`VeloCastMdnsDiscovery`, `AndroidVeloCastNsdBackend`, `HostEndpointResolver`, `HostDirectServerLauncher`) in `:client-core` preferring live discovery results over stored IPs.
   - Integrated Shizuku state, exact next action, in-app guidance + setup/download links (without blocking ADB), `ShizukuServerStatusClient`, `HostDeviceIdStore`, `ShizukuProvider` manifest entry, and post-boot binder wait with capped exponential back-off (`ShizukuBootLauncherStarter`, `BootRecoveryCoordinator`, `HostStatusRepository`, `HostMainActivity`) into `:app-host`.
   - Added unit tests (`VeloCastDiscoveryRecordTest`, `ShizukuLauncherStateMachineTest`, `ServerRunnerContextFreeTest`, `VeloCastDiscoveryAndResolverTest`, `ShizukuHostIntegrationTest`) and real-device test plan (`docs/shizuku-launcher-test-plan.md`).
+- S10 — Root launcher (`:launcher-root`, `:app-host`, `:server-core`) (complete on `step/S10-root`, closing `FUN-10`, `SEC-06`, `SEC-07`, and `PERF-06`):
+  - Recorded `com.github.topjohnwu.libsu:core` (`6.0.0`, Apache-2.0) in `docs/dependencies.md`, added scoped JitPack repository in `settings.gradle.kts`, and enabled `:launcher-root` -> `:server-core` in `build.gradle.kts`.
+  - Added `LocalStatusSocketServer` & `ServerStatusLineFormatter` (`@velocast_server_status_<port>`) in `:server-core` wired into `Main.kt` so root-launched servers report live status without `/proc` scans or `su` spawns.
+  - Implemented `RootLauncher : ServerLauncher`, `LibsuPersistentRootShell` (single persistent `libsu` root shell), `RootServerCommandBuilder` (`setsid`, `app_process` from installed APK or pushed jar, `--secret-from-stdin`, `flock -n` lock, `/data/adb/velocast` `0700`/`0600`), `ProcessMatcher` (exact `/proc/<pid>/cmdline` argv matching before any kill), `LocalSocketRootServerStatusQuery`, `RootSupervisor` (exponential back-off capped at `60 s`, crash-loop stop after `N` failures within window with reason), `MagiskBootScriptGenerator` (bounded boot & network wait, dynamic `pm path` APK lookup, one-shot `exit 0`, zero infinite loops), and `RootLauncherMetadata` UI warning flags (`isOptional`, `isAdvanced`, `requiresSecurityWarning`).
+  - Integrated `RootLauncher` into `:app-host`: refactored `DaemonController` to remove all `ProcessBuilder("su", ...)` spawns and `/proc` substring matching, added `PackageReplacedReceiver` / `RootBootScriptUpdater` (`MY_PACKAGE_REPLACED` boot script regeneration), wired `HostLaunchMethod.ROOT` into `ShizukuBootLauncherStarter`, `HostStatus`, `HostStatusRepository`, and `HostMainActivity` (Optional/Advanced badge, security warning, and supervisor status).
+  - Added unit tests (`MagiskBootScriptGeneratorTest`, `ProcessMatcherTest`, `RootSupervisorTest`, `RootLauncherTest`, `RootHostIntegrationTest`, `ServerStatusLineFormatterTest`) and real-device test plan (`docs/root-launcher-test-plan.md`).
 
 ## Next
-- Proceed to S10 — Root launcher (`step/S10-root`).
+- Proceed to S11 — Rescue session features (`step/S11-rescue`).
 
 ## Open questions
 - None.
 
 ## Owner checks pending (needs a real phone)
+- Confirm on device (`S10`): execute `docs/root-launcher-test-plan.md` (`M-S10-01` through `M-S10-03`) on a rooted phone with Magisk to verify persistent `libsu` shell, `/data/adb/velocast` `0700`/`0600` modes, `flock` single-instance, crash back-off & crash-loop stop, exact-argv stop, `service.d` boot auto-start, and `MY_PACKAGE_REPLACED` regeneration.
 - Confirm on device (`S09`): execute `docs/shizuku-launcher-test-plan.md` (`M-S09-01` through `M-S09-04`) on a real old phone with Shizuku installed (standard and/or start-on-boot fork) to verify all 4 Shizuku states, `uid 2000` `ServerUserService` launch & `destroy()`, `_velocast._tcp` discovery preference over stale stored IP, and post-reboot binder wait.
 - Confirm on device (`S08B`): execute `docs/host-keepalive-test-plan.md` (`M-S08B-01` through `M-S08B-05`) on a real old phone to verify post-reboot wireless debugging recovery (unlocked and with a secure PIN/pattern lock `L10`), physical charger unplug/replug, and the full 1-hour on-charge `KeepAliveService` thermal/battery soak.
 - Confirm on device (`S07C`): execute `docs/adb-usb-test-plan.md` (`M-S07C-01` through `M-S07C-04`) across two physical Android phones with a USB OTG cable to confirm `CableDetected` -> `Authorising` -> `Ready`, `AUTH_EXPIRED` timeout & OTG-mouse retry, automatic Wi-Fi-to-USB `ADB_TUNNEL` session, and seamless reconnection when the old phone reboots while connected (both unlocked and with a secure PIN lock `L10`).

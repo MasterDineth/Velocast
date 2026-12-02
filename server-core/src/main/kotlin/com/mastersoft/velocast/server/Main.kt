@@ -1,9 +1,11 @@
 package com.mastersoft.velocast.server
 
 import android.os.Looper
+import android.os.Process
 import com.mastersoft.velocast.protocol.HkdfAuthenticator
 import com.mastersoft.velocast.server.platform.VirtualDisplayBridge
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Headless VeloCast server entry point launched via `app_process`.
@@ -49,16 +51,23 @@ object Main {
             stateDir = parsedArgs.stateDir,
             bitrateMode = parsedArgs.bitrateMode
         )
-        val runner = ServerRunner(
+        val statusSocketRef = AtomicReference<LocalStatusSocketServer?>(null)
+        lateinit var runner: ServerRunner
+        runner = ServerRunner(
             args = parsedArgs,
             authenticator = authenticator,
             environment = environment,
             clock = clock,
-            logger = logger
+            logger = logger,
+            onReady = { boundPort ->
+                val statusServer = startStatusSocket(boundPort, runner, logger)
+                statusSocketRef.getAndSet(statusServer)?.close()
+            }
         )
 
         Runtime.getRuntime().addShutdownHook(
             Thread({
+                statusSocketRef.getAndSet(null)?.close()
                 runner.close()
                 authenticator.close()
                 logger.close()
@@ -71,10 +80,31 @@ object Main {
             logger.error(TAG, "Fatal server I/O error on port ${parsedArgs.port}", e)
             throw e
         } finally {
+            statusSocketRef.getAndSet(null)?.close()
             runner.close()
             authenticator.close()
             logger.close()
         }
+    }
+
+    private fun startStatusSocket(
+        boundPort: Int,
+        runner: ServerRunner,
+        logger: Logger
+    ): LocalStatusSocketServer {
+        val method = if (Process.myUid() == 0) {
+            ServerStatusLineFormatter.METHOD_ROOT
+        } else {
+            ServerStatusLineFormatter.METHOD_ADB_WIFI
+        }
+        return LocalStatusSocketServer(
+            port = boundPort,
+            method = method,
+            isRunningProvider = { runner.isRunning },
+            hasActiveSessionProvider = { runner.hasActiveSession },
+            pidProvider = { Process.myPid() },
+            logger = logger
+        ).apply { start() }
     }
 
     private fun prepareLooperIfNeeded() {
