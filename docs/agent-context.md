@@ -1,0 +1,82 @@
+# VeloCast Agent Context (`S11A`)
+
+## 1. Module Map & Dependency Rules
+Enforced by `:verifyModuleDependencies` (`build.gradle.kts`):
+- `:protocol` — Pure Kotlin/JVM (`java-library`); deps: none (no Android/AndroidX deps).
+- `:server-core` — Android library + dex jar (`assembleDexJar`); deps: `:protocol` (no UI libs, no app `Context`).
+- `:client-core` — Android library; deps: `:protocol`.
+- `:launcher-adb` — Android library; deps: `:protocol`, `:client-core`.
+- `:launcher-shizuku` — Android library; deps: `:protocol`, `:server-core`.
+- `:launcher-root` — Android library; deps: `:protocol`, `:server-core`.
+- `:designsystem` — Android Compose library; deps: none.
+- `:app-viewer` — Application (`com.mastersoft.velocast`); deps: `:protocol`, `:client-core`, `:launcher-adb`, `:designsystem`.
+- `:app-host` — Application (`com.mastersoft.velocast.host`); deps: `:protocol`, `:server-core`, `:launcher-shizuku`, `:launcher-root`, `:designsystem`.
+
+## 2. Key Files & Public Symbols
+
+### `:protocol` (`protocol/src/main/kotlin/com/mastersoft/velocast/protocol/`)
+- `ProtocolV2.kt` — Magic `VLC2`, port `27183`, header/control sizes, `Features` (`SECURE_CHANNEL`, etc.), `FrameFlags`.
+- `Enums.kt` — `DeviceAction` (`ACTION_DISPLAY_POWER_ON=4`, `ACTION_DISPLAY_POWER_OFF=5`, `ACTION_WAKE=6`), `StatusKind` (`SCREEN_OFF=9`, `SCREEN_LOCKED`/`LOCKED=2`, `DISPLAY_POWER=1`, `DEGRADED`, etc.), `TouchAction`, `KeyAction`, `LaunchMode`, `Codec`.
+- `KeyCodes.kt` — Allow-listed Android key codes (`KEY_0..KEY_9`, `ENTER`, `WAKEUP`, `POWER`, `PASTE`), `forDigit()`, `isAllowed()`.
+- `Validators.kt`, `Trackers.kt`, `ErrorCode.kt`, `ProtocolException.kt` — Strict frame/pointer/coordinate validation and typed wire error codes.
+- `Handshake.kt`, `HandshakeMessages.kt`, `Authenticator.kt` — `ClientHandshake`, `ServerHandshake`, `Hello`, `ServerHello`, `AuthProof`, `HkdfAuthenticator`.
+- `HkdfSha256.kt`, `SessionCipher.kt`, `AeadFraming.kt` — RFC 5869 HKDF, `AesGcmSessionCipher` (96-bit nonces, auto-rekey), `AeadRecordWriter`/`Reader`.
+- `FrameHeader.kt`, `FrameIo.kt`, `ControlPacket.kt`, `ControlIo.kt`, `SessionMessages.kt`, `MediaMessages.kt` — Binary frame/control codecs (`ControlPacket.toString()` redacts `KEY` `param`).
+- `KeyStore.kt`, `SecretRedactor.kt` — `EncryptedFileKeyStore`, `EnvelopeCipher`, `KeyStoreSecurityException`, `SecretRedactor` (scrubs secrets/hex/PINs).
+- `VeloCastDiscoveryRecord.kt` — `_velocast._tcp` mDNS TXT codec (`id`, `pv`, `m`).
+
+### `:server-core` (`server-core/src/main/kotlin/com/mastersoft/velocast/server/`)
+- `Main.kt`, `ServerArgs.kt`, `SecretReader.kt` — `app_process` entry point, CLI flags, `--secret-from-stdin` reader (zeroizes buffer).
+- `ServerRunner.kt`, `ServerLauncher.kt`, `SessionGuard.kt` — TCP accept loop, `ServerRunner` lifecycle/hooks, auth-first preemption + per-IP backoff.
+- `ServerSession.kt`, `SessionResources.kt`, `SessionRescueCoordinator.kt` — Single-owner session loop, wake-on-connect (`KEYCODE_WAKEUP`), `pollOnInputReleased()`, `SCREEN_OFF`/`SCREEN_LOCKED` status, keep-awake.
+- `ScreenEncoder.kt`, `EncoderSettings.kt`, `H264NalHelper.kt`, `FrameQueue.kt`, `SessionFrameSink.kt` — H.264 CBR/VBR encoder, on-demand IDR, 3-frame drop queue, priority control writer.
+- `InputInjector.kt`, `RotationStateMachine.kt`, `LocalStatusSocketServer.kt` — Pointer/key/action injection, rotation rebuilds, `@velocast_server_status_<port>` socket.
+- `CleanUp.kt`, `CleanUpProcessGuardian.kt` — Out-of-process `setsid` crash guardian restoring rotation, display power, and `--stay-on`.
+- `CapabilityProbe.kt`, `CapabilityProbeMain.kt`, `platform/AndroidCapabilityProbeBackend.kt` — 7-capability shell-user probe (`virtual_display`, `input_injection`, `notification_shade`, `rotation`, `display_power`, `wake`, `clipboard`).
+- `platform/FakeContext.kt`, `platform/PlatformApiPolicy.kt` — Context-free `com.android.shell` `FakeContext` / `ShellIdentity` and API 26–37 reflection strategies.
+- `platform/VirtualDisplayBridge.kt`, `platform/BinderInjectorSink.kt`, `platform/RotationWatcherShim.kt`, `platform/ClipboardShim.kt` — Hidden-API shims for capture, input, rotation, clipboard.
+- `platform/DisplayPowerShim.kt`, `platform/DeviceStateController.kt`, `platform/KeepAwakeShim.kt`, `platform/KeyguardShim.kt` — API 34+ `DisplayControl` / API 26–33 `SurfaceControl` multi-display power, interactive-safe restore, `IPowerManager` wake lock / `stay_on` fallback, `IWindowManager.isKeyguardLocked` + cached `dumpsys` fallback.
+
+### `:client-core` (`client-core/src/main/kotlin/com/mastersoft/velocast/client/`)
+- `SessionEngine.kt`, `ActiveSessionMonitor.kt`, `SessionHandshakeRunner.kt`, `SessionContracts.kt`, `SessionState.kt`, `SessionError.kt` — Single-owner session state machine, reconnects, `wake()`/`setDisplayPower()`, `SessionState.Streaming` (`isScreenOff`, `isScreenLocked`, `unlockAttemptState`).
+- `MirrorClient.kt`, `StreamTransport.kt`, `FrameBufferPool.kt`, `ControlPacketPool.kt` — Pooled AEAD `StreamTransport` (`ControlCommand.Key.toString()` redacts `keyCode`).
+- `VideoFrameQueue.kt`, `VideoDecoder.kt`, `H264SpsParser.kt`, `TouchPipeline.kt`, `ViewportMapper.kt` — Capacity-6 `DROP_OLDEST` queue, async `MediaCodec`, coalesced touch pipeline.
+- `SessionMetrics.kt`, `ClientMediaSession.kt` — Latency metrics, `DiagnosticsRingBuffer` (redacted), high-level media facade.
+- `AndroidKeyStoreSecretStore.kt`, `DeviceStore.kt`, `DeviceStoreCodec.kt` — `AndroidKeyStore` secret store and `EncryptedFileDeviceStore` (`devices.vcd` in `noBackupFilesDir`).
+- `UnlockPinStore.kt`, `UnlockSequencer.kt` — `FileUnlockPinStore` (Keystore + optional `AuthGatedAndroidKeyStoreEnvelopeCipher`, warning gate), `UnlockSequencer`, `ActiveUnlockHelper` (single attempt/connect).
+- `VeloCastDiscovery.kt`, `AndroidVeloCastNsdBackend.kt`, `HostEndpointResolver.kt` — `_velocast._tcp` NSD discovery and endpoint resolution.
+
+### `:launcher-adb` (`launcher-adb/src/main/kotlin/com/mastersoft/velocast/launcher/adb/`)
+- `AdbClient.kt`, `AdbConnectionSession.kt`, `AdbWireProtocol.kt`, `AdbTlsSupport.kt`, `AdbPairingProtocol.kt`, `Spake25519.kt`, `AdbQrPayload.kt` — Wireless Debugging SPAKE2+ pairing & `STLS` TLS 1.3 client.
+- `AdbKeyStore.kt`, `AndroidPubkeyCodec.kt`, `AdbSecretScrubber.kt`, `AdbErrors.kt` — Keystore ADB RSA key persistence, error mapping, log scrubbing.
+- `AdbDiscovery.kt`, `AndroidNsdBackend.kt`, `LocalNetworkPermissionGate.kt` — `_adb-tls-pairing._tcp` / `_adb-tls-connect._tcp` NSD + API 37 permission gate.
+- `AdbUsbTransport.kt`, `AndroidUsbHostBackend.kt`, `AdbUsbController.kt`, `AdbUsbState.kt` — USB OTG bulk ADB transport and hotplug/auth state machine.
+- `AdbLauncher.kt`, `AdbTunnelSocket.kt`, `AdbServerJarSource.kt`, `PrepareRunner.kt` — `ServerLauncher` (Wi-Fi + USB OTG tunnel fallback), SHA-256 push, 5-step `PrepareRunner`.
+
+### `:launcher-shizuku` (`launcher-shizuku/src/main/kotlin/com/mastersoft/velocast/launcher/shizuku/`)
+- `ShizukuLauncher.kt`, `ShizukuFacade.kt`, `AndroidShizukuFacade.kt`, `ShizukuState.kt` — Shizuku state machine (`NotInstalled`, `NotRunning`, `PermissionNeeded`, `Ready`) and `UserService` binding.
+- `ServerUserService.kt`, `ServerUserServiceRuntime.kt`, `HostServiceAdvertiser.kt` — `uid 2000` Binder `UserService` (pipes `PAIRING_SECRET` in RAM) and `_velocast._tcp` NSD advertiser.
+
+### `:launcher-root` (`launcher-root/src/main/kotlin/com/mastersoft/velocast/launcher/root/`)
+- `RootLauncher.kt`, `RootShell.kt`, `RootServerCommandBuilder.kt`, `RootSupervisor.kt` — Persistent `libsu` shell, `setsid`/`flock` command builder, capped `60 s` crash supervision.
+- `ProcessMatcher.kt`, `LocalSocketRootServerStatusQuery` (`RootServerStatusQuery.kt`), `MagiskBootScriptGenerator.kt`, `RootBootScriptManager.kt`, `RootPaths.kt`, `RootLogOps.kt` — Exact `/proc/<pid>/cmdline` matching, `/data/adb/velocast` (`0700`/`0600`), `service.d` script generator.
+
+### `:designsystem`, `:app-viewer`, `:app-host`
+- `designsystem/.../theme/VeloCastTheme.kt` — Shared Material 3 theme/tokens.
+- `app-viewer/.../ConnectActivity.kt`, `MirrorActivity.kt`, `MirrorPreferences.kt`, `SettingsActivity.kt`, `TouchOverlayController.kt` — Legacy/bridge Viewer UI (Compose rewrite in `S13`).
+- `app-host/.../HostMainActivity.kt`, `DaemonController.kt`, `HostSecretStore.kt`, `HostShizukuCardController.kt`, `checklist/ChecklistEngine.kt`, `keepalive/KeepAliveService.kt`, `boot/BootReceiver.kt`, `boot/BootRecoveryCoordinator.kt`, `pairing/PairingProvider.kt`, `status/HostStatusRepository.kt`, `notification/RegressionNotifier.kt` — Host Prepare checklist, keep-alive FGS, Direct-Boot recovery, pairing provider, Shizuku/Root launch.
+
+## 3. Gradle Commands & Static Analysis Rules
+- Scoped check (preferred while iterating): `./gradlew :<module>:check --console=plain` (or `:<module>:testDebugUnitTest`).
+- Fast protocol tests: `./gradlew :protocol:test`.
+- Dex jar build: `./gradlew :server-core:assembleDexJar`.
+- Final gate (run once before finishing): `./gradlew check` (runs `spotlessCheck`, `verifyModuleDependencies`, `detekt`, Android `lint`, unit tests) and `./gradlew assembleDebug`.
+- Formatting & Detekt (`config/detekt/detekt.yml` + defaults): ktlint max line length `100`, no trailing commas, alphabetical imports (`./gradlew spotlessApply`); Detekt enforces `TooManyFunctions <= 11`, `ReturnCount <= 2`, `LongMethod <= 60`, `CyclomaticComplexMethod <= 14`, `ThrowsCount <= 2`, `MagicNumber`, no broad `catch (_: Throwable)`.
+
+## 4. Hard Security & Protocol Invariants
+- **Auth before input/data**: Zero network frames or input accepted before `HELLO`/`SERVER_HELLO`/`AUTH_PROOF` (`HMAC-SHA256` with `HKDF-SHA256` key over `SHA-256(transcript)` verified via `ConstantTime.equals`); mandatory `Features.SECURE_CHANNEL` (`AES-256-GCM`).
+- **No secret/PIN logging**: Never log secrets, `PAIRING_SECRET`/`SESSION_SECRET`, PIN digits, or `KEY` codes (`ControlPacket.toString()`, `ControlCommand.Key.toString()`, `SecretRedactor`, `DiagnosticsRingBuffer`); pass secrets via `--secret-from-stdin` or Binder RAM, never argv.
+- **At-rest storage**: Store secrets and unlock PINs only under `Context.noBackupFilesDir` encrypted with `AndroidKeyStore` 256-bit `AES/GCM/NoPadding`; `allowBackup="false"`. Root state lives only in `/data/adb/velocast` (`0700`/`0600`).
+- **Wake vs Power**: `ACTION_WAKE` injects `KEYCODE_WAKEUP`, never `KEYCODE_POWER`. Interactive displays must always be restored by `DeviceStateController` and `CleanUp` on exit or `kill -9`.
+- **Unlock Helper**: Requires explicit `UnlockHelperSecurityWarning` acknowledgement; sends digits only when `SECURE_CHANNEL` + `isSessionEncrypted` are active; executes at most **one** PIN sequence per `connect()` (never auto-retries on wrong PIN or `LINK_LOST` reconnects).
+- **Platform isolation**: `:server-core` uses zero UI libs/app `Context` (`FakeContext` `com.android.shell`); hidden APIs live strictly in `server-core/.../platform/` with per-API policies and capability probes.
