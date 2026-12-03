@@ -5,6 +5,8 @@ import com.mastersoft.velocast.protocol.ClipboardMessage
 import com.mastersoft.velocast.protocol.FrameHeader
 import com.mastersoft.velocast.protocol.HkdfAuthenticator
 import com.mastersoft.velocast.protocol.MessageType
+import com.mastersoft.velocast.protocol.TextInput
+import com.mastersoft.velocast.server.platform.ClipboardBackend
 import java.io.ByteArrayOutputStream
 import java.io.PrintStream
 import java.security.SecureRandom
@@ -141,6 +143,74 @@ class ServerClipboardRoutingTest {
                 }
             }
             assertEquals(ClipboardMessage(paste = false, text = "initial-host-clip"), receivedClip)
+
+            cw.bye()
+            socket.clientOut.flush()
+            thread.join(2_000L)
+        } finally {
+            session.closeAndAwait()
+            thread.join(2_000L)
+            logger.close()
+        }
+    }
+
+    @Test
+    fun suppressesEchoWhenSetTextSynchronouslyFiresPrimaryClipListener() {
+        val clock = FakeServerClock(1_000L)
+        val logger =
+            Logger(minLevel = LogLevel.DEBUG, stderr = PrintStream(ByteArrayOutputStream()))
+        val env = FakeSessionEnvironment(clock, logger)
+        val delegate = FakeClipboardBackend(isSupported = true)
+        val immediateCallbackClipboard = object : ClipboardBackend by delegate {
+            override fun setText(text: String): Boolean {
+                val ok = delegate.setText(text)
+                delegate.simulateHostClipboardChange(text)
+                return ok
+            }
+        }
+        val customEnv = object : SessionEnvironment by env {
+            override fun createClipboardBackend() = immediateCallbackClipboard
+        }
+        val socket = FakePeerSocket()
+        val session = ServerSession(
+            id = 53L,
+            peerSocket = socket,
+            authenticator = HkdfAuthenticator(TestClientDriver.DEFAULT_SECRET),
+            environment = customEnv,
+            clock = clock,
+            logger = logger,
+            handshakeTimer = FakeHandshakeTimer(),
+            handshakeTimeoutMs = 3_000L,
+            sessionIdleTimeoutMs = 5_000L,
+            random = SecureRandom(),
+            onActivate = { it.markActiveFromGuard() },
+            onAuthFailed = {},
+            onClosed = {}
+        )
+        val thread = Thread({ session.run() }, "test-clip-sync-echo").apply { start() }
+        try {
+            val (cw, fr) = TestClientDriver.authenticate(socket)
+            assertEquals(1, delegate.listenerRegisteredCount)
+
+            val clipText = "sync-callback-clip"
+            cw.writePayload(ClipboardMessage(paste = false, text = clipText))
+            cw.ping(10)
+            socket.clientOut.flush()
+
+            val h = FrameHeader()
+            assertTrue(fr.readHeader(h))
+            fr.readPayload(h)
+            assertEquals(MessageType.PONG, h.type)
+
+            val unicodeText = "café"
+            cw.writePayload(TextInput(unicodeText))
+            cw.ping(11)
+            socket.clientOut.flush()
+
+            assertTrue(fr.readHeader(h))
+            fr.readPayload(h)
+            assertEquals(MessageType.PONG, h.type)
+            assertEquals(listOf(clipText, unicodeText), delegate.writtenTexts)
 
             cw.bye()
             socket.clientOut.flush()

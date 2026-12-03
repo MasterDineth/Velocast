@@ -88,6 +88,8 @@ interface SessionClock {
 
     fun monotonicMicros(): Long = monotonicMillis() * MICROS_PER_MILLI
 
+    fun wallClockMillis(): Long = System.currentTimeMillis()
+
     private companion object {
         const val MICROS_PER_MILLI = 1_000L
     }

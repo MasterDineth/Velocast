@@ -9,18 +9,23 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-private class MutableFakeClock(private var nowMs: Long = 1_000L) : SessionClock {
+private class MutableFakeClock(
+    private var nowMs: Long = 1_000L,
+    private var wallMs: Long = 1_700_000_000_000L
+) : SessionClock {
     fun advanceBy(deltaMs: Long) {
         nowMs += deltaMs
+        wallMs += deltaMs
     }
 
     override fun monotonicMillis(): Long = nowMs
+
+    override fun wallClockMillis(): Long = wallMs
 }
 
 private class FakeSessionEngineHandle : SessionEngineHandle {
@@ -237,7 +242,7 @@ class ConnectionCoordinatorTest {
                 )
             )
             runCurrent()
-            assertNotNull(store.get("dev-1")?.lastSeen)
+            assertEquals(clock.wallClockMillis(), store.get("dev-1")?.lastSeen)
 
             coordinator.disconnect()
             assertEquals(CoordinatorState.Idle, coordinator.state.value)
@@ -286,6 +291,35 @@ class ConnectionCoordinatorTest {
         assertTrue(failedState.sessionState is SessionState.Failed)
         assertEquals(2, engine.connectCalls)
 
+        coordinator.disconnect()
+    }
+
+    @Test
+    fun `streaming persists wallClockMillis rather than monotonicMillis in lastSeen`() = runTest {
+        val store = InMemoryDeviceStore().apply { upsert(testDevice("dev-1")) }
+        val clock = MutableFakeClock(nowMs = 10_000L, wallMs = 1_700_000_000_000L)
+        val engine = FakeSessionEngineHandle()
+        val coordinator = ConnectionCoordinator(
+            deviceStore = store,
+            engineFactory = { _, _ -> engine },
+            scope = this,
+            clock = clock
+        )
+
+        coordinator.connectDevice("dev-1")
+        runCurrent()
+        engine.emit(
+            SessionState.Streaming(
+                endpoint = defaultTestEndpoint(),
+                negotiatedVersion = 2,
+                negotiatedFeatures = SessionConfig.DEFAULT_WANTED_FEATURES
+            )
+        )
+        runCurrent()
+
+        val lastSeen = store.get("dev-1")?.lastSeen
+        assertEquals(1_700_000_000_000L, lastSeen)
+        assertTrue(lastSeen != clock.monotonicMillis())
         coordinator.disconnect()
     }
 }
