@@ -13,9 +13,16 @@ import androidx.appcompat.widget.AppCompatButton
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import com.mastersoft.velocast.client.CoordinatorState
 import com.mastersoft.velocast.launcher.adb.LocalNetworkPermissionGate
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 class ConnectActivity : AppCompatActivity() {
+    private val activityScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private val bitrateOptions = listOf(
         "4 Mbps" to 4_000_000,
@@ -101,6 +108,67 @@ class ConnectActivity : AppCompatActivity() {
                 putExtra(MirrorActivity.EXTRA_SCALE, prefs.resolutionScalePercent / 100f)
             }
             startActivity(intent)
+        }
+
+        observeCoordinatorFeedback()
+        handleLaunchIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleLaunchIntent(intent)
+    }
+
+    override fun onDestroy() {
+        activityScope.cancel()
+        super.onDestroy()
+    }
+
+    private fun observeCoordinatorFeedback() {
+        val app = applicationContext as? VeloCastViewerApplication ?: return
+        activityScope.launch {
+            app.coordinator.state.collect { state ->
+                when (state) {
+                    is CoordinatorState.ChoosingDevice -> Toast.makeText(
+                        this@ConnectActivity,
+                        getString(R.string.chooser_devices_prompt, state.candidates.size),
+                        Toast.LENGTH_SHORT
+                    ).show()
+
+                    CoordinatorState.NoDevices -> Toast.makeText(
+                        this@ConnectActivity,
+                        getString(R.string.no_devices_prompt),
+                        Toast.LENGTH_SHORT
+                    ).show()
+
+                    else -> Unit
+                }
+            }
+        }
+    }
+
+    private fun handleLaunchIntent(launchIntent: Intent?) {
+        val app = applicationContext as? VeloCastViewerApplication ?: return
+        val command = ViewerLaunchRouter.parse(
+            action = launchIntent?.action,
+            deviceIdExtra = launchIntent?.getStringExtra(ViewerLaunchActions.EXTRA_DEVICE_ID),
+            sourceExtra = launchIntent?.getStringExtra(ViewerLaunchActions.EXTRA_LAUNCH_SOURCE),
+            autoConnectOnMain = app.prefs.autoConnectEnabled && app.deviceStore.list().isNotEmpty()
+        )
+        when (command) {
+            is ViewerLaunchCommand.AutoConnect ->
+                app.coordinator.autoConnect(command.source, command.preferLastUsed)
+
+            is ViewerLaunchCommand.ConnectDevice ->
+                app.coordinator.connectDevice(command.deviceId, command.source)
+
+            ViewerLaunchCommand.RetryNow -> app.coordinator.retryNow()
+
+            ViewerLaunchCommand.Disconnect ->
+                app.appScope.launch { app.coordinator.disconnect() }
+
+            ViewerLaunchCommand.OpenHome -> Unit
         }
     }
 

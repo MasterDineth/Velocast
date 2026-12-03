@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="shortcut_connect_last"
+        android:enabled="true"
+        android:icon="@drawable/ic_qs_tile"
+        android:shortcutShortLabel="@string/shortcut_connect_short"
+        android:shortcutLongLabel="@string/shortcut_connect_long">
+        <intent
+            android:action="com.mastersoft.velocast.action.AUTO_CONNECT"
+            android:targetPackage="com.mastersoft.velocast"
+            android:targetClass="com.mastersoft.velocast.ConnectActivity">
+            <extra
+                android:name="extra_launch_source"
+                android:value="app_shortcut" />
+        </intent>
+    </shortcut>
+</shortcuts>

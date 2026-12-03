@@ -10,4 +10,21 @@
     <string name="action_connect">Connect</string>
     <string name="settings_title">VeloCast Settings</string>
     <string name="settings_back">Back</string>
+    <string name="shortcut_connect_short">Connect</string>
+    <string name="shortcut_connect_long">Connect to last device</string>
+    <string name="qs_tile_label">VeloCast</string>
+    <string name="qs_tile_subtitle_idle">Tap to connect</string>
+    <string name="qs_tile_subtitle_active">Connected: %1$s</string>
+    <string name="qs_tile_subtitle_reconnecting">Reconnecting: %1$s</string>
+    <string name="notification_channel_session_name">Mirror session</string>
+    <string name="notification_channel_session_desc">Active and reconnecting VeloCast sessions</string>
+    <string name="notification_session_connecting">Connecting to %1$s</string>
+    <string name="notification_session_streaming">Mirroring %1$s</string>
+    <string name="notification_session_paused">Paused: %1$s</string>
+    <string name="notification_session_reconnecting">Reconnecting to %1$s (attempt %2$d)</string>
+    <string name="notification_session_failed">Connection failed: %1$s</string>
+    <string name="notification_action_disconnect">Disconnect</string>
+    <string name="notification_action_retry_now">Retry now</string>
+    <string name="chooser_devices_prompt">%1$d saved devices ready — select one in device list</string>
+    <string name="no_devices_prompt">No paired devices saved yet</string>
 </resources>
