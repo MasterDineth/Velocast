@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Gallery top heading for the debug-only design system showcase. -->
+    <string name="vc_gallery_title">VeloCast Design System</string>
+    <!-- Gallery toggle label for switching between light and dark theme. -->
+    <string name="vc_gallery_dark_theme">Dark theme</string>
+    <!-- Gallery toggle label for enabling Material You dynamic colour on Android 12+. -->
+    <string name="vc_gallery_dynamic_color">Dynamic colour</string>
+    <!-- Gallery sample device name on DeviceCard. -->
+    <string name="vc_gallery_device_name">Old Pixel 6a</string>
+    <!-- Gallery sample device model on DeviceCard. -->
+    <string name="vc_gallery_device_model">Google Pixel 6a</string>
+    <!-- Gallery sample last-seen timestamp on DeviceCard. -->
+    <string name="vc_gallery_device_last_seen">Last seen 2 min ago</string>
+    <!-- Gallery sample primary CTA label on DeviceCard. -->
+    <string name="vc_gallery_connect">Connect</string>
+    <!-- Gallery sample fix hint on DeviceCard when attention is needed. -->
+    <string name="vc_gallery_fix_hint">Turn on Wireless debugging in Developer options.</string>
+    <!-- Gallery sample checklist item title for USB debugging. -->
+    <string name="vc_gallery_check_usb">USB debugging</string>
+    <!-- Gallery sample checklist item reason when satisfied. -->
+    <string name="vc_gallery_check_usb_reason">Enabled and authorised for this viewer.</string>
+    <!-- Gallery sample checklist item title for authorisation timeout. -->
+    <string name="vc_gallery_check_timeout">Keep authorisation</string>
+    <!-- Gallery sample checklist item reason when action is needed. -->
+    <string name="vc_gallery_check_timeout_reason">Authorisation expires after 7 days unless disabled.</string>
+    <!-- Gallery sample expandable fix instruction on ChecklistRow. -->
+    <string name="vc_gallery_check_timeout_fix">Open Developer options and enable Disable adb authorisation timeout.</string>
+    <!-- Gallery sample checklist action button label. -->
+    <string name="vc_gallery_fix_action">Fix</string>
+    <!-- Gallery sample optional checklist item title. -->
+    <string name="vc_gallery_check_shizuku">Start on boot</string>
+    <!-- Gallery sample optional checklist reason. -->
+    <string name="vc_gallery_check_shizuku_reason">Optional helper for hands-free recovery after restart.</string>
+    <!-- Gallery sample progress step 1 title. -->
+    <string name="vc_gallery_step_found">Found old phone</string>
+    <!-- Gallery sample progress step 2 title. -->
+    <string name="vc_gallery_step_auth">Authenticated</string>
+    <!-- Gallery sample progress step 3 title. -->
+    <string name="vc_gallery_step_mirror">Starting mirror</string>
+    <!-- Gallery sample progress step 4 title. -->
+    <string name="vc_gallery_step_wake">Waking screen</string>
+    <!-- Gallery sample error cause message. -->
+    <string name="vc_gallery_error_cause">The two phones are on different Wi-Fi networks.</string>
+    <!-- Gallery sample error primary fix button label. -->
+    <string name="vc_gallery_error_fix">Retry</string>
+    <!-- Gallery sample expandable error details text. -->
+    <string name="vc_gallery_error_details">ErrorCode=DIFFERENT_NETWORK; subnet mismatch between viewer and old phone.</string>
+    <!-- Gallery sample toggle row title. -->
+    <string name="vc_gallery_toggle_title">Keep old phone awake</string>
+    <!-- Gallery sample toggle row supporting text. -->
+    <string name="vc_gallery_toggle_support">Prevents sleep while mirroring is active.</string>
+    <!-- Gallery sample choice row title. -->
+    <string name="vc_gallery_choice_title">Stream quality</string>
+    <!-- Gallery sample choice option 1. -->
+    <string name="vc_gallery_choice_auto">Auto</string>
+    <!-- Gallery sample choice option 2. -->
+    <string name="vc_gallery_choice_balanced">Balanced</string>
+    <!-- Gallery sample choice option 3. -->
+    <string name="vc_gallery_choice_max">Max</string>
+    <!-- Gallery sample empty state title. -->
+    <string name="vc_gallery_empty_title">No old phone added yet</string>
+    <!-- Gallery sample empty state sentence. -->
+    <string name="vc_gallery_empty_message">Pair your old phone once while the screen still works.</string>
+    <!-- Gallery sample empty state CTA button. -->
+    <string name="vc_gallery_empty_action">Add old phone</string>
+    <!-- Gallery sample diagnostics log line 1. -->
+    <string name="vc_gallery_log_info">Connected over Wi-Fi tunnel.</string>
+    <!-- Gallery sample diagnostics log line 2. -->
+    <string name="vc_gallery_log_warn">Dropped 1 stale video frame during stall.</string>
+    <!-- Gallery sample diagnostics log line 3. -->
+    <string name="vc_gallery_log_err">Connection lost; retrying in 2 s.</string>
+</resources>

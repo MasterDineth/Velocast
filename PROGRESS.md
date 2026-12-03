@@ -3,9 +3,15 @@
 Update this file whenever you stop. The owner will say "Continue" and you resume from here.
 
 ## Current step
-S11B — TEXT input, clipboard sync, auto-connect & reconnect integration (`:server-core`, `:client-core`, `:app-viewer`) (complete on `step/S11b-input-connect`).
+S12 — Design system module (`:designsystem`) (complete on `step/S12-designsystem`, closing `CQ-08` and `CQ-05` foundation).
 
 ## Done
+- S12 — Design system module (`:designsystem`) (complete on `step/S12-designsystem`):
+  - Implemented `VeloCastTheme` (`VeloCastColors.kt`, `VeloCastSemanticColors.kt`, `VeloCastTypography.kt`, `VeloCastShapes.kt`, `Spacing.kt`, `VeloCastMotion.kt`, `VeloCastTheme.kt`, `VeloCastIcons.kt`, and 22 `ic_vc_*` vector drawables): Material 3 light/dark schemes from `docs/design-spec.md`, optional `dynamicColor` (API 31+), semantic `success`/`warning`/`info`/`hudScrim` colours with `on*` and `*Container` pairs, Roboto typography scale (`24/32`, `20/28`, `16/24`, `12/16`), shapes (`8`, `12`, `20`, `28 dp`), 4 dp `Spacing` grid (`minTouchTarget = 48.dp`), and motion tokens reading `Settings.Global.ANIMATOR_DURATION_SCALE`.
+  - Implemented all 13 spec components (`StatusChip`, `DeviceCard`, `StepIndicator`, `ChecklistRow`, `ProgressSteps`, `ErrorPanel`, `ToggleRow`, `ChoiceRow`/`ChoiceOption`, `EmptyState`, `DiagnosticsLog`, `PinPad` with `FLAG_SECURE`, `Hud` hidden by default, `ToolboxSheet` with remembered offset and large focusable targets), with zero raw `Color(...)` literals outside `VeloCastColors.kt`, >= 48 dp touch targets, non-colour-only semantics, and string resources with translator comments (`res/values/strings.xml`).
+  - Added debug-only `ComponentGallery` (`src/debug/.../gallery/ComponentGallery.kt`, `ComponentGallerySections.kt`) and `@VeloCastPreviews` (`ComponentPreviews.kt`, `ComponentPreviewsExtra.kt`) covering Light, Dark, 200% font scale, and 360 dp width.
+  - Added `ThemeContrastTest` (WCAG AA contrast + token assertions), `AccessibilitySemanticsTest` (48 dp target, labels, state descriptions, `FLAG_SECURE`, no PIN digit leaks), `PseudoLocaleClippingTest` (`en-rXA` at 360 dp with `isPseudoLocalesEnabled = true`), and Roborazzi (`1.80.0`, Apache-2.0) + Robolectric (`4.16.1`) screenshot tests (`DesignSystemScreenshotTest`, `DesignSystemScreenshotPart2Test`) across all 13 components x 4 configurations (52 golden PNGs in `designsystem/src/test/snapshots/`, gated in `:designsystem:check` via `verifyRoborazziDebug`).
+  - Documented component usage (`Do` and `Don't`) in `docs/design-spec.md` and recorded Roborazzi/Robolectric/Compose test dependencies in `docs/dependencies.md`.
 - S01 — Restructure, toolchain and SDK 36 (merged in PR #2).
 - S02 — Protocol v2 module (merged in PR #4).
 - S03A — `:server-core` refactor & hardening (merged in PR #5).
@@ -106,12 +112,13 @@ S11B — TEXT input, clipboard sync, auto-connect & reconnect integration (`:ser
   - Added unit tests (`TextInputMappingTest`, `ServerClipboardRoutingTest`, `ClipboardSyncControllerTest`, `ConnectionCoordinatorTest`, `ViewerLaunchWiringTest`) and device test plan `docs/input-connect-test-plan.md` (`M-S11B-01`..`M-S11B-05`, **Confirm on device**).
 
 ## Next
-- Proceed to S12 (Design system module) and S13 (Viewer app UI).
+- Proceed to S13 (Viewer app UI) and S14 (Host app UI).
 
 ## Open questions
 - None.
 
 ## Owner checks pending (needs a real phone)
+- Confirm on device (`S12`): review `ComponentGallery` on a phone and a tablet; run Accessibility Scanner and a TalkBack walkthrough against the gallery.
 - Confirm on device (`S11B`): execute `docs/input-connect-test-plan.md` (`M-S11B-01` through `M-S11B-05`) on real phones (including Samsung One UI if available) to verify ASCII/shifted keystroke typing, mixed Unicode clipboard paste (`"Hello café 日本語 🌍"`), viewer<->host clipboard sync, Quick Settings tile / App Shortcut / notification Disconnect, and Wi-Fi kill reconnect + user Disconnect.
 - Confirm on device (`S11A`): execute `docs/rescue-session-test-plan.md` (`M-S11A-01` through `M-S11A-05`) on a real sleeping, PIN-locked Android phone to verify `KEYCODE_WAKEUP` wake-on-connect, keep-awake past display timeout (`dumpsys power`), display-power off/on with `ScreenEncoder` running, `kill -9` `CleanUp` display & `stay_on_while_plugged_in` restore, opt-in Unlock Helper with Keystore gating, and single-attempt lockout protection on wrong PIN.
 - Confirm on device (`S10`): execute `docs/root-launcher-test-plan.md` (`M-S10-01` through `M-S10-03`) on a rooted phone with Magisk to verify persistent `libsu` shell, `/data/adb/velocast` `0700`/`0600` modes, `flock` single-instance, crash back-off & crash-loop stop, exact-argv stop, `service.d` boot auto-start, and `MY_PACKAGE_REPLACED` regeneration.

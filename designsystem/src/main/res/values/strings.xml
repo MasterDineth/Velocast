@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Status chip label when the old phone is ready to mirror immediately. -->
+    <string name="vc_status_ready">Ready</string>
+    <!-- Status chip label when a prerequisite or permission needs attention before mirroring. -->
+    <string name="vc_status_needs_attention">Needs attention</string>
+    <!-- Status chip label when the old phone cannot be reached. -->
+    <string name="vc_status_offline">Offline</string>
+    <!-- Status chip label while the viewer is connecting to the old phone. -->
+    <string name="vc_status_connecting">Connecting</string>
+
+    <!-- Overflow menu button content description on a saved old phone card. -->
+    <string name="vc_device_card_more_options">More options for %1$s</string>
+    <!-- Device card overflow action to rename the saved old phone. -->
+    <string name="vc_device_card_rename">Rename</string>
+    <!-- Device card overflow action to open device details. -->
+    <string name="vc_device_card_details">Details</string>
+    <!-- Device card overflow action to remove a saved old phone. -->
+    <string name="vc_device_card_forget">Forget</string>
+    <!-- Combined state description announced by TalkBack for a device card; %1$s is the status label. -->
+    <string name="vc_device_card_state">%1$s</string>
+
+    <!-- Accessibility announcement for a multi-step wizard progress indicator. -->
+    <string name="vc_step_indicator_announcement">Step %1$d of %2$d</string>
+
+    <!-- Checklist row state label when a setup prerequisite is satisfied. -->
+    <string name="vc_checklist_state_done">Done</string>
+    <!-- Checklist row state label when a setup prerequisite requires user action. -->
+    <string name="vc_checklist_state_needs_action">Needs action</string>
+    <!-- Checklist row state label when a setup item is optional. -->
+    <string name="vc_checklist_state_optional">Optional</string>
+    <!-- Accessibility state description for an expandable checklist row; %1$s is the state, %2$s is expanded/collapsed. -->
+    <string name="vc_checklist_row_state">%1$s, %2$s</string>
+    <!-- Accessibility state fragment indicating an expandable section is open. -->
+    <string name="vc_state_expanded">expanded</string>
+    <!-- Accessibility state fragment indicating an expandable section is closed. -->
+    <string name="vc_state_collapsed">collapsed</string>
+    <!-- Content description for the expand/collapse button on a checklist row. -->
+    <string name="vc_checklist_toggle_fix">Show fix instructions for %1$s</string>
+    <!-- Content description for the collapse button on an open checklist row. -->
+    <string name="vc_checklist_hide_fix">Hide fix instructions for %1$s</string>
+
+    <!-- Progress ring center counter showing completed steps out of total steps. -->
+    <string name="vc_progress_steps_counter">%1$d of %2$d</string>
+    <!-- Accessibility state label for a completed connection step. -->
+    <string name="vc_progress_step_done">Done</string>
+    <!-- Accessibility state label for the currently running connection step. -->
+    <string name="vc_progress_step_current">In progress</string>
+    <!-- Accessibility state label for a pending connection step. -->
+    <string name="vc_progress_step_pending">Pending</string>
+
+    <!-- Button label to expand technical details in an error panel. -->
+    <string name="vc_error_details_toggle">Details</string>
+    <!-- Button label to copy diagnostics text from an error panel. -->
+    <string name="vc_error_copy_diagnostics">Copy diagnostics</string>
+    <!-- Accessibility label for the error panel warning header. -->
+    <string name="vc_error_panel_heading">Connection issue</string>
+
+    <!-- Diagnostics log filter label showing all entries. -->
+    <string name="vc_log_filter_all">All</string>
+    <!-- Diagnostics log filter label showing informational entries. -->
+    <string name="vc_log_filter_info">Info</string>
+    <!-- Diagnostics log filter label showing warning entries. -->
+    <string name="vc_log_filter_warning">Warning</string>
+    <!-- Diagnostics log filter label showing error entries. -->
+    <string name="vc_log_filter_error">Error</string>
+    <!-- Action button label to copy visible diagnostics log lines. -->
+    <string name="vc_log_copy">Copy</string>
+    <!-- Action button label to share visible diagnostics log lines. -->
+    <string name="vc_log_share">Share</string>
+    <!-- Empty state message shown when no diagnostics entries match the chosen filter. -->
+    <string name="vc_log_empty">No matching log entries.</string>
+
+    <!-- Accessibility announcement for the masked PIN indicator showing how many digits are entered. -->
+    <string name="vc_pin_entered_count">%1$d of %2$d digits entered</string>
+    <!-- Accessibility label for a digit key on the PIN pad. -->
+    <string name="vc_pin_digit">Digit %1$d</string>
+    <!-- Accessibility label for the backspace key on the PIN pad. -->
+    <string name="vc_pin_backspace">Delete last digit</string>
+    <!-- Accessibility label for the confirm key on the PIN pad. -->
+    <string name="vc_pin_confirm">Confirm PIN</string>
+
+    <!-- Compact HUD readout showing latency in milliseconds and bitrate in Mbps. -->
+    <string name="vc_hud_metrics">%1$d ms · %2$.1f Mbps</string>
+    <!-- Accessibility description for the compact latency and bitrate HUD chip. -->
+    <string name="vc_hud_description">Stream metrics: %1$d milliseconds, %2$.1f megabits per second</string>
+
+    <!-- Toolbox action button label to send Android Back to the old phone. -->
+    <string name="vc_toolbox_back">Back</string>
+    <!-- Toolbox action button label to send Android Home to the old phone. -->
+    <string name="vc_toolbox_home">Home</string>
+    <!-- Toolbox action button label to open Recents on the old phone. -->
+    <string name="vc_toolbox_recents">Recents</string>
+    <!-- Toolbox action button label to wake the old phone screen. -->
+    <string name="vc_toolbox_wake">Wake</string>
+    <!-- Toolbox action button label to turn the old phone display off while mirroring. -->
+    <string name="vc_toolbox_screen_off">Screen off</string>
+    <!-- Toolbox action button label to open the keyboard and paste sheet. -->
+    <string name="vc_toolbox_keyboard">Keyboard</string>
+    <!-- Toolbox action button label to capture a screenshot of the old phone. -->
+    <string name="vc_toolbox_screenshot">Screenshot</string>
+    <!-- Accessibility label for the floating mirror toolbox sheet. -->
+    <string name="vc_toolbox_sheet_label">Remote phone controls</string>
+</resources>
