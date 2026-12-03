@@ -7,12 +7,16 @@ import com.mastersoft.velocast.protocol.Features
 import com.mastersoft.velocast.protocol.LaunchMode
 import com.mastersoft.velocast.protocol.ProtocolV2
 import com.mastersoft.velocast.server.platform.AndroidDeviceStateController
+import com.mastersoft.velocast.server.platform.AndroidKeepAwakeController
 import com.mastersoft.velocast.server.platform.BinderInjectorSink
 import com.mastersoft.velocast.server.platform.ClipboardBackend
 import com.mastersoft.velocast.server.platform.DeviceStateController
 import com.mastersoft.velocast.server.platform.FakeContext
+import com.mastersoft.velocast.server.platform.KeepAwakeController
+import com.mastersoft.velocast.server.platform.KeyguardBackend
 import com.mastersoft.velocast.server.platform.PlatformContext
 import com.mastersoft.velocast.server.platform.ReflectionClipboardBackend
+import com.mastersoft.velocast.server.platform.ReflectionKeyguardBackend
 import com.mastersoft.velocast.server.platform.RotationWatcherShim
 import com.mastersoft.velocast.server.platform.SavedDeviceState
 import com.mastersoft.velocast.server.platform.ServerCapabilities
@@ -41,7 +45,13 @@ interface SessionEnvironment {
 
     fun createStateController(): DeviceStateController? = null
 
+    fun createKeepAwakeController(): KeepAwakeController? = null
+
+    fun createKeyguardBackend(): KeyguardBackend? = null
+
     fun createClipboardBackend(): ClipboardBackend? = null
+
+    fun sleepWakePoll(millis: Long) = Unit
 
     fun startCleanUpGuardian(
         state: SavedDeviceState,
@@ -98,8 +108,11 @@ class AndroidSessionEnvironment(
             sdkInt = Build.VERSION.SDK_INT,
             launchMode = launchMode,
             display = display,
-            manufacturer = truncateUtf8(Build.MANUFACTURER.orEmpty(), ProtocolV2.MAX_NAME_BYTES),
-            model = truncateUtf8(Build.MODEL.orEmpty(), ProtocolV2.MAX_NAME_BYTES)
+            manufacturer = truncateUtf8Text(
+                Build.MANUFACTURER.orEmpty(),
+                ProtocolV2.MAX_NAME_BYTES
+            ),
+            model = truncateUtf8Text(Build.MODEL.orEmpty(), ProtocolV2.MAX_NAME_BYTES)
         )
     }
 
@@ -127,7 +140,25 @@ class AndroidSessionEnvironment(
 
     override fun createStateController(): DeviceStateController = stateController
 
+    override fun createKeepAwakeController(): KeepAwakeController = AndroidKeepAwakeController(
+        logger = logger,
+        platformContext = platformContext
+    )
+
+    override fun createKeyguardBackend(): KeyguardBackend =
+        ReflectionKeyguardBackend(logger = logger)
+
     override fun createClipboardBackend(): ClipboardBackend = clipboardBackend
+
+    override fun sleepWakePoll(millis: Long) {
+        if (millis <= 0L) return
+        try {
+            Thread.sleep(millis)
+        } catch (e: InterruptedException) {
+            Thread.currentThread().interrupt()
+            logger.debug(TAG, "Wake poll sleep interrupted", e)
+        }
+    }
 
     override fun startCleanUpGuardian(
         state: SavedDeviceState,
@@ -154,17 +185,21 @@ class AndroidSessionEnvironment(
         clipboard = clipboardBackend.isSupported
     )
 
-    private fun truncateUtf8(text: String, maxBytes: Int): String {
-        val sanitized = text.replace("\u0000", "")
-        if (sanitized.toByteArray(Charsets.UTF_8).size <= maxBytes) return sanitized
-        val sb = StringBuilder()
-        var bytes = 0
-        for (ch in sanitized) {
-            val charBytes = ch.toString().toByteArray(Charsets.UTF_8).size
-            if (bytes + charBytes > maxBytes) break
-            sb.append(ch)
-            bytes += charBytes
-        }
-        return sb.toString()
+    private companion object {
+        const val TAG = "AndroidSessionEnv"
     }
+}
+
+private fun truncateUtf8Text(text: String, maxBytes: Int): String {
+    val sanitized = text.replace("\u0000", "")
+    if (sanitized.toByteArray(Charsets.UTF_8).size <= maxBytes) return sanitized
+    val sb = StringBuilder()
+    var bytes = 0
+    for (ch in sanitized) {
+        val charBytes = ch.toString().toByteArray(Charsets.UTF_8).size
+        if (bytes + charBytes > maxBytes) break
+        sb.append(ch)
+        bytes += charBytes
+    }
+    return sb.toString()
 }

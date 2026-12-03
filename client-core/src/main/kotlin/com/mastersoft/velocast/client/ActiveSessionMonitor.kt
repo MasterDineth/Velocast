@@ -16,6 +16,7 @@ import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -37,7 +38,8 @@ internal class ActiveSessionMonitor(
     private val transport: StreamTransport,
     private val config: SessionConfig,
     private val clock: SessionClock,
-    private val frameConsumer: SessionFrameConsumer
+    private val frameConsumer: SessionFrameConsumer,
+    private val unlockBinding: ActiveUnlockSessionBinding? = null
 ) {
     private val pingSeq = AtomicInteger(1)
     private val pendingPings = ConcurrentHashMap<Int, Long>()
@@ -50,7 +52,7 @@ internal class ActiveSessionMonitor(
             coroutineScope {
                 val heartbeatJob = launch { sendHeartbeatsLoop() }
                 val watchdogJob = launch { silenceWatchdogLoop(lastInboundMs) }
-                endReason = readFramesLoop(lastInboundMs)
+                endReason = readFramesLoop(this, lastInboundMs)
                 heartbeatJob.cancel()
                 watchdogJob.cancel()
             }
@@ -91,7 +93,10 @@ internal class ActiveSessionMonitor(
         }
     }
 
-    private suspend fun readFramesLoop(lastInboundMs: AtomicLong): SessionEndReason {
+    private suspend fun readFramesLoop(
+        scope: CoroutineScope,
+        lastInboundMs: AtomicLong
+    ): SessionEndReason {
         var result: SessionEndReason? = null
         while (result == null) {
             val frame = transport.readFrame()
@@ -99,68 +104,69 @@ internal class ActiveSessionMonitor(
                 result = SessionEndReason.RecoverableLoss(SessionError.LinkLost("Stream closed"))
             } else {
                 lastInboundMs.set(clock.monotonicMillis())
-                result = handleInboundFrame(frame)
+                result = handleInboundFrame(scope, frame)
             }
         }
         return result
     }
 
-    private fun handleInboundFrame(frame: ReceivedFrame): SessionEndReason? = when (frame.type) {
-        MessageType.PONG -> {
-            handlePong(Pong.decode(frame.payload, 0, frame.payloadLength))
-            null
-        }
+    private fun handleInboundFrame(scope: CoroutineScope, frame: ReceivedFrame): SessionEndReason? =
+        when (frame.type) {
+            MessageType.PONG -> {
+                handlePong(Pong.decode(frame.payload, 0, frame.payloadLength))
+                null
+            }
 
-        MessageType.DEVICE_INFO -> {
-            val info = DeviceInfo.decode(frame.payload, 0, frame.payloadLength)
-            frameConsumer.onDeviceInfo(info)
-            stateHolder.updateStreaming { it.copy(deviceInfo = info) }
-            stateHolder.updatePaused { it.copy(deviceInfo = info) }
-            null
-        }
+            MessageType.DEVICE_INFO -> {
+                val info = DeviceInfo.decode(frame.payload, 0, frame.payloadLength)
+                frameConsumer.onDeviceInfo(info)
+                stateHolder.updateStreaming { it.copy(deviceInfo = info) }
+                stateHolder.updatePaused { it.copy(deviceInfo = info) }
+                null
+            }
 
-        MessageType.VIDEO_SIZE -> {
-            val size = VideoSize.decode(frame.payload, 0, frame.payloadLength)
-            frameConsumer.onVideoSize(size)
-            stateHolder.updateStreaming { it.copy(videoSize = size) }
-            stateHolder.updatePaused { it.copy(videoSize = size) }
-            null
-        }
+            MessageType.VIDEO_SIZE -> {
+                val size = VideoSize.decode(frame.payload, 0, frame.payloadLength)
+                frameConsumer.onVideoSize(size)
+                stateHolder.updateStreaming { it.copy(videoSize = size) }
+                stateHolder.updatePaused { it.copy(videoSize = size) }
+                null
+            }
 
-        MessageType.CONFIG -> {
-            val codecConfig = CodecConfig.decode(frame.payload, 0, frame.payloadLength)
-            frameConsumer.onCodecConfig(codecConfig, frame.flags)
-            null
-        }
+            MessageType.CONFIG -> {
+                val codecConfig = CodecConfig.decode(frame.payload, 0, frame.payloadLength)
+                frameConsumer.onCodecConfig(codecConfig, frame.flags)
+                null
+            }
 
-        MessageType.VIDEO -> {
-            frameConsumer.onVideoFrame(frame)
-            null
-        }
+            MessageType.VIDEO -> {
+                frameConsumer.onVideoFrame(frame)
+                null
+            }
 
-        MessageType.STATUS -> {
-            handleStatus(Status.decode(frame.payload, 0, frame.payloadLength))
-            null
-        }
+            MessageType.STATUS -> {
+                handleStatus(scope, Status.decode(frame.payload, 0, frame.payloadLength))
+                null
+            }
 
-        MessageType.CLIPBOARD -> {
-            frameConsumer.onClipboard(
-                ClipboardMessage.decode(frame.payload, 0, frame.payloadLength)
+            MessageType.CLIPBOARD -> {
+                frameConsumer.onClipboard(
+                    ClipboardMessage.decode(frame.payload, 0, frame.payloadLength)
+                )
+                null
+            }
+
+            MessageType.ERROR -> handleErrorFrame(
+                ErrorMessage.decode(frame.payload, 0, frame.payloadLength)
             )
-            null
+
+            MessageType.BYE -> handleByeFrame(Bye.decode(frame.payload, 0, frame.payloadLength))
+
+            else -> throw ProtocolException(
+                ErrorCode.UNEXPECTED_MESSAGE,
+                "Unexpected frame type ${frame.type} in session phase"
+            )
         }
-
-        MessageType.ERROR -> handleErrorFrame(
-            ErrorMessage.decode(frame.payload, 0, frame.payloadLength)
-        )
-
-        MessageType.BYE -> handleByeFrame(Bye.decode(frame.payload, 0, frame.payloadLength))
-
-        else -> throw ProtocolException(
-            ErrorCode.UNEXPECTED_MESSAGE,
-            "Unexpected frame type ${frame.type} in session phase"
-        )
-    }
 
     private fun handlePong(pong: Pong) {
         val sentAtUs = pendingPings.remove(pong.token)
@@ -175,7 +181,7 @@ internal class ActiveSessionMonitor(
         }
     }
 
-    private fun handleStatus(status: Status) {
+    private fun handleStatus(scope: CoroutineScope, status: Status) {
         frameConsumer.onStatus(status)
         when (status.kind) {
             StatusKind.DISPLAY_POWER -> {
@@ -200,9 +206,15 @@ internal class ActiveSessionMonitor(
                 }
             }
 
+            StatusKind.SCREEN_OFF -> {
+                val screenOff = status.value == 1
+                stateHolder.updateStreaming { it.copy(isScreenOff = screenOff) }
+            }
+
             StatusKind.SCREEN_LOCKED -> {
                 val locked = status.value == 1
                 stateHolder.updateStreaming { it.copy(isScreenLocked = locked) }
+                unlockBinding?.onLockStatus(scope, locked)
             }
 
             StatusKind.BITRATE -> stateHolder.updateStreaming { it.copy(bitrateBps = status.value) }

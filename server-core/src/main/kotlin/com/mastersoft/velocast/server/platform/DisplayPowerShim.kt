@@ -16,6 +16,7 @@ import org.lsposed.hiddenapibypass.HiddenApiBypass
  */
 interface DisplayPowerBackend {
     val isSupported: Boolean
+    fun isInteractive(): Boolean = isDisplayPowerOn()
     fun isDisplayPowerOn(): Boolean
     fun setDisplayPowerOn(on: Boolean): Boolean
 }
@@ -40,10 +41,13 @@ internal class ReflectionDisplayPowerBackend(
     @Volatile
     private var dynamicallyDisabled: Boolean = false
 
+    @Volatile
+    private var panelBlankedByServer: Boolean = false
+
     override val isSupported: Boolean
         get() = powerHandles != null && !dynamicallyDisabled
 
-    override fun isDisplayPowerOn(): Boolean = try {
+    override fun isInteractive(): Boolean = try {
         val pm = DisplayPowerHandlesResolver.resolvePowerManager()
         val interactive = pm?.javaClass?.getMethod("isInteractive")?.invoke(pm) as? Boolean
         interactive ?: true
@@ -58,15 +62,20 @@ internal class ReflectionDisplayPowerBackend(
         true
     }
 
+    override fun isDisplayPowerOn(): Boolean = isInteractive() && !panelBlankedByServer
+
     override fun setDisplayPowerOn(on: Boolean): Boolean {
         val handles = powerHandles
         if (handles == null || dynamicallyDisabled) return false
         val mode = if (on) POWER_MODE_NORMAL else POWER_MODE_OFF
         var succeeded = false
         try {
-            val token = handles.resolveDisplayToken()
-            if (token != null) {
-                handles.setDisplayPowerMode.invoke(null, token, mode)
+            val tokens = handles.resolveDisplayTokens()
+            if (tokens.isNotEmpty()) {
+                for (token in tokens) {
+                    handles.setDisplayPowerMode.invoke(null, token, mode)
+                }
+                panelBlankedByServer = !on
                 succeeded = true
             }
         } catch (e: InvocationTargetException) {
@@ -98,7 +107,7 @@ internal data class DisplayPowerHandles(
     val setDisplayPowerMode: Method,
     val initialToken: IBinder,
     val tokenSourceLabel: String,
-    val resolveDisplayToken: () -> IBinder?
+    val resolveDisplayTokens: () -> List<IBinder>
 )
 
 internal object DisplayPowerHandlesResolver {
@@ -107,6 +116,18 @@ internal object DisplayPowerHandlesResolver {
 
     fun resolveOrThrow(sdkInt: Int, logger: Logger): DisplayPowerHandles {
         val surfaceControl = Class.forName("android.view.SurfaceControl")
+        return resolveFromClasses(
+            sdkInt = sdkInt,
+            surfaceControl = surfaceControl,
+            displayControlLoader = { DisplayControlLoader.getOrLoad(logger) }
+        )
+    }
+
+    internal fun resolveFromClasses(
+        sdkInt: Int,
+        surfaceControl: Class<*>,
+        displayControlLoader: () -> Class<*>?
+    ): DisplayPowerHandles {
         val strategies = PlatformApiPolicy.displayPowerStrategies(sdkInt)
         var lastError: Throwable? = null
         var displayControl: Class<*>? = null
@@ -119,7 +140,7 @@ internal object DisplayPowerHandlesResolver {
                     !attemptedDisplayControl
                 ) {
                     attemptedDisplayControl = true
-                    displayControl = DisplayControlLoader.getOrLoad(logger)
+                    displayControl = displayControlLoader()
                 }
                 val candidate = tryResolveStrategy(strategy, surfaceControl, displayControl)
                 if (candidate != null) return candidate
@@ -190,13 +211,14 @@ internal object DisplayPowerHandlesResolver {
         } else {
             null
         }
-        val verifiedToken = resolverAndLabel?.second?.invoke()
-        return if (setMode != null && resolverAndLabel != null && verifiedToken != null) {
+        val verifiedTokens = resolverAndLabel?.second?.invoke().orEmpty()
+        val firstToken = verifiedTokens.firstOrNull()
+        return if (setMode != null && resolverAndLabel != null && firstToken != null) {
             DisplayPowerHandles(
                 setDisplayPowerMode = setMode,
-                initialToken = verifiedToken,
+                initialToken = firstToken,
                 tokenSourceLabel = resolverAndLabel.first,
-                resolveDisplayToken = resolverAndLabel.second
+                resolveDisplayTokens = resolverAndLabel.second
             )
         } else {
             null
@@ -207,7 +229,7 @@ internal object DisplayPowerHandlesResolver {
         strategy: PlatformApiPolicy.DisplayPowerStrategy,
         surfaceControl: Class<*>,
         displayControl: Class<*>?
-    ): Pair<String, () -> IBinder?>? = when (strategy) {
+    ): Pair<String, () -> List<IBinder>>? = when (strategy) {
         PlatformApiPolicy.DisplayPowerStrategy.DISPLAY_CONTROL_SERVICES_JAR ->
             displayControl?.let { cls ->
                 buildPhysicalTokenResolver(cls)?.let {
@@ -222,7 +244,9 @@ internal object DisplayPowerHandlesResolver {
 
         PlatformApiPolicy.DisplayPowerStrategy.SURFACE_CONTROL_INTERNAL_TOKEN ->
             optionalDeclaredMethod(surfaceControl, "getInternalDisplayToken")?.let { method ->
-                "SurfaceControl.getInternalDisplayToken" to { method.invoke(null) as? IBinder }
+                "SurfaceControl.getInternalDisplayToken" to {
+                    (method.invoke(null) as? IBinder)?.let(::listOf).orEmpty()
+                }
             }
 
         PlatformApiPolicy.DisplayPowerStrategy.SURFACE_CONTROL_BUILT_IN_DISPLAY ->
@@ -231,12 +255,15 @@ internal object DisplayPowerHandlesResolver {
                 "getBuiltInDisplay",
                 Int::class.javaPrimitiveType
             )?.let { method ->
-                "SurfaceControl.getBuiltInDisplay" to
-                    { method.invoke(null, BUILT_IN_DISPLAY_MAIN) as? IBinder }
+                "SurfaceControl.getBuiltInDisplay" to {
+                    (method.invoke(null, BUILT_IN_DISPLAY_MAIN) as? IBinder)
+                        ?.let(::listOf)
+                        .orEmpty()
+                }
             }
     }
 
-    private fun buildPhysicalTokenResolver(cls: Class<*>): (() -> IBinder?)? {
+    private fun buildPhysicalTokenResolver(cls: Class<*>): (() -> List<IBinder>)? {
         val idsMethod = optionalDeclaredMethod(cls, "getPhysicalDisplayIds")
         val tokenMethod = optionalDeclaredMethod(
             cls,
@@ -246,10 +273,14 @@ internal object DisplayPowerHandlesResolver {
         return if (idsMethod != null && tokenMethod != null) {
             {
                 val ids = idsMethod.invoke(null) as? LongArray
-                if (ids != null && ids.isNotEmpty()) {
-                    tokenMethod.invoke(null, ids[0]) as? IBinder
+                if (ids == null || ids.isEmpty()) {
+                    emptyList()
                 } else {
-                    null
+                    val tokens = ArrayList<IBinder>(ids.size)
+                    for (id in ids) {
+                        (tokenMethod.invoke(null, id) as? IBinder)?.let(tokens::add)
+                    }
+                    tokens
                 }
             }
         } else {

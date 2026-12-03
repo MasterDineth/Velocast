@@ -1,7 +1,5 @@
 package com.mastersoft.velocast.protocol
 
-private const val KEY_0 = 7
-private const val KEY_9 = 16
 private const val KEY_STAR = 17
 private const val KEY_POUND = 18
 private const val KEY_DPAD_UP = 19
@@ -42,6 +40,16 @@ private const val TABLE_SIZE = 256
 object KeyCodes {
     const val HOME = 3
     const val BACK = 4
+    const val KEY_0 = 7
+    const val KEY_1 = 8
+    const val KEY_2 = 9
+    const val KEY_3 = 10
+    const val KEY_4 = 11
+    const val KEY_5 = 12
+    const val KEY_6 = 13
+    const val KEY_7 = 14
+    const val KEY_8 = 15
+    const val KEY_9 = 16
     const val VOLUME_UP = 24
     const val VOLUME_DOWN = 25
     const val POWER = 26
@@ -68,6 +76,12 @@ object KeyCodes {
     val allKeyCodes: List<Int> = allowed.indices.filter { allowed[it] }
 
     fun isAllowed(code: Int): Boolean = code in allowed.indices && allowed[code]
+
+    /** Returns the `KEYCODE_*` for ASCII digit `'0'..'9'` without echoing invalid input. */
+    fun forDigit(digit: Char): Int {
+        require(digit in '0'..'9') { "Invalid PIN digit" }
+        return KEY_0 + (digit - '0')
+    }
 
     /** Returns [code] or throws [ErrorCode.KEY_NOT_ALLOWED]. */
     fun require(code: Int): Int {

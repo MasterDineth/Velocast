@@ -79,6 +79,10 @@ class ProcessCleanUpGuardian private constructor(
             cmd += if (state.displayPowerOn) "1" else "0"
             cmd += "--restore-display-power"
             cmd += if (restoreDisplayPower) "1" else "0"
+            if (state.stayOnWhilePluggedIn != null) {
+                cmd += "--stay-on"
+                cmd += state.stayOnWhilePluggedIn.toString()
+            }
             if (stateDir != null) {
                 cmd += "--state-dir"
                 cmd += stateDir.toString()

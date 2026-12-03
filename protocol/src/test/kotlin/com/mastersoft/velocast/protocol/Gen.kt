@@ -73,6 +73,7 @@ object Gen {
             StatusKind.DISPLAY_POWER -> rnd.nextInt(0, 2)
             StatusKind.SCREEN_LOCKED -> rnd.nextInt(0, 2)
             StatusKind.PAUSED -> rnd.nextInt(0, 2)
+            StatusKind.SCREEN_OFF -> rnd.nextInt(0, 2)
             StatusKind.ROTATION -> rnd.nextInt(0, 4)
             else -> rnd.nextInt(0, Int.MAX_VALUE)
         }

@@ -11,6 +11,7 @@ import com.mastersoft.velocast.protocol.FrameHeader
 import com.mastersoft.velocast.protocol.FrameReader
 import com.mastersoft.velocast.protocol.FrameWriter
 import com.mastersoft.velocast.protocol.HkdfAuthenticator
+import com.mastersoft.velocast.protocol.KeyCodes
 import com.mastersoft.velocast.protocol.LaunchMode
 import com.mastersoft.velocast.protocol.MessageType
 import com.mastersoft.velocast.protocol.Phase
@@ -19,6 +20,8 @@ import com.mastersoft.velocast.protocol.Status
 import com.mastersoft.velocast.protocol.StatusKind
 import com.mastersoft.velocast.server.platform.ClipboardBackend
 import com.mastersoft.velocast.server.platform.DeviceStateController
+import com.mastersoft.velocast.server.platform.KeepAwakeController
+import com.mastersoft.velocast.server.platform.KeyguardBackend
 import com.mastersoft.velocast.server.platform.SavedDeviceState
 import com.mastersoft.velocast.server.platform.ServerCapabilities
 import java.io.Closeable
@@ -260,6 +263,12 @@ class FakeInjectorSink : InjectorSink {
     val keyCalls = CopyOnWriteArrayList<KeyCall>()
     val actions = CopyOnWriteArrayList<String>()
 
+    @Volatile
+    var denyWakeKey: Boolean = false
+
+    @Volatile
+    var onKeyUp: ((Int) -> Unit)? = null
+
     override fun injectTouch(
         downTimeMs: Long,
         eventTimeMs: Long,
@@ -286,7 +295,13 @@ class FakeInjectorSink : InjectorSink {
     }
 
     override fun injectKey(downTimeMs: Long, eventTimeMs: Long, action: Int, keyCode: Int) {
+        if (denyWakeKey && keyCode == KeyCodes.WAKEUP) {
+            throw InjectionDeniedException("Wake key injection denied")
+        }
         keyCalls.add(KeyCall(downTimeMs, eventTimeMs, action, keyCode))
+        if (action == android.view.KeyEvent.ACTION_UP) {
+            onKeyUp?.invoke(keyCode)
+        }
     }
 
     override fun expandNotificationShade() {
@@ -369,13 +384,28 @@ class FakeSessionEnvironment(
     val createdPipelines = CopyOnWriteArrayList<FakeMediaPipeline>()
     val createdInjectors = CopyOnWriteArrayList<InputInjector>()
     val createdControllers = CopyOnWriteArrayList<FakeDeviceStateController>()
+    val createdKeepAwakes = CopyOnWriteArrayList<FakeKeepAwakeController>()
+    val createdKeyguards = CopyOnWriteArrayList<FakeKeyguardBackend>()
     val createdClipboards = CopyOnWriteArrayList<FakeClipboardBackend>()
     val createdGuardians = CopyOnWriteArrayList<FakeCleanUpGuardian>()
+    val wakePollSleeps = CopyOnWriteArrayList<Long>()
     var initialDisplayPowerOn: Boolean = true
+    var initialScreenInteractive: Boolean = true
+    var wakeKeyWakesScreen: Boolean = true
+    var initialKeyguardLocked: Boolean = false
+    var stayOnFallbackBaseline: Int? = null
     var displayPowerSupported: Boolean = false
     var rotationWatcherSupported: Boolean = false
     var clipboardSupported: Boolean = true
     var simulatedRotationCallback: (() -> Unit)? = null
+
+    init {
+        sink.onKeyUp = { keyCode ->
+            if (keyCode == KeyCodes.WAKEUP && wakeKeyWakesScreen) {
+                createdControllers.lastOrNull()?.screenInteractive = true
+            }
+        }
+    }
 
     val sampleDeviceInfo = DeviceInfo(
         sdkInt = 35,
@@ -414,8 +444,22 @@ class FakeSessionEnvironment(
             userRotation = 0,
             displayPowerOn = initialDisplayPowerOn
         ),
-        displayPowerSupported = displayPowerSupported
+        displayPowerSupported = displayPowerSupported,
+        initialInteractive = initialScreenInteractive
     ).also { createdControllers.add(it) }
+
+    override fun createKeepAwakeController(): KeepAwakeController = FakeKeepAwakeController(
+        fallbackStayOnBaseline = stayOnFallbackBaseline
+    ).also { createdKeepAwakes.add(it) }
+
+    override fun createKeyguardBackend(): KeyguardBackend = FakeKeyguardBackend(
+        initialLocked = initialKeyguardLocked
+    ).also { createdKeyguards.add(it) }
+
+    override fun sleepWakePoll(millis: Long) {
+        wakePollSleeps.add(millis)
+        (clock as? FakeServerClock)?.advanceBy(millis)
+    }
 
     override fun createClipboardBackend(): ClipboardBackend =
         FakeClipboardBackend(clipboardSupported).also { createdClipboards.add(it) }
@@ -463,23 +507,88 @@ class FakeClipboardBackend(override val isSupported: Boolean = true) : Clipboard
 
 class FakeDeviceStateController(
     val initialState: SavedDeviceState,
-    override val displayPowerSupported: Boolean
+    override val displayPowerSupported: Boolean,
+    initialInteractive: Boolean = true
 ) : DeviceStateController {
     val restoredStates = CopyOnWriteArrayList<SavedDeviceState>()
     val powerChanges = CopyOnWriteArrayList<Boolean>()
     var allowSetPower: Boolean = true
 
-    override fun captureState(): SavedDeviceState = initialState
+    @Volatile
+    private var wokenDuringSession: Boolean = false
+
+    @Volatile
+    private var backingInteractive: Boolean = initialInteractive
+
+    var screenInteractive: Boolean
+        get() = backingInteractive
+        set(value) {
+            if (!backingInteractive && value) {
+                wokenDuringSession = true
+            }
+            backingInteractive = value
+        }
+
+    @Volatile
+    var currentPanelPowerOn: Boolean = initialState.displayPowerOn
+
+    override fun isScreenInteractive(): Boolean = screenInteractive
+
+    override fun captureState(): SavedDeviceState = initialState.copy(
+        displayPowerOn = initialState.displayPowerOn || wokenDuringSession
+    )
 
     override fun restoreState(state: SavedDeviceState) {
         restoredStates.add(state)
+        currentPanelPowerOn = state.displayPowerOn || screenInteractive
     }
 
     override fun setDisplayPowerOn(on: Boolean): Boolean {
         if (!displayPowerSupported || !allowSetPower) return false
+        currentPanelPowerOn = on
         powerChanges.add(on)
         return true
     }
+}
+
+class FakeKeepAwakeController(override val fallbackStayOnBaseline: Int? = null) :
+    KeepAwakeController {
+    val acquireCount = AtomicInteger(0)
+    val releaseCount = AtomicInteger(0)
+    val closeCount = AtomicInteger(0)
+    var allowAcquire: Boolean = true
+
+    @Volatile
+    override var isActive: Boolean = false
+        private set
+
+    override fun acquire(): Boolean {
+        if (!allowAcquire) return false
+        acquireCount.incrementAndGet()
+        isActive = true
+        return true
+    }
+
+    override fun release() {
+        if (isActive) {
+            releaseCount.incrementAndGet()
+            isActive = false
+        }
+    }
+
+    override fun close() {
+        closeCount.incrementAndGet()
+        super.close()
+    }
+}
+
+class FakeKeyguardBackend(initialLocked: Boolean = false) : KeyguardBackend {
+    override var isSupported: Boolean = true
+
+    @Volatile
+    var locked: Boolean = initialLocked
+
+    override fun isKeyguardLocked(): Boolean = locked
 }
 
 class FakeCleanUpGuardian(val recordedState: SavedDeviceState, val restoreDisplayPower: Boolean) :

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Title of the security warning dialog shown before storing an unlock PIN for a target device. -->
+    <string name="unlock_helper_warning_title">Storing a PIN reduces security</string>
+    <!-- Body text explaining the security trade-off of saving an unlock PIN on the viewer phone. -->
+    <string name="unlock_helper_warning_body">Anyone who can unlock this viewer phone may be able to unlock your old phone. Turn on screen-lock verification for stronger protection.</string>
+    <!-- Confirmation button label acknowledging the risk of storing an unlock PIN. -->
+    <string name="unlock_helper_warning_confirm">Save PIN anyway</string>
+</resources>

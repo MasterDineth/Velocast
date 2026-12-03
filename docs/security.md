@@ -179,5 +179,16 @@ flowchart TD
 - **No backups**: Both `:app-viewer` and `:app-host` set `android:allowBackup="false"` and declare explicit `backup_rules.xml` and `data_extraction_rules.xml` excluding secret directories from cloud backup and device-to-device transfer.
 - **No plaintext `SharedPreferences`, logs, or screenshots**:
   - Secrets are never written to `SharedPreferences` or passed on `su -c` shell command lines (`/proc/<pid>/cmdline`).
-  - `SecretRedactor` scrubs registered secrets, key/value secret patterns (`secret=`, `proof=`, `pin=`, etc.), and raw 64+ character hex strings across `:server-core` `Logger`, crash stack traces, `ERROR` frame details, `:client-core` `DiagnosticsRingBuffer`, and `:app-host` log views.
+  - `SecretRedactor` scrubs registered secrets, key/value secret patterns (`secret=`, `proof=`, `pin=`, `unlock_pin=`, etc.), and raw 64+ character hex strings across `:server-core` `Logger`, crash stack traces, `ERROR` frame details, `:client-core` `DiagnosticsRingBuffer`, and `:app-host` log views.
+  - `ControlPacket.toString()` and `ControlCommand.Key.toString()` replace `KEY` `param`/`keyCode` values with `<redacted>` so PIN digit key events never appear in stringified dumps.
   - Sensitive host/pairing surfaces apply `WindowManager.LayoutParams.FLAG_SECURE` so logs or pairing state are excluded from screenshots and Recents thumbnails.
+
+---
+
+## 7. Opt-In Unlock Helper Security (`S11A`, `RQ-04`)
+
+- **Explicit warning acknowledgement**: `FileUnlockPinStore.savePin` and `InMemoryUnlockPinStore.savePin` reject writes (`IllegalArgumentException`) unless `securityWarningAcknowledged = true` after presenting `UnlockHelperSecurityWarning` ("Storing a PIN reduces security...").
+- **Keystore & optional user-authentication gating**: PINs are encrypted per device under `Context.noBackupFilesDir/velocast_unlock_pins/` (`<alias>.vlcp` ciphertext + `<alias>.vlcm` metadata, excluded from backups) using an `AndroidKeyStore` 256-bit `AES/GCM/NoPadding` key (`UnlockPinAuthPolicy.KeystoreOnly` or `RequireUserAuthentication`, raising `PinAuthenticationRequiredException` -> `UnlockAttemptState.CredentialAuthRequired` when locked/unauthenticated). Device IDs and policy versions are bound into `AAD`.
+- **Encrypted-channel precondition**: `UnlockSequencer` / `TransportUnlockInjector` verifies `(negotiatedFeatures and Features.SECURE_CHANNEL) != 0 && transport.isSessionEncrypted` before calling `pinProvider()`, returning `UnlockAttemptResult.BlockedUnencrypted` without decrypting or sending digits over unencrypted links.
+- **Single attempt per connect (anti-lockout)**: `ActiveUnlockHelper` shares one `UnlockSequencer` across `SessionEngine`'s `connect()` lifetime (including `LINK_LOST` auto-reconnects). A wrong PIN moves `UnlockAttemptState` from `Submitted` to `LockedAfterAttempt` and never retries automatically.
+- **Memory zeroization & log masking**: `CharArray` PIN buffers and ASCII byte copies are overwritten with `\u0000` / `0` in `finally` blocks, and unlock diagnostics emit masked summaries (`pin=****`) only.

@@ -286,6 +286,7 @@ and the server maps them with the geometry it last announced.
 | 6 | `FPS` | Frame rate now in use, at least 0. |
 | 7 | `DROPPED_FRAMES` | Frames dropped by the server since the last report, at least 0. |
 | 8 | `DEGRADED` | A capability is degraded; value is a feature bit index, `detail` names it. |
+| 9 | `SCREEN_OFF` | 1 screen off (device asleep), 0 awake. |
 <!-- end:status-kinds -->
 
 ### 3.10 ERROR (s2c, 4 to 164 bytes)
@@ -716,6 +717,30 @@ Python encoder. Floats: `3F000000` is 0.5, `3E800000` is 0.25, `3F800000` is 1.0
 = ACTION seq=11 pointer=0 param=3 x=0.0 y=0.0
 ```
 
+<!-- vector action-wake c2s session -->
+`action-wake` (session phase)
+
+```text
+27 00 00 11 00 00 00 06 00 00 00 00 00 00 00 00
+= ACTION seq=17 pointer=0 param=6 x=0.0 y=0.0
+```
+
+<!-- vector action-display-power-off c2s session -->
+`action-display-power-off` (session phase)
+
+```text
+27 00 00 12 00 00 00 05 00 00 00 00 00 00 00 00
+= ACTION seq=18 pointer=0 param=5 x=0.0 y=0.0
+```
+
+<!-- vector action-display-power-on c2s session -->
+`action-display-power-on` (session phase)
+
+```text
+27 00 00 13 00 00 00 04 00 00 00 00 00 00 00 00
+= ACTION seq=19 pointer=0 param=4 x=0.0 y=0.0
+```
+
 <!-- vector ping c2s session -->
 `ping` (session phase)
 
@@ -832,6 +857,24 @@ B0 B1 B2 B3 B4 B5 B6 B7 B8 B9 BA BB BC BD BE BF
 13 00 00 03 00 00 00 06 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
 01 00 00 00 00 00
 = STATUS flags=none seq=3 pts=0 capture=0 kind=DISPLAY_POWER value=0 detail=""
+```
+
+<!-- vector status-screen-off s2c session -->
+`status-screen-off` (session phase)
+
+```text
+13 00 00 0A 00 00 00 06 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+09 00 00 00 01 00
+= STATUS flags=none seq=10 pts=0 capture=0 kind=SCREEN_OFF value=1 detail=""
+```
+
+<!-- vector status-screen-locked s2c session -->
+`status-screen-locked` (session phase)
+
+```text
+13 00 00 0B 00 00 00 06 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+02 00 00 00 01 00
+= STATUS flags=none seq=11 pts=0 capture=0 kind=SCREEN_LOCKED value=1 detail=""
 ```
 
 <!-- vector error-locked s2c session -->

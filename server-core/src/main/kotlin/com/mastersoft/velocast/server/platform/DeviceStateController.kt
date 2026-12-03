@@ -19,7 +19,8 @@ import java.util.concurrent.TimeUnit
 data class SavedDeviceState(
     val accelerometerRotation: Int,
     val userRotation: Int,
-    val displayPowerOn: Boolean
+    val displayPowerOn: Boolean,
+    val stayOnWhilePluggedIn: Int? = null
 )
 
 /**
@@ -116,6 +117,8 @@ data class ServerCapabilities(
 interface DeviceStateController {
     val displayPowerSupported: Boolean
 
+    fun isScreenInteractive(): Boolean = true
+
     fun captureState(): SavedDeviceState
 
     fun restoreState(state: SavedDeviceState)
@@ -131,6 +134,8 @@ class AndroidDeviceStateController(
 ) : DeviceStateController {
     override val displayPowerSupported: Boolean
         get() = displayPowerBackend.isSupported
+
+    override fun isScreenInteractive(): Boolean = displayPowerBackend.isInteractive()
 
     override fun captureState(): SavedDeviceState {
         val accelRotation = readSettingInt("accelerometer_rotation")
@@ -157,8 +162,12 @@ class AndroidDeviceStateController(
             callerPackage = platformContext.callerPackage,
             sdkInt = sdkInt
         )
+        if (state.stayOnWhilePluggedIn != null) {
+            restoreStayOnWhilePluggedIn(state.stayOnWhilePluggedIn, logger)
+        }
         if (displayPowerBackend.isSupported) {
-            displayPowerBackend.setDisplayPowerOn(state.displayPowerOn)
+            val targetPowerOn = state.displayPowerOn || displayPowerBackend.isInteractive()
+            displayPowerBackend.setDisplayPowerOn(targetPowerOn)
         }
     }
 
@@ -223,6 +232,10 @@ class AndroidDeviceStateController(
     companion object {
         private const val TAG = "DeviceStateController"
         private const val COMMAND_TIMEOUT_MS = 1_500L
+
+        fun restoreStayOnWhilePluggedIn(value: Int, logger: Logger) {
+            StayOnSettingsHelper.writeStayOnWhilePluggedIn(value, logger)
+        }
 
         fun restoreRotationState(
             accelerometerRotation: Int,

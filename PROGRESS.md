@@ -3,7 +3,7 @@
 Update this file whenever you stop. The owner will say "Continue" and you resume from here.
 
 ## Current step
-S10 — Root launcher (`:launcher-root`, `:app-host`, `:server-core`) (complete on `step/S10-root`).
+S11A — Rescue session core (`:protocol`, `:server-core`, `:client-core`) (complete on `step/S11a-rescue`).
 
 ## Done
 - S01 — Restructure, toolchain and SDK 36 (merged in PR #2).
@@ -94,14 +94,20 @@ S10 — Root launcher (`:launcher-root`, `:app-host`, `:server-core`) (complete 
   - Implemented `RootLauncher : ServerLauncher`, `LibsuPersistentRootShell` (single persistent `libsu` root shell), `RootServerCommandBuilder` (`setsid`, `app_process` from installed APK or pushed jar, `--secret-from-stdin`, `flock -n` lock, `/data/adb/velocast` `0700`/`0600`), `ProcessMatcher` (exact `/proc/<pid>/cmdline` argv matching before any kill), `LocalSocketRootServerStatusQuery`, `RootSupervisor` (exponential back-off capped at `60 s`, crash-loop stop after `N` failures within window with reason), `MagiskBootScriptGenerator` (bounded boot & network wait, dynamic `pm path` APK lookup, one-shot `exit 0`, zero infinite loops), and `RootLauncherMetadata` UI warning flags (`isOptional`, `isAdvanced`, `requiresSecurityWarning`).
   - Integrated `RootLauncher` into `:app-host`: refactored `DaemonController` to remove all `ProcessBuilder("su", ...)` spawns and `/proc` substring matching, added `PackageReplacedReceiver` / `RootBootScriptUpdater` (`MY_PACKAGE_REPLACED` boot script regeneration), wired `HostLaunchMethod.ROOT` into `ShizukuBootLauncherStarter`, `HostStatus`, `HostStatusRepository`, and `HostMainActivity` (Optional/Advanced badge, security warning, and supervisor status).
   - Added unit tests (`MagiskBootScriptGeneratorTest`, `ProcessMatcherTest`, `RootSupervisorTest`, `RootLauncherTest`, `RootHostIntegrationTest`, `ServerStatusLineFormatterTest`) and real-device test plan (`docs/root-launcher-test-plan.md`).
+- S11A — Rescue session core (`:protocol`, `:server-core`, `:client-core`) (complete on `step/S11a-rescue`, advancing `RQ-03`, `RQ-04`, `RQ-09`, `FUN-07`):
+  - **`:protocol`**: Added `StatusKind.SCREEN_OFF` (`9`), `StatusKind.LOCKED` alias, confirmed `DeviceAction` rescue IDs (`ACTION_DISPLAY_POWER_ON=4`, `ACTION_DISPLAY_POWER_OFF=5`, `ACTION_WAKE=6`), exposed public `KeyCodes.KEY_0..KEY_9` + `KeyCodes.forDigit()`, redacted `KEY` `param` in `ControlPacket.toString()`, extended `SecretRedactor`, and updated `docs/protocol.md`, `golden-vectors.txt`, and `RescueProtocolTest`.
+  - **`:server-core`**: Added `SessionRescueCoordinator`, `KeepAwakeShim` (`IPowerManager.acquireWakeLock` with Binder death-linked token and API 26–31 / 32+ reflection policies, `Settings.Global.stay_on_while_plugged_in` fallback, released on `PAUSE`/teardown, `--stay-on` crash restore in `CleanUp`), `KeyguardShim` (`IWindowManager.isKeyguardLocked` + `dumpsys window policy` fallback), multi-display foldable token fan-out & `isInteractive()` tracking in `DisplayPowerShim`, wake-on-connect via `KEYCODE_WAKEUP` before baseline snapshot, `STATUS(SCREEN_OFF)` / `STATUS(SCREEN_LOCKED)` reporting, and `WakeKeepAwakeAndKeyguardTest`.
+  - **`:client-core`**: Added `UnlockPinStore` (`FileUnlockPinStore` with `AndroidKeyStore` 256-bit `AES/GCM/NoPadding` under `noBackupFilesDir`, optional `AuthGatedAndroidKeyStoreEnvelopeCipher`, explicit `UnlockHelperSecurityWarning` acknowledgement), `UnlockSequencer` + `ActiveUnlockHelper` (single attempt per `connect()` across repeated `LOCKED` frames and `LINK_LOST` reconnects, AEAD `SECURE_CHANNEL` gate, `CharArray` zeroization, masked diagnostics), `ControlCommand.Key.toString()` redaction, `SessionEngine.wake()` / `setDisplayPower()`, `SessionState.Streaming.isScreenOff` / `unlockAttemptState`, and `UnlockSequencerAndPinStoreTest`.
+  - Added `docs/rescue-session-test-plan.md` (`M-S11A-01`..`M-S11A-05`, **Confirm on device**) and updated `docs/architecture.md`, `docs/security.md`, `docs/findings.md`, and `docs/README.md`.
 
 ## Next
-- Proceed to S11 — Rescue session features (`step/S11-rescue`).
+- Proceed to S11B (Audio forwarding, clipboard sync, text/IME input).
 
 ## Open questions
 - None.
 
 ## Owner checks pending (needs a real phone)
+- Confirm on device (`S11A`): execute `docs/rescue-session-test-plan.md` (`M-S11A-01` through `M-S11A-05`) on a real sleeping, PIN-locked Android phone to verify `KEYCODE_WAKEUP` wake-on-connect, keep-awake past display timeout (`dumpsys power`), display-power off/on with `ScreenEncoder` running, `kill -9` `CleanUp` display & `stay_on_while_plugged_in` restore, opt-in Unlock Helper with Keystore gating, and single-attempt lockout protection on wrong PIN.
 - Confirm on device (`S10`): execute `docs/root-launcher-test-plan.md` (`M-S10-01` through `M-S10-03`) on a rooted phone with Magisk to verify persistent `libsu` shell, `/data/adb/velocast` `0700`/`0600` modes, `flock` single-instance, crash back-off & crash-loop stop, exact-argv stop, `service.d` boot auto-start, and `MY_PACKAGE_REPLACED` regeneration.
 - Confirm on device (`S09`): execute `docs/shizuku-launcher-test-plan.md` (`M-S09-01` through `M-S09-04`) on a real old phone with Shizuku installed (standard and/or start-on-boot fork) to verify all 4 Shizuku states, `uid 2000` `ServerUserService` launch & `destroy()`, `_velocast._tcp` discovery preference over stale stored IP, and post-reboot binder wait.
 - Confirm on device (`S08B`): execute `docs/host-keepalive-test-plan.md` (`M-S08B-01` through `M-S08B-05`) on a real old phone to verify post-reboot wireless debugging recovery (unlocked and with a secure PIN/pattern lock `L10`), physical charger unplug/replug, and the full 1-hour on-charge `KeepAliveService` thermal/battery soak.
