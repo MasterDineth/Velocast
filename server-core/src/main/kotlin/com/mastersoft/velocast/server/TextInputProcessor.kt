@@ -209,17 +209,25 @@ class TextInputProcessor(
                 )
             }
             TextRoute.ASCII_KEY_EVENTS
-        } else if (clipboard == null || !clipboard.isSupported || !clipboard.setText(text)) {
+        } else if (clipboard == null || !clipboard.isSupported) {
             TextRoute.CLIPBOARD_UNAVAILABLE
         } else {
             onClipboardSet(text)
-            injector.injectKey(
-                InputInjector.KEYCODE_PASTE,
-                KeyAction.DOWN,
-                requireAllowList = false
-            )
-            injector.injectKey(InputInjector.KEYCODE_PASTE, KeyAction.UP, requireAllowList = false)
-            TextRoute.CLIPBOARD_PASTE
+            if (!clipboard.setText(text)) {
+                TextRoute.CLIPBOARD_UNAVAILABLE
+            } else {
+                injector.injectKey(
+                    InputInjector.KEYCODE_PASTE,
+                    KeyAction.DOWN,
+                    requireAllowList = false
+                )
+                injector.injectKey(
+                    InputInjector.KEYCODE_PASTE,
+                    KeyAction.UP,
+                    requireAllowList = false
+                )
+                TextRoute.CLIPBOARD_PASTE
+            }
         }
     }
 }

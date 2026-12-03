@@ -632,7 +632,12 @@ private class SessionCommandDispatcher(
 
     private fun dispatchClipboard(injector: InputInjector, clipboard: ClipboardBackend?) {
         val clip = ClipboardMessage.decode(controlReader.payload, 0, packet.payloadLength)
-        val ok = clipboard != null && clipboard.isSupported && clipboard.setText(clip.text)
+        val ok = if (clipboard != null && clipboard.isSupported) {
+            clipboardSync.onClientSetClipboard(clip.text)
+            clipboard.setText(clip.text)
+        } else {
+            false
+        }
         if (!ok) {
             frameSink.enqueuePriority(
                 Status(
@@ -641,13 +646,10 @@ private class SessionCommandDispatcher(
                     ServerCapabilities.CAP_CLIPBOARD
                 )
             )
-        } else {
-            clipboardSync.onClientSetClipboard(clip.text)
-            if (clip.paste) {
-                runWithInjectionGuard(isMove = false) {
-                    injector.injectKey(InputInjector.KEYCODE_PASTE, KeyAction.DOWN, false)
-                    injector.injectKey(InputInjector.KEYCODE_PASTE, KeyAction.UP, false)
-                }
+        } else if (clip.paste) {
+            runWithInjectionGuard(isMove = false) {
+                injector.injectKey(InputInjector.KEYCODE_PASTE, KeyAction.DOWN, false)
+                injector.injectKey(InputInjector.KEYCODE_PASTE, KeyAction.UP, false)
             }
         }
     }

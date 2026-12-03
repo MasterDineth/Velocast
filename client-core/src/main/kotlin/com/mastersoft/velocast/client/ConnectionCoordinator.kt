@@ -366,7 +366,7 @@ private class CoordinatorReconnectTracker(
             is SessionState.Streaming -> {
                 reset()
                 lastUsedDeviceStore.setLastUsedDeviceId(device.id)
-                deviceStore.touchLastSeen(device.id, clock.monotonicMillis())
+                deviceStore.touchLastSeen(device.id, clock.wallClockMillis())
                 emitActive(device, sessionState, launchSource, 0L, emitState)
             }
 
