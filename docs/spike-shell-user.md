@@ -96,7 +96,10 @@ Every failure observed during `S05A` or identified across API 26–37 and OEM RO
   - Prior to `S05B`, `:server-core` had probe-only clipboard code and discarded `MessageType.CLIPBOARD` in `ServerSession`.
 - **Decision**: **Fix in code + `STATUS` capability flag**.
   - Extracted `ClipboardShim.kt` (`ClipboardBackend` / `ReflectionClipboardBackend` / `ClipboardBinderInvoker`) ordered by `PlatformApiPolicy.clipboardSignatures(sdkInt)` and backed by `FakeContext`.
-  - `AndroidSessionEnvironment` advertises `FEATURE_CLIPBOARD` (`0x02`) when supported; `ServerSession` applies `CLIPBOARD` writes (and injects `KEYCODE_PASTE` when `paste = true`), or emits `Status(StatusKind.DEGRADED, 1, "clipboard")` if unsupported or denied.
+  - `AndroidSessionEnvironment` advertises `FEATURE_CLIPBOARD` (`0x02`) when supported; `ServerSession` applies `CLIPBOARD` writes and non-ASCII `TEXT` fallback writes (injecting `KEYCODE_PASTE`), or emits `Status(StatusKind.DEGRADED, 1, "clipboard")` if unsupported or denied.
+  - **Samsung One UI notes (`S11B`, *Confirm on device*)**:
+    - One UI Android 11–14+ exposes an extra trailing `boolean userOperate` parameter on `IClipboard` (`PKG_TAG_USER_USEROP` / `PKG_TAG_USER_DEVICE_USEROP`), which `PlatformApiPolicy.clipboardSignatures` probes alongside AOSP signatures using `FakeContext` (`com.android.shell`, `callerUserId`).
+    - Samsung separates AOSP `clipboard` (`IClipboard`) from Samsung's multi-item clipboard history service (`SemClipboardManager` / `semclipboard`). Writing primary clip through `IClipboard` populates the active system paste target (`KEYCODE_PASTE`), while Samsung Keyboard's multi-item history drawer does not mirror `IClipboard` writes unless routed by the framework; additionally, if `IClipboard.addPrimaryClipChangedListener` signature differs or is blocked on an OEM build, `ClipboardShim` returns `null` and `ServerSession` falls back to polling `getPrimaryClip` on heartbeats (`PING`).
 
 ### 3.5 `virtual_display`: API 26–29 / Stripped-ROM Fallback and `FLAG_SECURE` Windows
 

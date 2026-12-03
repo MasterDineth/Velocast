@@ -1,4 +1,4 @@
-# VeloCast Agent Context (`S11A`)
+# VeloCast Agent Context (`S11B`)
 
 ## 1. Module Map & Dependency Rules
 Enforced by `:verifyModuleDependencies` (`build.gradle.kts`):
@@ -30,7 +30,7 @@ Enforced by `:verifyModuleDependencies` (`build.gradle.kts`):
 - `ServerRunner.kt`, `ServerLauncher.kt`, `SessionGuard.kt` — TCP accept loop, `ServerRunner` lifecycle/hooks, auth-first preemption + per-IP backoff.
 - `ServerSession.kt`, `SessionResources.kt`, `SessionRescueCoordinator.kt` — Single-owner session loop, wake-on-connect (`KEYCODE_WAKEUP`), `pollOnInputReleased()`, `SCREEN_OFF`/`SCREEN_LOCKED` status, keep-awake.
 - `ScreenEncoder.kt`, `EncoderSettings.kt`, `H264NalHelper.kt`, `FrameQueue.kt`, `SessionFrameSink.kt` — H.264 CBR/VBR encoder, on-demand IDR, 3-frame drop queue, priority control writer.
-- `InputInjector.kt`, `RotationStateMachine.kt`, `LocalStatusSocketServer.kt` — Pointer/key/action injection, rotation rebuilds, `@velocast_server_status_<port>` socket.
+- `InputInjector.kt`, `TextInputProcessor.kt`, `ServerClipboardSync.kt`, `RotationStateMachine.kt`, `LocalStatusSocketServer.kt` — Pointer/key/action injection, `Virtual.kcm` ASCII typing + non-ASCII clipboard paste, echo-suppressed clipboard sync, rotation rebuilds, `@velocast_server_status_<port>` socket.
 - `CleanUp.kt`, `CleanUpProcessGuardian.kt` — Out-of-process `setsid` crash guardian restoring rotation, display power, and `--stay-on`.
 - `CapabilityProbe.kt`, `CapabilityProbeMain.kt`, `platform/AndroidCapabilityProbeBackend.kt` — 7-capability shell-user probe (`virtual_display`, `input_injection`, `notification_shade`, `rotation`, `display_power`, `wake`, `clipboard`).
 - `platform/FakeContext.kt`, `platform/PlatformApiPolicy.kt` — Context-free `com.android.shell` `FakeContext` / `ShellIdentity` and API 26–37 reflection strategies.
@@ -38,7 +38,8 @@ Enforced by `:verifyModuleDependencies` (`build.gradle.kts`):
 - `platform/DisplayPowerShim.kt`, `platform/DeviceStateController.kt`, `platform/KeepAwakeShim.kt`, `platform/KeyguardShim.kt` — API 34+ `DisplayControl` / API 26–33 `SurfaceControl` multi-display power, interactive-safe restore, `IPowerManager` wake lock / `stay_on` fallback, `IWindowManager.isKeyguardLocked` + cached `dumpsys` fallback.
 
 ### `:client-core` (`client-core/src/main/kotlin/com/mastersoft/velocast/client/`)
-- `SessionEngine.kt`, `ActiveSessionMonitor.kt`, `SessionHandshakeRunner.kt`, `SessionContracts.kt`, `SessionState.kt`, `SessionError.kt` — Single-owner session state machine, reconnects, `wake()`/`setDisplayPower()`, `SessionState.Streaming` (`isScreenOff`, `isScreenLocked`, `unlockAttemptState`).
+- `SessionEngine.kt`, `ActiveSessionMonitor.kt`, `SessionHandshakeRunner.kt`, `SessionContracts.kt`, `SessionState.kt`, `SessionError.kt` — Single-owner session state machine (`SessionEngineHandle`), reconnects, `wake()`/`setDisplayPower()`/`sendText()`/`sendClipboard()`, `SessionState.Streaming` (`isScreenOff`, `isScreenLocked`, `unlockAttemptState`).
+- `ConnectionCoordinator.kt`, `ClipboardSyncController.kt` — Process-scoped auto-connect / chooser / reconnect coordinator and encrypted viewer<->host clipboard sync controller (`viewerToHostOnPaste=true`, `hostToViewerEnabled=false`).
 - `MirrorClient.kt`, `StreamTransport.kt`, `FrameBufferPool.kt`, `ControlPacketPool.kt` — Pooled AEAD `StreamTransport` (`ControlCommand.Key.toString()` redacts `keyCode`).
 - `VideoFrameQueue.kt`, `VideoDecoder.kt`, `H264SpsParser.kt`, `TouchPipeline.kt`, `ViewportMapper.kt` — Capacity-6 `DROP_OLDEST` queue, async `MediaCodec`, coalesced touch pipeline.
 - `SessionMetrics.kt`, `ClientMediaSession.kt` — Latency metrics, `DiagnosticsRingBuffer` (redacted), high-level media facade.
@@ -63,7 +64,7 @@ Enforced by `:verifyModuleDependencies` (`build.gradle.kts`):
 
 ### `:designsystem`, `:app-viewer`, `:app-host`
 - `designsystem/.../theme/VeloCastTheme.kt` — Shared Material 3 theme/tokens.
-- `app-viewer/.../ConnectActivity.kt`, `MirrorActivity.kt`, `MirrorPreferences.kt`, `SettingsActivity.kt`, `TouchOverlayController.kt` — Legacy/bridge Viewer UI (Compose rewrite in `S13`).
+- `app-viewer/.../VeloCastViewerApplication.kt`, `ViewerLaunchContract.kt`, `VeloCastQuickSettingsTileService.kt`, `ViewerSessionNotification.kt`, `ViewerConnectionActionReceiver.kt`, `ConnectActivity.kt`, `MirrorActivity.kt`, `MirrorPreferences.kt`, `SettingsActivity.kt`, `TouchOverlayController.kt` — Process-scoped coordinator, shortcuts/QS tile/notification wiring & legacy Viewer UI (Compose rewrite in `S13`).
 - `app-host/.../HostMainActivity.kt`, `DaemonController.kt`, `HostSecretStore.kt`, `HostShizukuCardController.kt`, `checklist/ChecklistEngine.kt`, `keepalive/KeepAliveService.kt`, `boot/BootReceiver.kt`, `boot/BootRecoveryCoordinator.kt`, `pairing/PairingProvider.kt`, `status/HostStatusRepository.kt`, `notification/RegressionNotifier.kt` — Host Prepare checklist, keep-alive FGS, Direct-Boot recovery, pairing provider, Shizuku/Root launch.
 
 ## 3. Gradle Commands & Static Analysis Rules

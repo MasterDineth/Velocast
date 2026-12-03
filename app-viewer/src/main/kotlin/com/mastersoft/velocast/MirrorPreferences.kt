@@ -263,6 +263,18 @@ class MirrorPreferences(context: Context) {
         get() = prefs.getBoolean("pref_haptic_fab", true)
         set(v) = prefs.edit().putBoolean("pref_haptic_fab", v).apply()
 
+    var autoConnectEnabled: Boolean
+        get() = prefs.getBoolean("pref_auto_connect", true)
+        set(v) = prefs.edit().putBoolean("pref_auto_connect", v).apply()
+
+    var clipboardHostToViewerEnabled: Boolean
+        get() = prefs.getBoolean("pref_clipboard_host_to_viewer", false)
+        set(v) = prefs.edit().putBoolean("pref_clipboard_host_to_viewer", v).apply()
+
+    var lastUsedDeviceId: String?
+        get() = prefs.getString("pref_last_used_device_id", null)
+        set(v) = prefs.edit().putString("pref_last_used_device_id", v).apply()
+
     fun resetToFactory() {
         val savedHost = hostIp
         val savedPort = port

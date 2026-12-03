@@ -3,7 +3,7 @@
 Update this file whenever you stop. The owner will say "Continue" and you resume from here.
 
 ## Current step
-S11A — Rescue session core (`:protocol`, `:server-core`, `:client-core`) (complete on `step/S11a-rescue`).
+S11B — TEXT input, clipboard sync, auto-connect & reconnect integration (`:server-core`, `:client-core`, `:app-viewer`) (complete on `step/S11b-input-connect`).
 
 ## Done
 - S01 — Restructure, toolchain and SDK 36 (merged in PR #2).
@@ -99,14 +99,20 @@ S11A — Rescue session core (`:protocol`, `:server-core`, `:client-core`) (comp
   - **`:server-core`**: Added `SessionRescueCoordinator`, `KeepAwakeShim` (`IPowerManager.acquireWakeLock` with Binder death-linked token and API 26–31 / 32+ reflection policies, `Settings.Global.stay_on_while_plugged_in` fallback, released on `PAUSE`/teardown, `--stay-on` crash restore in `CleanUp`), `KeyguardShim` (`IWindowManager.isKeyguardLocked` + `dumpsys window policy` fallback), multi-display foldable token fan-out & `isInteractive()` tracking in `DisplayPowerShim`, wake-on-connect via `KEYCODE_WAKEUP` before baseline snapshot, `STATUS(SCREEN_OFF)` / `STATUS(SCREEN_LOCKED)` reporting, and `WakeKeepAwakeAndKeyguardTest`.
   - **`:client-core`**: Added `UnlockPinStore` (`FileUnlockPinStore` with `AndroidKeyStore` 256-bit `AES/GCM/NoPadding` under `noBackupFilesDir`, optional `AuthGatedAndroidKeyStoreEnvelopeCipher`, explicit `UnlockHelperSecurityWarning` acknowledgement), `UnlockSequencer` + `ActiveUnlockHelper` (single attempt per `connect()` across repeated `LOCKED` frames and `LINK_LOST` reconnects, AEAD `SECURE_CHANNEL` gate, `CharArray` zeroization, masked diagnostics), `ControlCommand.Key.toString()` redaction, `SessionEngine.wake()` / `setDisplayPower()`, `SessionState.Streaming.isScreenOff` / `unlockAttemptState`, and `UnlockSequencerAndPinStoreTest`.
   - Added `docs/rescue-session-test-plan.md` (`M-S11A-01`..`M-S11A-05`, **Confirm on device**) and updated `docs/architecture.md`, `docs/security.md`, `docs/findings.md`, and `docs/README.md`.
+- S11B — TEXT input, clipboard sync, auto-connect & reconnect integration (`:server-core`, `:client-core`, `:app-viewer`) (complete on `step/S11b-input-connect`, advancing `RQ-01`, `RQ-06`, `RQ-08`, `RQ-12`):
+  - **`:server-core`**: Added `metaState`-aware `InjectorSink` / `BinderInjectorSink`, `TextInputProcessor` + `VirtualKeyboardCharKeyMapper` (`KeyCharacterMap.VIRTUAL_KEYBOARD` with pure-JVM `AsciiKeyMap` fallback typing ASCII + shifted symbols via key events, and routing any non-ASCII text to `ClipboardBackend.setText` + `KEYCODE_PASTE` with `FakeContext`), `ServerClipboardSync` (echo-suppressed bidirectional clipboard routing with `IOnPrimaryClipChangedListener` + `PING` polling fallback in `ClipboardShim`), advertised `Features.TEXT_INPUT`, never logged text/clipboard payloads, and documented Samsung One UI `IClipboard`/`SemClipboardManager` notes in `docs/spike-shell-user.md`.
+  - **`:client-core`**: Added `ControlCommand.Text`/`Clipboard` `SecretRedactor` `toString()` redaction, `SessionEngineHandle` + `sendText`/`sendClipboard` extensions, `ClipboardSyncController` (`viewerToHostOnPaste = true` default, `hostToViewerEnabled = false` opt-in, AEAD-encrypted streaming gate, echo suppression), and `ConnectionCoordinator` (single/only-ready/prefer-last-used auto-connect, `ChoosingDevice` readiness list, session survival across config changes, reconnect window integration, clean user `disconnect()`).
+  - **`:app-viewer`**: Wired process-scoped `VeloCastViewerApplication`, `ViewerLaunchRouter` (`ViewerLaunchContract.kt`), static & dynamic `shortcuts.xml` shortcuts, `VeloCastQuickSettingsTileService`, `ViewerSessionNotification` + `ViewerConnectionActionReceiver` (`Disconnect` and `Retry now` actions), and `ConnectActivity` intent handling.
+  - Added unit tests (`TextInputMappingTest`, `ServerClipboardRoutingTest`, `ClipboardSyncControllerTest`, `ConnectionCoordinatorTest`, `ViewerLaunchWiringTest`) and device test plan `docs/input-connect-test-plan.md` (`M-S11B-01`..`M-S11B-05`, **Confirm on device**).
 
 ## Next
-- Proceed to S11B (Audio forwarding, clipboard sync, text/IME input).
+- Proceed to S12 (Design system module) and S13 (Viewer app UI).
 
 ## Open questions
 - None.
 
 ## Owner checks pending (needs a real phone)
+- Confirm on device (`S11B`): execute `docs/input-connect-test-plan.md` (`M-S11B-01` through `M-S11B-05`) on real phones (including Samsung One UI if available) to verify ASCII/shifted keystroke typing, mixed Unicode clipboard paste (`"Hello café 日本語 🌍"`), viewer<->host clipboard sync, Quick Settings tile / App Shortcut / notification Disconnect, and Wi-Fi kill reconnect + user Disconnect.
 - Confirm on device (`S11A`): execute `docs/rescue-session-test-plan.md` (`M-S11A-01` through `M-S11A-05`) on a real sleeping, PIN-locked Android phone to verify `KEYCODE_WAKEUP` wake-on-connect, keep-awake past display timeout (`dumpsys power`), display-power off/on with `ScreenEncoder` running, `kill -9` `CleanUp` display & `stay_on_while_plugged_in` restore, opt-in Unlock Helper with Keystore gating, and single-attempt lockout protection on wrong PIN.
 - Confirm on device (`S10`): execute `docs/root-launcher-test-plan.md` (`M-S10-01` through `M-S10-03`) on a rooted phone with Magisk to verify persistent `libsu` shell, `/data/adb/velocast` `0700`/`0600` modes, `flock` single-instance, crash back-off & crash-loop stop, exact-argv stop, `service.d` boot auto-start, and `MY_PACKAGE_REPLACED` regeneration.
 - Confirm on device (`S09`): execute `docs/shizuku-launcher-test-plan.md` (`M-S09-01` through `M-S09-04`) on a real old phone with Shizuku installed (standard and/or start-on-boot fork) to verify all 4 Shizuku states, `uid 2000` `ServerUserService` launch & `destroy()`, `_velocast._tcp` discovery preference over stale stored IP, and post-reboot binder wait.

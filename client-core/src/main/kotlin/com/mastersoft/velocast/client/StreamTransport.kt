@@ -168,9 +168,16 @@ sealed interface ControlCommand {
             "Key(keyCode=${SecretRedactor.REDACTED_MARKER}, action=$action)"
     }
 
-    data class Text(val message: TextInput) : ControlCommand
+    data class Text(val message: TextInput) : ControlCommand {
+        override fun toString(): String =
+            "Text(length=${message.text.length}, text=${SecretRedactor.REDACTED_MARKER})"
+    }
 
-    data class Clipboard(val message: ClipboardMessage) : ControlCommand
+    data class Clipboard(val message: ClipboardMessage) : ControlCommand {
+        override fun toString(): String =
+            "Clipboard(paste=${message.paste}, length=${message.text.length}, " +
+                "text=${SecretRedactor.REDACTED_MARKER})"
+    }
 
     data class ConfigStream(val bitrateBps: Int, val fps: Float, val scale: Float) : ControlCommand
 

@@ -91,7 +91,10 @@ class AndroidSessionEnvironment(
 
     override val capabilities: Int
         get() {
-            var mask = ServerCapabilities.FEATURE_ROTATION_EVENTS or Features.SECURE_CHANNEL
+            var mask =
+                ServerCapabilities.FEATURE_ROTATION_EVENTS or
+                    Features.TEXT_INPUT or
+                    Features.SECURE_CHANNEL
             if (stateController.displayPowerSupported) {
                 mask = mask or ServerCapabilities.FEATURE_DISPLAY_POWER
             }
