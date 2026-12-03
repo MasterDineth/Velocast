@@ -1,6 +1,7 @@
 package com.mastersoft.velocast.client
 
 import com.mastersoft.velocast.protocol.DeviceAction
+import com.mastersoft.velocast.protocol.Features
 import com.mastersoft.velocast.protocol.ProtocolException
 import com.mastersoft.velocast.protocol.ProtocolV2
 import java.io.IOException
@@ -39,19 +40,27 @@ class SessionEngine(
     private val unlockPinStore: UnlockPinStore? = null,
     private val unlockTimings: UnlockTimings = UnlockTimings(),
     private val onUnlockDiagnostics: (String) -> Unit = {}
-) {
+) : SessionEngineHandle {
     private val lifecycleMutex = Mutex()
     private val pauseMutex = Mutex()
     private val stateHolder = SessionStateHolder()
     private val closed = AtomicBoolean(false)
 
-    val state: StateFlow<SessionState> = stateHolder.flow
+    override val state: StateFlow<SessionState> = stateHolder.flow
+
+    override val isSessionEncrypted: Boolean
+        get() {
+            val current = stateHolder.current as? SessionState.Streaming
+            return transport.isSessionEncrypted &&
+                current != null &&
+                (current.negotiatedFeatures and Features.SECURE_CHANNEL) != 0
+        }
 
     @Volatile
     private var sessionJob: Job? = null
 
     /** Starts connecting if currently [SessionState.Idle] or [SessionState.Failed]. */
-    fun connect() {
+    override fun connect() {
         val current = stateHolder.current
         val canStart =
             !closed.get() &&
@@ -85,7 +94,7 @@ class SessionEngine(
     }
 
     /** Moves the session to [SessionState.Paused], notifies the server, and releases the surface. */
-    suspend fun pause() {
+    override suspend fun pause() {
         pauseMutex.withLock {
             val streaming = stateHolder.current as? SessionState.Streaming ?: return
             lifecycleHooks.onBeforePause()
@@ -110,7 +119,7 @@ class SessionEngine(
     }
 
     /** Returns from [SessionState.Paused] to [SessionState.Streaming] or rediscovers if link died. */
-    suspend fun resume() {
+    override suspend fun resume() {
         pauseMutex.withLock {
             val paused = stateHolder.current as? SessionState.Paused ?: return
             if (stateHolder.isPausedLinkLost) {
@@ -139,7 +148,7 @@ class SessionEngine(
     }
 
     /** Sends an in-session control packet while [SessionState.Streaming]. */
-    suspend fun sendControl(command: ControlCommand) {
+    override suspend fun sendControl(command: ControlCommand) {
         if (stateHolder.current !is SessionState.Streaming) {
             throw IOException("Cannot send $command while state is ${stateHolder.current}")
         }
@@ -161,12 +170,12 @@ class SessionEngine(
     }
 
     /** Skips the remaining backoff delay while [SessionState.Reconnecting]. */
-    fun retryNow() {
+    override fun retryNow() {
         stateHolder.triggerRetryNow()
     }
 
     /** Gracefully stops the active session, sends `BYE` if streaming, and returns to [SessionState.Idle]. */
-    suspend fun disconnect() {
+    override suspend fun disconnect() {
         lifecycleMutex.withLock {
             val current = stateHolder.current
             if (current is SessionState.Streaming || current is SessionState.Paused) {
@@ -211,7 +220,7 @@ class SessionEngine(
     }
 
     /** Cancels all engine-owned coroutines immediately. */
-    fun close() {
+    override fun close() {
         closed.set(true)
         stateHolder.cancelWaiters()
         sessionJob?.cancel()

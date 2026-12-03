@@ -6,8 +6,45 @@ import com.mastersoft.velocast.protocol.DeviceInfo
 import com.mastersoft.velocast.protocol.Features
 import com.mastersoft.velocast.protocol.Pong
 import com.mastersoft.velocast.protocol.Status
+import com.mastersoft.velocast.protocol.TextInput
 import com.mastersoft.velocast.protocol.Validators
 import com.mastersoft.velocast.protocol.VideoSize
+import kotlinx.coroutines.flow.StateFlow
+
+/**
+ * Common lifecycle/control contract for [SessionEngine] so higher-level coordinators (like
+ * [ConnectionCoordinator]) can be unit tested with a fake engine.
+ */
+interface SessionEngineHandle {
+    val state: StateFlow<SessionState>
+    val isSessionEncrypted: Boolean
+
+    fun connect()
+
+    suspend fun pause()
+
+    suspend fun resume()
+
+    fun retryNow()
+
+    suspend fun sendControl(command: ControlCommand)
+
+    suspend fun disconnect()
+
+    fun close()
+}
+
+/** Sends [text] to the old phone for key-event / clipboard typing while encrypted & streaming. */
+suspend fun SessionEngineHandle.sendText(text: String) {
+    check(isSessionEncrypted) { "Refusing to send TEXT without active encrypted session" }
+    sendControl(ControlCommand.Text(TextInput(text)))
+}
+
+/** Sends clipboard [text] to the old phone over the encrypted session, optionally pasting it. */
+suspend fun SessionEngineHandle.sendClipboard(text: String, paste: Boolean = true) {
+    check(isSessionEncrypted) { "Refusing to send CLIPBOARD without active encrypted session" }
+    sendControl(ControlCommand.Clipboard(ClipboardMessage(paste = paste, text = text)))
+}
 
 /** Progress steps reported by [ServerLauncher.start]. */
 enum class LaunchPhase {

@@ -1,6 +1,7 @@
 package com.mastersoft.velocast.client
 
 import android.view.Surface
+import com.mastersoft.velocast.protocol.ClipboardMessage
 import com.mastersoft.velocast.protocol.CodecConfig
 import com.mastersoft.velocast.protocol.ControlPacket
 import com.mastersoft.velocast.protocol.DeviceAction
@@ -38,7 +39,8 @@ class ClientMediaSession(
     private val onVideoSizeChanged: (width: Int, height: Int) -> Unit = { _, _ -> },
     private val onFrameRendered: () -> Unit = {},
     unlockPinStore: UnlockPinStore? = null,
-    unlockTimings: UnlockTimings = UnlockTimings()
+    unlockTimings: UnlockTimings = UnlockTimings(),
+    val clipboardSync: ClipboardSyncController? = null
 ) {
     val metrics = SessionMetrics(clock = clock)
     val viewportMapper = ViewportMapper()
@@ -95,6 +97,10 @@ class ClientMediaSession(
             }
         }
 
+        override fun onClipboard(clipboard: ClipboardMessage) {
+            clipboardSync?.onHostClipboardReceived(clipboard)
+        }
+
         override fun onPongMicros(pong: Pong, sentAtUs: Long?, receivedAtUs: Long) {
             if (sentAtUs != null) {
                 metrics.recordPong(t0Us = sentAtUs, t1Us = receivedAtUs, serverUs = pong.serverUs)
@@ -120,12 +126,14 @@ class ClientMediaSession(
             touchPipeline.resetOnTransportLost()
             frameQueue.clear(requestKeyframeAfter = false)
             metrics.resetConnectionSync()
+            clipboardSync?.resetSessionState()
         }
 
         override fun onSessionEnded() {
             touchPipeline.resetOnTransportLost()
             frameQueue.clear(requestKeyframeAfter = false)
             metrics.resetConnectionSync()
+            clipboardSync?.resetSessionState()
         }
     }
 
