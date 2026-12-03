@@ -84,6 +84,7 @@ class ServerSession(
     private var initialDeviceState: SavedDeviceState? = null
     private var cleanUpGuardian: CleanUpGuardian? = null
     private var keepAwakeController: KeepAwakeController? = null
+    private var clipboardListenerHandle: Closeable? = null
 
     fun run() {
         try {
@@ -295,63 +296,34 @@ class ServerSession(
         initialRotation: Int,
         display: com.mastersoft.velocast.protocol.DisplayGeometry
     ): ActiveResources? {
-        val injector = environment.createInjector(display)
-        val controller = environment.createStateController()
-        val keepAwake = environment.createKeepAwakeController()
-        val rescue = SessionRescueCoordinator(
-            sessionId = id,
-            injector = injector,
-            controller = controller,
-            keepAwake = keepAwake,
-            keyguard = environment.createKeyguardBackend(),
-            environment = environment,
-            frameSink = frameSink,
-            logger = logger
+        val built = SessionSetupHelpers.buildActiveResources(
+            id,
+            initialRotation,
+            display,
+            environment,
+            frameSink,
+            logger
         )
-        rescue.wakeOnConnectIfNeeded()
-        val savedState = rescue.captureAndActivateKeepAwake()
-        val guardian = savedState?.let {
-            environment.startCleanUpGuardian(it, controller?.displayPowerSupported == true)
-        }
-        val lastRotation = AtomicInteger(initialRotation)
-        val pipeline = environment.createMediaPipeline(display, frameSink) { geom ->
-            injector.updateDisplaySize(geom.width, geom.height)
-            if (lastRotation.getAndSet(geom.rotation) != geom.rotation) {
-                frameSink.enqueuePriority(Status(StatusKind.ROTATION, geom.rotation))
-            }
-        }
-        val watcher = environment.registerRotationWatcher { pipeline.notifyRotationChanged() }
-        frameSink.setOnFrameDropped { pipeline.requestKeyframe() }
-
         val installed = synchronized(stateLock) {
             if (state == SessionState.Active) {
-                inputInjector = injector
-                mediaPipeline = pipeline
-                rotationWatcherHandle = watcher
-                stateController = controller
-                initialDeviceState = savedState
-                cleanUpGuardian = guardian
-                keepAwakeController = keepAwake
+                inputInjector = built.resources.injector
+                mediaPipeline = built.resources.pipeline
+                rotationWatcherHandle = built.resources.watcher
+                stateController = built.controller
+                initialDeviceState = built.resources.savedState
+                cleanUpGuardian = built.guardian
+                keepAwakeController = built.keepAwake
+                clipboardListenerHandle = built.clipboardListener
                 true
             } else {
                 false
             }
         }
-        return if (!installed) {
-            SessionIoHelpers.closeQuietly(watcher, "rotation watcher", id, logger)
-            SessionIoHelpers.closeQuietly(pipeline, "media pipeline", id, logger)
-            SessionIoHelpers.closeQuietly(keepAwake, "keep-awake controller", id, logger)
-            SessionIoHelpers.disarmGuardianQuietly(guardian, id, logger)
-            null
+        return if (installed) {
+            built.resources
         } else {
-            ActiveResources(
-                injector = injector,
-                pipeline = pipeline,
-                watcher = watcher,
-                clipboard = environment.createClipboardBackend(),
-                savedState = savedState,
-                rescue = rescue
-            )
+            SessionSetupHelpers.closeAbortedSetup(built, id, logger)
+            null
         }
     }
 
@@ -363,6 +335,9 @@ class ServerSession(
             frameSink = frameSink,
             clock = clock,
             logger = logger,
+            textProcessor = TextInputProcessor(VirtualKeyboardCharKeyMapper(logger = logger)),
+            clipboardSync = resources.clipboardSync,
+            pollClipboardOnPing = !resources.hasClipboardListener,
             initialInjectionDegraded = !initialCaps.inputInjection
         )
         var keepReading = true
@@ -398,6 +373,7 @@ class ServerSession(
         val savedState: SavedDeviceState?
         val guardian: CleanUpGuardian?
         val keepAwake: KeepAwakeController?
+        val clipboardListener: Closeable?
         synchronized(stateLock) {
             state = SessionState.Closing
             timer = handshakeTimeoutHandle.also { handshakeTimeoutHandle = null }
@@ -408,8 +384,10 @@ class ServerSession(
             savedState = initialDeviceState.also { initialDeviceState = null }
             guardian = cleanUpGuardian.also { cleanUpGuardian = null }
             keepAwake = keepAwakeController.also { keepAwakeController = null }
+            clipboardListener = clipboardListenerHandle.also { clipboardListenerHandle = null }
         }
         SessionIoHelpers.closeQuietly(timer, "handshake timer", id, logger)
+        SessionIoHelpers.closeQuietly(clipboardListener, "clipboard listener", id, logger)
         if (injector != null) {
             try {
                 injector.cancelAllPointers()
@@ -431,17 +409,99 @@ class ServerSession(
         closedLatch.countDown()
     }
 
-    private class ActiveResources(
-        val injector: InputInjector,
-        val pipeline: MediaPipeline,
-        val watcher: Closeable?,
-        val clipboard: ClipboardBackend?,
-        val savedState: SavedDeviceState?,
-        val rescue: SessionRescueCoordinator
-    )
-
     private companion object {
         const val TAG = "ServerSession"
+    }
+}
+
+private class ActiveResources(
+    val injector: InputInjector,
+    val pipeline: MediaPipeline,
+    val watcher: Closeable?,
+    val clipboard: ClipboardBackend?,
+    val clipboardSync: ServerClipboardSync,
+    val hasClipboardListener: Boolean,
+    val savedState: SavedDeviceState?,
+    val rescue: SessionRescueCoordinator
+)
+
+private class BuiltActiveResources(
+    val resources: ActiveResources,
+    val controller: DeviceStateController?,
+    val keepAwake: KeepAwakeController?,
+    val guardian: CleanUpGuardian?,
+    val clipboardListener: Closeable?
+)
+
+private object SessionSetupHelpers {
+    @Suppress("LongParameterList")
+    fun buildActiveResources(
+        sessionId: Long,
+        initialRotation: Int,
+        display: com.mastersoft.velocast.protocol.DisplayGeometry,
+        environment: SessionEnvironment,
+        frameSink: SessionFrameSink,
+        logger: Logger
+    ): BuiltActiveResources {
+        val injector = environment.createInjector(display)
+        val controller = environment.createStateController()
+        val keepAwake = environment.createKeepAwakeController()
+        val rescue = SessionRescueCoordinator(
+            sessionId = sessionId,
+            injector = injector,
+            controller = controller,
+            keepAwake = keepAwake,
+            keyguard = environment.createKeyguardBackend(),
+            environment = environment,
+            frameSink = frameSink,
+            logger = logger
+        )
+        rescue.wakeOnConnectIfNeeded()
+        val savedState = rescue.captureAndActivateKeepAwake()
+        val guardian = savedState?.let {
+            environment.startCleanUpGuardian(it, controller?.displayPowerSupported == true)
+        }
+        val lastRotation = AtomicInteger(initialRotation)
+        val pipeline = environment.createMediaPipeline(display, frameSink) { geom ->
+            injector.updateDisplaySize(geom.width, geom.height)
+            if (lastRotation.getAndSet(geom.rotation) != geom.rotation) {
+                frameSink.enqueuePriority(Status(StatusKind.ROTATION, geom.rotation))
+            }
+        }
+        val watcher = environment.registerRotationWatcher { pipeline.notifyRotationChanged() }
+        val clipboard = environment.createClipboardBackend()
+        val clipboardSync = ServerClipboardSync()
+        val clipboardListener = clipboardSync.attachListener(clipboard, frameSink)
+        frameSink.setOnFrameDropped { pipeline.requestKeyframe() }
+        val resources = ActiveResources(
+            injector = injector,
+            pipeline = pipeline,
+            watcher = watcher,
+            clipboard = clipboard,
+            clipboardSync = clipboardSync,
+            hasClipboardListener = clipboardListener != null,
+            savedState = savedState,
+            rescue = rescue
+        )
+        return BuiltActiveResources(resources, controller, keepAwake, guardian, clipboardListener)
+    }
+
+    fun closeAbortedSetup(built: BuiltActiveResources, sessionId: Long, logger: Logger) {
+        SessionIoHelpers.closeQuietly(
+            built.clipboardListener,
+            "clipboard listener",
+            sessionId,
+            logger
+        )
+        SessionIoHelpers.closeQuietly(
+            built.resources.watcher,
+            "rotation watcher",
+            sessionId,
+            logger
+        )
+        SessionIoHelpers.closeQuietly(built.resources.pipeline, "media pipeline", sessionId, logger)
+        SessionIoHelpers.closeQuietly(built.keepAwake, "keep-awake controller", sessionId, logger)
+        SessionIoHelpers.disarmGuardianQuietly(built.guardian, sessionId, logger)
     }
 }
 
@@ -452,6 +512,9 @@ private class SessionCommandDispatcher(
     private val frameSink: SessionFrameSink,
     private val clock: ServerClock,
     private val logger: Logger,
+    private val textProcessor: TextInputProcessor,
+    private val clipboardSync: ServerClipboardSync,
+    private val pollClipboardOnPing: Boolean,
     initialInjectionDegraded: Boolean
 ) {
     private var injectionDeniedDuringMove = false
@@ -468,13 +531,7 @@ private class SessionCommandDispatcher(
 
             MessageType.KEY -> dispatchKey(injector, rescue)
 
-            MessageType.TEXT -> {
-                val textInput = TextInput.decode(controlReader.payload, 0, packet.payloadLength)
-                logger.debug(
-                    TAG,
-                    "Session $sessionId received TEXT (${textInput.text.length} chars)"
-                )
-            }
+            MessageType.TEXT -> dispatchText(injector, clipboard)
 
             MessageType.CLIPBOARD -> dispatchClipboard(injector, clipboard)
 
@@ -502,6 +559,9 @@ private class SessionCommandDispatcher(
             MessageType.PING -> {
                 frameSink.enqueuePriority(Pong(packet.param, clock.monotonicMicros()))
                 rescue.pollAndReportRescueStatus()
+                if (pollClipboardOnPing) {
+                    clipboardSync.onHostClipboardPossiblyChanged(clipboard, frameSink)
+                }
             }
 
             MessageType.BYE -> {
@@ -547,6 +607,29 @@ private class SessionCommandDispatcher(
         }
     }
 
+    private fun dispatchText(injector: InputInjector, clipboard: ClipboardBackend?) {
+        val textInput = TextInput.decode(controlReader.payload, 0, packet.payloadLength)
+        var route: TextRoute? = null
+        runWithInjectionGuard(isMove = false) {
+            route = textProcessor.injectText(textInput.text, injector, clipboard) { written ->
+                clipboardSync.onClientSetClipboard(written)
+            }
+        }
+        if (route == TextRoute.CLIPBOARD_UNAVAILABLE) {
+            frameSink.enqueuePriority(
+                Status(
+                    StatusKind.DEGRADED,
+                    ServerCapabilities.BIT_CLIPBOARD,
+                    ServerCapabilities.CAP_CLIPBOARD
+                )
+            )
+        }
+        logger.debug(
+            TAG,
+            "Session $sessionId processed TEXT (${textInput.text.length} chars, route=$route)"
+        )
+    }
+
     private fun dispatchClipboard(injector: InputInjector, clipboard: ClipboardBackend?) {
         val clip = ClipboardMessage.decode(controlReader.payload, 0, packet.payloadLength)
         val ok = clipboard != null && clipboard.isSupported && clipboard.setText(clip.text)
@@ -558,10 +641,13 @@ private class SessionCommandDispatcher(
                     ServerCapabilities.CAP_CLIPBOARD
                 )
             )
-        } else if (clip.paste) {
-            runWithInjectionGuard(isMove = false) {
-                injector.injectKey(InputInjector.KEYCODE_PASTE, KeyAction.DOWN, false)
-                injector.injectKey(InputInjector.KEYCODE_PASTE, KeyAction.UP, false)
+        } else {
+            clipboardSync.onClientSetClipboard(clip.text)
+            if (clip.paste) {
+                runWithInjectionGuard(isMove = false) {
+                    injector.injectKey(InputInjector.KEYCODE_PASTE, KeyAction.DOWN, false)
+                    injector.injectKey(InputInjector.KEYCODE_PASTE, KeyAction.UP, false)
+                }
             }
         }
     }

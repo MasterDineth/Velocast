@@ -94,13 +94,23 @@ class BinderInjectorSink(
     }
 
     override fun injectKey(downTimeMs: Long, eventTimeMs: Long, action: Int, keyCode: Int) {
+        injectKey(downTimeMs, eventTimeMs, action, keyCode, metaState = 0)
+    }
+
+    override fun injectKey(
+        downTimeMs: Long,
+        eventTimeMs: Long,
+        action: Int,
+        keyCode: Int,
+        metaState: Int
+    ) {
         val event = KeyEvent(
             downTimeMs,
             eventTimeMs,
             action,
             keyCode,
             0,
-            0,
+            metaState,
             KeyCharacterMap.VIRTUAL_KEYBOARD,
             0,
             0,

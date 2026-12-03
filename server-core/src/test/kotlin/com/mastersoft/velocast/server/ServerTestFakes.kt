@@ -256,7 +256,8 @@ class FakeInjectorSink : InjectorSink {
         val downTimeMs: Long,
         val eventTimeMs: Long,
         val action: Int,
-        val keyCode: Int
+        val keyCode: Int,
+        val metaState: Int = 0
     )
 
     val touchCalls = CopyOnWriteArrayList<TouchCall>()
@@ -295,10 +296,20 @@ class FakeInjectorSink : InjectorSink {
     }
 
     override fun injectKey(downTimeMs: Long, eventTimeMs: Long, action: Int, keyCode: Int) {
+        injectKey(downTimeMs, eventTimeMs, action, keyCode, metaState = 0)
+    }
+
+    override fun injectKey(
+        downTimeMs: Long,
+        eventTimeMs: Long,
+        action: Int,
+        keyCode: Int,
+        metaState: Int
+    ) {
         if (denyWakeKey && keyCode == KeyCodes.WAKEUP) {
             throw InjectionDeniedException("Wake key injection denied")
         }
-        keyCalls.add(KeyCall(downTimeMs, eventTimeMs, action, keyCode))
+        keyCalls.add(KeyCall(downTimeMs, eventTimeMs, action, keyCode, metaState))
         if (action == android.view.KeyEvent.ACTION_UP) {
             onKeyUp?.invoke(keyCode)
         }
@@ -494,6 +505,12 @@ class FakeClipboardBackend(override val isSupported: Boolean = true) : Clipboard
     var currentText: String? = null
     val writtenTexts = CopyOnWriteArrayList<String>()
     var allowSet: Boolean = true
+    var supportsListener: Boolean = true
+    private val listeners = CopyOnWriteArrayList<() -> Unit>()
+    var listenerRegisteredCount: Int = 0
+        private set
+    var listenerClosedCount: Int = 0
+        private set
 
     override fun getText(): String? = if (isSupported) currentText else null
 
@@ -502,6 +519,24 @@ class FakeClipboardBackend(override val isSupported: Boolean = true) : Clipboard
         currentText = text
         writtenTexts.add(text)
         return true
+    }
+
+    override fun addPrimaryClipChangedListener(onChanged: () -> Unit): Closeable? {
+        if (!isSupported || !supportsListener) return null
+        listenerRegisteredCount += 1
+        listeners.add(onChanged)
+        return Closeable {
+            if (listeners.remove(onChanged)) {
+                listenerClosedCount += 1
+            }
+        }
+    }
+
+    fun simulateHostClipboardChange(newText: String) {
+        currentText = newText
+        for (listener in listeners) {
+            listener()
+        }
     }
 }
 

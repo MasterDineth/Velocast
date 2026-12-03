@@ -1,12 +1,17 @@
 package com.mastersoft.velocast.server.platform
 
 import android.content.ClipData
+import android.os.Binder
 import android.os.Build
 import android.os.IBinder
+import android.os.IInterface
+import android.os.Parcel
 import com.mastersoft.velocast.server.Logger
 import com.mastersoft.velocast.server.UnsupportedPlatformException
+import java.io.Closeable
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Method
+import java.lang.reflect.Proxy
 
 /**
  * Abstraction over Android clipboard access so session clipboard handling and capability reporting
@@ -16,6 +21,7 @@ interface ClipboardBackend {
     val isSupported: Boolean
     fun getText(): String?
     fun setText(text: String): Boolean
+    fun addPrimaryClipChangedListener(onChanged: () -> Unit): Closeable? = null
 }
 
 /**
@@ -86,6 +92,18 @@ internal class ReflectionClipboardBackend(
             handleFailure("setPrimaryClip", e)
             false
         }
+    }
+
+    override fun addPrimaryClipChangedListener(onChanged: () -> Unit): Closeable? {
+        val clipboard = service
+        if (clipboard == null || dynamicallyDenied) return null
+        return ClipboardBinderInvoker.registerPrimaryClipListener(
+            clipboard = clipboard,
+            platformContext = platformContext,
+            sdkInt = sdkInt,
+            logger = logger,
+            onChanged = onChanged
+        )
     }
 
     private fun handleFailure(op: String, error: Throwable) {
@@ -215,7 +233,9 @@ internal object ClipboardBinderInvoker {
         platformContext: PlatformContext,
         sdkInt: Int,
         includeClipPrefix: Boolean,
-        clip: ClipData?
+        clip: ClipData?,
+        extraPrefixType: Class<*>? = null,
+        extraPrefixArg: Any? = null
     ): List<Pair<Array<Class<*>?>, Array<Any?>>> {
         val pkg = platformContext.callerPackage
         val tag = platformContext.callerAttributionTag
@@ -224,9 +244,16 @@ internal object ClipboardBinderInvoker {
         val intType: Class<*>? = Int::class.javaPrimitiveType
         val boolType: Class<*>? = Boolean::class.javaPrimitiveType
 
-        val prefixTypes: List<Class<*>?> =
-            if (includeClipPrefix) listOf(ClipData::class.java) else emptyList()
-        val prefixArgs: List<Any?> = if (includeClipPrefix) listOf(clip) else emptyList()
+        val prefixTypes: List<Class<*>?> = when {
+            extraPrefixType != null -> listOf(extraPrefixType)
+            includeClipPrefix -> listOf(ClipData::class.java)
+            else -> emptyList()
+        }
+        val prefixArgs: List<Any?> = when {
+            extraPrefixType != null -> listOf(extraPrefixArg)
+            includeClipPrefix -> listOf(clip)
+            else -> emptyList()
+        }
 
         return PlatformApiPolicy.clipboardSignatures(sdkInt).map { sig ->
             val (tailTypes, tailArgs) = when (sig) {
@@ -254,13 +281,27 @@ internal object ClipboardBinderInvoker {
         }
     }
 
+    fun registerPrimaryClipListener(
+        clipboard: Any,
+        platformContext: PlatformContext,
+        sdkInt: Int,
+        logger: Logger,
+        onChanged: () -> Unit
+    ): Closeable? = ClipboardListenerBinder.register(
+        clipboard = clipboard,
+        platformContext = platformContext,
+        sdkInt = sdkInt,
+        logger = logger,
+        onChanged = onChanged
+    )
+
     fun optionalMethod(cls: Class<*>, name: String, vararg params: Class<*>?): Method? = try {
         cls.getMethod(name, *params).apply { isAccessible = true }
     } catch (_: NoSuchMethodException) {
         null
     }
 
-    private fun invokeFirstMatching(
+    internal fun invokeFirstMatching(
         target: Any,
         methodName: String,
         specs: List<Pair<Array<Class<*>?>, Array<Any?>>>
@@ -311,5 +352,114 @@ internal object ClipboardBinderInvoker {
         } catch (e: UnsupportedPlatformException) {
             logger.debug(TAG, "Clipboard restore unsupported", e)
         }
+    }
+}
+
+private object ClipboardListenerBinder {
+    private const val TAG = "ClipboardShim"
+    private const val LISTENER_CLASS = "android.content.IOnPrimaryClipChangedListener"
+
+    fun register(
+        clipboard: Any,
+        platformContext: PlatformContext,
+        sdkInt: Int,
+        logger: Logger,
+        onChanged: () -> Unit
+    ): Closeable? = try {
+        val listenerInterface = Class.forName(LISTENER_CLASS)
+        val binder = PrimaryClipBinder(LISTENER_CLASS, IBinder.FIRST_CALL_TRANSACTION, onChanged)
+        val proxy = Proxy.newProxyInstance(
+            listenerInterface.classLoader,
+            arrayOf(listenerInterface)
+        ) { _, method, _ ->
+            when (method.name) {
+                "asBinder" -> binder
+
+                "dispatchPrimaryClipChanged" -> {
+                    onChanged()
+                    Unit
+                }
+
+                else -> null
+            }
+        }
+        binder.attachInterface(proxy as IInterface, LISTENER_CLASS)
+        val specs = ClipboardBinderInvoker.buildCandidateSpecs(
+            platformContext = platformContext,
+            sdkInt = sdkInt,
+            includeClipPrefix = false,
+            clip = null,
+            extraPrefixType = listenerInterface,
+            extraPrefixArg = proxy
+        )
+        val added = ClipboardBinderInvoker.invokeFirstMatching(
+            clipboard,
+            "addPrimaryClipChangedListener",
+            specs
+        )
+        if (added == null) {
+            null
+        } else {
+            Closeable {
+                unregisterQuietly(
+                    clipboard,
+                    listenerInterface,
+                    proxy,
+                    platformContext,
+                    sdkInt,
+                    logger
+                )
+            }
+        }
+    } catch (e: ReflectiveOperationException) {
+        logger.debug(TAG, "addPrimaryClipChangedListener unavailable", e)
+        null
+    } catch (e: SecurityException) {
+        logger.debug(TAG, "addPrimaryClipChangedListener denied", e)
+        null
+    }
+
+    private fun unregisterQuietly(
+        clipboard: Any,
+        listenerInterface: Class<*>,
+        proxy: Any,
+        platformContext: PlatformContext,
+        sdkInt: Int,
+        logger: Logger
+    ) {
+        try {
+            val specs = ClipboardBinderInvoker.buildCandidateSpecs(
+                platformContext = platformContext,
+                sdkInt = sdkInt,
+                includeClipPrefix = false,
+                clip = null,
+                extraPrefixType = listenerInterface,
+                extraPrefixArg = proxy
+            )
+            ClipboardBinderInvoker.invokeFirstMatching(
+                clipboard,
+                "removePrimaryClipChangedListener",
+                specs
+            )
+        } catch (e: ReflectiveOperationException) {
+            logger.debug(TAG, "removePrimaryClipChangedListener failed", e)
+        } catch (e: SecurityException) {
+            logger.debug(TAG, "removePrimaryClipChangedListener denied", e)
+        }
+    }
+
+    private class PrimaryClipBinder(
+        private val descriptor: String,
+        private val transactionCode: Int,
+        private val onChanged: () -> Unit
+    ) : Binder() {
+        override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean =
+            if (code == transactionCode) {
+                data.enforceInterface(descriptor)
+                onChanged()
+                true
+            } else {
+                super.onTransact(code, data, reply, flags)
+            }
     }
 }

@@ -43,6 +43,10 @@ interface InjectorSink {
 
     fun injectKey(downTimeMs: Long, eventTimeMs: Long, action: Int, keyCode: Int)
 
+    fun injectKey(downTimeMs: Long, eventTimeMs: Long, action: Int, keyCode: Int, metaState: Int) {
+        injectKey(downTimeMs, eventTimeMs, action, keyCode)
+    }
+
     fun expandNotificationShade()
 
     fun collapseNotificationShade()
@@ -125,7 +129,12 @@ class InputInjector(
         }
     }
 
-    fun injectKey(keyCode: Int, action: KeyAction, requireAllowList: Boolean = true) {
+    fun injectKey(
+        keyCode: Int,
+        action: KeyAction,
+        requireAllowList: Boolean = true,
+        metaState: Int = 0
+    ) {
         if (requireAllowList) {
             KeyCodes.require(keyCode)
         }
@@ -135,7 +144,7 @@ class InputInjector(
         } else {
             KeyEvent.ACTION_UP
         }
-        sink.injectKey(now, now, androidAction, keyCode)
+        sink.injectKey(now, now, androidAction, keyCode, metaState)
     }
 
     fun performAction(action: DeviceAction) {
