@@ -1,4 +1,4 @@
-# VeloCast Agent Context (`S11B`)
+# VeloCast Agent Context (`S12`)
 
 ## 1. Module Map & Dependency Rules
 Enforced by `:verifyModuleDependencies` (`build.gradle.kts`):
@@ -63,7 +63,9 @@ Enforced by `:verifyModuleDependencies` (`build.gradle.kts`):
 - `ProcessMatcher.kt`, `LocalSocketRootServerStatusQuery` (`RootServerStatusQuery.kt`), `MagiskBootScriptGenerator.kt`, `RootBootScriptManager.kt`, `RootPaths.kt`, `RootLogOps.kt` — Exact `/proc/<pid>/cmdline` matching, `/data/adb/velocast` (`0700`/`0600`), `service.d` script generator.
 
 ### `:designsystem`, `:app-viewer`, `:app-host`
-- `designsystem/.../theme/VeloCastTheme.kt` — Shared Material 3 theme/tokens.
+- `designsystem/.../theme/` — `VeloCastTheme` (`VeloCastTheme.colors`, `VeloCastTheme.motion`, optional dynamic colour), `LightVeloCastColorScheme`/`DarkVeloCastColorScheme`, `VeloCastSemanticColors` (`success`/`warning`/`info`/`hudScrim`), `VeloCastTypography` (Roboto 24/32, 20/28, 16/24, 12/16), `VeloCastShapes` (8/12/20/28 dp), `Spacing` (4 dp grid, `minTouchTarget=48.dp`), `VeloCastIcons` (`ic_vc_*` drawables).
+- `designsystem/.../components/` — `StatusChip` (`DeviceStatus`), `DeviceCard`, `StepIndicator`, `ChecklistRow` (`ChecklistStatus`), `ProgressSteps` (`ProgressStepItem`, `StepState`), `ErrorPanel`, `ToggleRow`, `ChoiceRow` (`ChoiceOption`), `EmptyState`, `DiagnosticsLog` (`DiagnosticLogEntry`, `LogLevel`), `PinPad` (`FLAG_SECURE`), `Hud` (`HudCorner`, hidden by default), `ToolboxSheet` (`ToolboxAction`).
+- `designsystem/src/debug/.../gallery/` — `ComponentGallery` & `@VeloCastPreviews` (Light, Dark, 200% font, 360 dp); verified via `ThemeContrastTest`, `AccessibilitySemanticsTest`, `PseudoLocaleClippingTest` (`en-XA`), and Roborazzi (`verifyRoborazziDebug`).
 - `app-viewer/.../VeloCastViewerApplication.kt`, `ViewerLaunchContract.kt`, `VeloCastQuickSettingsTileService.kt`, `ViewerSessionNotification.kt`, `ViewerConnectionActionReceiver.kt`, `ConnectActivity.kt`, `MirrorActivity.kt`, `MirrorPreferences.kt`, `SettingsActivity.kt`, `TouchOverlayController.kt` — Process-scoped coordinator, shortcuts/QS tile/notification wiring & legacy Viewer UI (Compose rewrite in `S13`).
 - `app-host/.../HostMainActivity.kt`, `DaemonController.kt`, `HostSecretStore.kt`, `HostShizukuCardController.kt`, `checklist/ChecklistEngine.kt`, `keepalive/KeepAliveService.kt`, `boot/BootReceiver.kt`, `boot/BootRecoveryCoordinator.kt`, `pairing/PairingProvider.kt`, `status/HostStatusRepository.kt`, `notification/RegressionNotifier.kt` — Host Prepare checklist, keep-alive FGS, Direct-Boot recovery, pairing provider, Shizuku/Root launch.
 

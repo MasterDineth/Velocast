@@ -110,3 +110,47 @@ Pairing realism: Android shows the 6-digit pairing code in Developer options; th
 - The mirror viewer announces state changes (Connected, Reconnecting) through live regions and supports keyboard focus for the toolbox.
 - The PIN pad and pairing code field use secure input where available and are excluded from screenshots and recents.
 - Run Accessibility Scanner and a TalkBack walkthrough for every screen before the UI steps are considered done.
+
+## Component usage (Do and Don't)
+
+All screens in `:app-viewer` and `:app-host` must wrap content in `VeloCastTheme` and consume `MaterialTheme.colorScheme`, `MaterialTheme.typography`, `MaterialTheme.shapes`, `Spacing`, `VeloCastTheme.colors` (semantic tokens), and `VeloCastTheme.motion`.
+
+- **Theme & tokens**
+  - **Do:** Use `VeloCastTheme.colors.success` / `warning` / `info` (and their `on*` / `*Container` pairs), `Spacing.*` on the 4 dp grid, and `VeloCastTheme.motion` durations (`0 ms` when system reduce-motion is on).
+  - **Don't:** Hard-code `Color(...)` literals, pixel/dp magic numbers off the 4 dp grid, or non-zero animation durations that ignore `VeloCastTheme.motion.reduceMotion`.
+- **`StatusChip`**
+  - **Do:** Pair `DeviceStatus` (`Ready`, `NeedsAttention`, `Offline`, `Connecting`) everywhere readiness appears so colour, icon, and text are always shown together.
+  - **Don't:** Represent readiness with a coloured dot or text alone.
+- **`DeviceCard`**
+  - **Do:** Keep one primary action button (e.g. `Connect`) and place secondary management (`Rename`, `Details`, `Forget`) inside the overflow menu.
+  - **Don't:** Stack multiple primary buttons on a card or omit `fixHint` when `status` is `NeedsAttention`.
+- **`StepIndicator`**
+  - **Do:** Use in multi-step wizards (`Add old phone`, `Pairing helper`) with `1`-based `currentStep` and `totalSteps`.
+  - **Don't:** Concatenate custom `"Step X"` text around it; TalkBack already receives `"Step X of Y"`.
+- **`ChecklistRow`**
+  - **Do:** Use `ChecklistStatus` (`Done`, `NeedsAction`, `Optional`), keep `reason` to one line, and place detailed recovery steps in `fixInstructions`.
+  - **Don't:** Put technical ADB/Shizuku commands in the collapsed one-line `reason` on the main path.
+- **`ProgressSteps`**
+  - **Do:** Show the overall `"N of M"` progress ring alongside the vertical `Done` / `Current` / `Pending` steps on Connecting screens.
+  - **Don't:** Show an indeterminate spinner without naming which step is currently running.
+- **`ErrorPanel`**
+  - **Do:** State the plain-language cause first, offer one primary fix button, hide raw codes under `Details`, and wire `Copy diagnostics` to redacted logs.
+  - **Don't:** Use exclamation marks, blame the user, or include unredacted secrets or raw stack traces in the main `causeMessage`.
+- **`ToggleRow` / `ChoiceRow`**
+  - **Do:** Use the full-width row as the `48 dp+` touch target with concise `supportingText` explaining side effects (for example keep-awake battery trade-offs).
+  - **Don't:** Make only the tiny `Switch` or `RadioButton` clickable.
+- **`EmptyState`**
+  - **Do:** Show the calm illustration, optional short title, one sentence, and one clear verb CTA (`Add old phone`).
+  - **Don't:** Overload empty states with paragraphs or multiple competing buttons.
+- **`DiagnosticsLog`**
+  - **Do:** Pass only redacted `DiagnosticLogEntry` lines (`SecretRedactor` / `DiagnosticsRingBuffer`) and wire both `Copy` and `Share`.
+  - **Don't:** Feed raw logcat lines containing pairing secrets, PINs, or unredacted keys into `DiagnosticsLog`.
+- **`PinPad`**
+  - **Do:** Use only for optional Unlock helper PIN setup with `secureWindow = true` (`FLAG_SECURE`) and never log or display entered digits.
+  - **Don't:** Expose entered PIN digits in accessibility semantics, logs, or screenshots.
+- **`Hud`**
+  - **Do:** Keep `visible = false` by default in rescue mode and display explicit units (`ms`, `Mbps`) when enabled in settings.
+  - **Don't:** Cover interactive controls or obscure the centre of the mirrored screen.
+- **`ToolboxSheet`**
+  - **Do:** Keep all 7 remote actions (`Back`, `Home`, `Recents`, `Wake`, `ScreenOff`, `Keyboard`, `Screenshot`) with visible labels, `>= 48 dp` touch targets, keyboard focusability, and persisted `savedOffset`.
+  - **Don't:** Replace labelled buttons with unlabelled icon-only micro-buttons.
