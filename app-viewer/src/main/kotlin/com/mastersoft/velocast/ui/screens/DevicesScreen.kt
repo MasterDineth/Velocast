@@ -111,6 +111,7 @@ fun DevicesScreen(
         onCopyDiagnostics = viewModel::onCopyDiagnostics,
         onOpenPrepareCheck = onNavigateToPrepareCheck,
         onOpenUnlockHelper = onNavigateToSettings,
+        onOpenRescueGuide = onNavigateToRescueGuide,
         modifier = modifier
     )
 }
@@ -135,7 +136,8 @@ fun DevicesContent(
     onCopyDiagnostics: () -> Unit,
     onOpenPrepareCheck: (String) -> Unit,
     onOpenUnlockHelper: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onOpenRescueGuide: () -> Unit = {}
 ) {
     Box(modifier = modifier.fillMaxSize()) {
         DevicesBody(
@@ -155,7 +157,8 @@ fun DevicesContent(
             onErrorFix = onErrorFix,
             onCopyDiagnostics = onCopyDiagnostics,
             onOpenPrepareCheck = onOpenPrepareCheck,
-            onOpenUnlockHelper = onOpenUnlockHelper
+            onOpenUnlockHelper = onOpenUnlockHelper,
+            onOpenRescueGuide = onOpenRescueGuide
         )
 
         if (!state.isLoading && state.devices.isNotEmpty()) {
@@ -202,7 +205,8 @@ private fun DevicesBody(
     onErrorFix: (ErrorFixAction) -> Unit,
     onCopyDiagnostics: () -> Unit,
     onOpenPrepareCheck: (String) -> Unit,
-    onOpenUnlockHelper: () -> Unit
+    onOpenUnlockHelper: () -> Unit,
+    onOpenRescueGuide: () -> Unit
 ) {
     when {
         state.isLoading -> DevicesLoadingSkeleton()
@@ -211,12 +215,27 @@ private fun DevicesBody(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center
         ) {
-            EmptyState(
-                title = stringResource(R.string.devices_empty_title),
-                message = stringResource(R.string.devices_empty_message),
-                actionLabel = stringResource(R.string.devices_add_button),
-                onActionClick = onAddDevice
-            )
+            Column(
+                modifier = Modifier.padding(horizontal = Spacing.md),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+            ) {
+                EmptyState(
+                    title = stringResource(R.string.devices_empty_title),
+                    message = stringResource(R.string.devices_empty_message),
+                    actionLabel = stringResource(R.string.devices_add_button),
+                    onActionClick = onAddDevice
+                )
+                TextButton(
+                    onClick = onOpenRescueGuide,
+                    modifier = Modifier.defaultMinSize(
+                        minWidth = Spacing.minTouchTarget,
+                        minHeight = Spacing.minTouchTarget
+                    )
+                ) {
+                    Text(text = stringResource(R.string.devices_open_rescue_guide))
+                }
+            }
         }
 
         widthSizeClass == WindowWidthSizeClass.Expanded -> ExpandedDevicesPane(

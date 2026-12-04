@@ -50,7 +50,7 @@ import java.util.Date
 private const val QR_MATRIX_SIZE_PX = 384
 private val QrDisplaySize = 200.dp
 
-/** Renders a [ViewerErrorUiModel] using `:designsystem`'s [ErrorPanel]. */
+/** Renders a [ViewerErrorUiModel] using `:designsystem`'s [ErrorPanel], always offering Rescue guide. */
 @Composable
 fun ViewerErrorPanel(
     error: ViewerErrorUiModel,
@@ -58,16 +58,35 @@ fun ViewerErrorPanel(
     onCopyDiagnostics: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    ErrorPanel(
-        causeMessage = stringResource(error.causeMessageRes),
-        fixLabel = stringResource(error.fixLabelRes),
-        onFixClick = { onFixAction(error.fixAction) },
-        onCopyDiagnostics = onCopyDiagnostics,
-        modifier = modifier,
-        details = error.details,
-        secondaryActionLabel = error.secondaryLabelRes?.let { stringResource(it) },
-        onSecondaryAction = error.secondaryAction?.let { action -> { onFixAction(action) } }
-    )
+    val hasRescueButton = error.fixAction == ErrorFixAction.OpenRescueGuide ||
+        error.secondaryAction == ErrorFixAction.OpenRescueGuide
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+    ) {
+        ErrorPanel(
+            causeMessage = stringResource(error.causeMessageRes),
+            fixLabel = stringResource(error.fixLabelRes),
+            onFixClick = { onFixAction(error.fixAction) },
+            onCopyDiagnostics = onCopyDiagnostics,
+            details = error.details,
+            secondaryActionLabel = error.secondaryLabelRes?.let { stringResource(it) },
+            onSecondaryAction = error.secondaryAction?.let { action -> { onFixAction(action) } }
+        )
+        if (!hasRescueButton) {
+            TextButton(
+                onClick = { onFixAction(ErrorFixAction.OpenRescueGuide) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(
+                        minWidth = Spacing.minTouchTarget,
+                        minHeight = Spacing.minTouchTarget
+                    )
+            ) {
+                Text(text = stringResource(R.string.error_open_rescue_guide))
+            }
+        }
+    }
 }
 
 /** Applies `WindowManager.LayoutParams.FLAG_SECURE` while sensitive pairing code input is active. */

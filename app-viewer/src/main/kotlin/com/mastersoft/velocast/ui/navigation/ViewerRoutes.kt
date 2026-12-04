@@ -4,12 +4,14 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import com.mastersoft.velocast.R
 import com.mastersoft.velocast.client.DeviceStore
-import com.mastersoft.velocast.designsystem.components.DiagnosticLogEntry
 import com.mastersoft.velocast.designsystem.theme.VeloCastIcons
 import com.mastersoft.velocast.ui.viewmodel.OnboardingGateway
+import com.mastersoft.velocast.ui.viewmodel.ViewerDiagnosticsGateway
+import com.mastersoft.velocast.ui.viewmodel.ViewerMirrorGateway
 import com.mastersoft.velocast.ui.viewmodel.ViewerPairingGateway
 import com.mastersoft.velocast.ui.viewmodel.ViewerPrepareGateway
 import com.mastersoft.velocast.ui.viewmodel.ViewerSessionGateway
+import com.mastersoft.velocast.ui.viewmodel.ViewerSettingsGateway
 import kotlinx.serialization.Serializable
 
 /** Pairing method choices presented inside the Add Old Phone wizard. */
@@ -19,7 +21,7 @@ enum class PairingOption {
     USB
 }
 
-/** Type-safe Compose Navigation destinations for `:app-viewer` (`S13A`). */
+/** Type-safe Compose Navigation destinations for `:app-viewer` (`S13A`, `S13B`). */
 @Serializable
 data object OnboardingRoute
 
@@ -80,7 +82,8 @@ data class ViewerAppDependencies(
     val sessionGateway: ViewerSessionGateway,
     val pairingGateway: ViewerPairingGateway,
     val prepareGateway: ViewerPrepareGateway,
-    val diagnosticEntriesProvider: () -> List<DiagnosticLogEntry> = { emptyList() },
-    val onOpenMirrorSurface: (String) -> Unit = {},
-    val onShareDiagnostics: (List<DiagnosticLogEntry>) -> Unit = {}
+    val mirrorGateway: ViewerMirrorGateway,
+    val settingsGateway: ViewerSettingsGateway,
+    val diagnosticsGateway: ViewerDiagnosticsGateway,
+    val appVersion: String = "2.0.0"
 )

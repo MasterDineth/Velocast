@@ -34,23 +34,26 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.mastersoft.velocast.R
 import com.mastersoft.velocast.client.CoordinatorState
-import com.mastersoft.velocast.ui.error.ErrorFixAction
 import com.mastersoft.velocast.ui.screens.AddDeviceScreen
 import com.mastersoft.velocast.ui.screens.ConnectingScreen
 import com.mastersoft.velocast.ui.screens.DeviceDetailsScreen
 import com.mastersoft.velocast.ui.screens.DevicesScreen
 import com.mastersoft.velocast.ui.screens.DiagnosticsScreen
+import com.mastersoft.velocast.ui.screens.MirrorViewerScreen
 import com.mastersoft.velocast.ui.screens.OnboardingScreen
 import com.mastersoft.velocast.ui.screens.PrepareCheckScreen
 import com.mastersoft.velocast.ui.screens.RescueGuideScreen
 import com.mastersoft.velocast.ui.screens.SettingsScreen
-import com.mastersoft.velocast.ui.screens.ViewerBridgeScreen
 import com.mastersoft.velocast.ui.viewmodel.AddDeviceViewModel
+import com.mastersoft.velocast.ui.viewmodel.ConnectingViewModel
 import com.mastersoft.velocast.ui.viewmodel.DeviceDetailsViewModel
 import com.mastersoft.velocast.ui.viewmodel.DevicesViewModel
+import com.mastersoft.velocast.ui.viewmodel.DiagnosticsViewModel
+import com.mastersoft.velocast.ui.viewmodel.MirrorViewerViewModel
 import com.mastersoft.velocast.ui.viewmodel.OnboardingViewModel
 import com.mastersoft.velocast.ui.viewmodel.PrepareCheckViewModel
-import kotlinx.coroutines.CoroutineScope
+import com.mastersoft.velocast.ui.viewmodel.RescueGuideViewModel
+import com.mastersoft.velocast.ui.viewmodel.SettingsViewModel
 import kotlinx.coroutines.launch
 
 /** Top-level Compose Navigation graph and adaptive window-size shell for `:app-viewer`. */
@@ -65,23 +68,27 @@ fun ViewerNavHost(
     val backStackEntry by navController.currentBackStackEntryAsState()
     val destination = backStackEntry?.destination
     val isTopLevel = destination.isTopLevelDestination()
-    val showTopBar = destination != null && !destination.hasRoute<OnboardingRoute>()
+    val isMirrorViewer = destination?.hasRoute<ViewerRoute>() == true
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val copiedMessage = stringResource(R.string.diagnostics_copied_feedback)
-
+    val showMessage: (String) -> Unit = { message ->
+        scope.launch { snackbarHostState.showSnackbar(message) }
+    }
     val notifyDiagnosticsCopied: () -> Unit = {
         dependencies.sessionGateway.copyDiagnostics()
-        scope.launch { snackbarHostState.showSnackbar(copiedMessage) }
+        showMessage(copiedMessage)
     }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        contentWindowInsets = WindowInsets.safeDrawing,
+        contentWindowInsets = if (isMirrorViewer) WindowInsets(0) else WindowInsets.safeDrawing,
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
-            if (showTopBar) {
+            if (destination != null && !destination.hasRoute<OnboardingRoute>() &&
+                !isMirrorViewer
+            ) {
                 ViewerTopBar(
                     title = resolveTopBarTitle(destination, context),
                     canNavigateBack = !isTopLevel,
@@ -91,19 +98,13 @@ fun ViewerNavHost(
         },
         bottomBar = {
             if (isTopLevel && windowSizeClass.widthSizeClass == WindowWidthSizeClass.Compact) {
-                ViewerBottomBar(
-                    destination = destination,
-                    onSelectTab = { tab -> navigateTopLevel(navController, tab) }
-                )
+                ViewerBottomBar(destination) { navigateTopLevel(navController, it) }
             }
         }
     ) { innerPadding ->
         Row(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
             if (isTopLevel && windowSizeClass.widthSizeClass != WindowWidthSizeClass.Compact) {
-                ViewerNavigationRail(
-                    destination = destination,
-                    onSelectTab = { tab -> navigateTopLevel(navController, tab) }
-                )
+                ViewerNavigationRail(destination) { navigateTopLevel(navController, it) }
             }
             Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
                 ViewerNavGraph(
@@ -111,6 +112,7 @@ fun ViewerNavHost(
                     startDestination = startDestination,
                     widthSizeClass = windowSizeClass.widthSizeClass,
                     dependencies = dependencies,
+                    onShowMessage = showMessage,
                     onNotifyDiagnosticsCopied = notifyDiagnosticsCopied
                 )
             }
@@ -124,13 +126,12 @@ private fun ViewerNavGraph(
     startDestination: Any,
     widthSizeClass: WindowWidthSizeClass,
     dependencies: ViewerAppDependencies,
+    onShowMessage: (String) -> Unit,
     onNotifyDiagnosticsCopied: () -> Unit
 ) {
     val coordinatorState by dependencies.sessionGateway.coordinatorState
         .collectAsStateWithLifecycle()
-    val autoConnectEnabled by dependencies.sessionGateway.autoConnectEnabled
-        .collectAsStateWithLifecycle()
-    val scope = rememberCoroutineScope()
+    val copiedMessage = stringResource(R.string.diagnostics_copied_feedback)
 
     LaunchedEffect(coordinatorState) {
         val active = coordinatorState as? CoordinatorState.Active ?: return@LaunchedEffect
@@ -159,15 +160,13 @@ private fun ViewerNavGraph(
         connectingAndViewerDestinations(
             navController = navController,
             dependencies = dependencies,
-            coordinatorState = coordinatorState,
-            scope = scope,
+            onShowMessage = onShowMessage,
             onNotifyDiagnosticsCopied = onNotifyDiagnosticsCopied
         )
         utilityDestinations(
             navController = navController,
             dependencies = dependencies,
-            autoConnectEnabled = autoConnectEnabled,
-            onNotifyDiagnosticsCopied = onNotifyDiagnosticsCopied
+            onShowCopiedSnackbar = { onShowMessage(copiedMessage) }
         )
     }
 }
@@ -298,50 +297,62 @@ private fun NavGraphBuilder.prepareAndDetailsDestinations(
 private fun NavGraphBuilder.connectingAndViewerDestinations(
     navController: NavHostController,
     dependencies: ViewerAppDependencies,
-    coordinatorState: CoordinatorState,
-    scope: CoroutineScope,
+    onShowMessage: (String) -> Unit,
     onNotifyDiagnosticsCopied: () -> Unit
 ) {
     composable<ConnectingRoute> { entry ->
         val route = entry.toRoute<ConnectingRoute>()
-        val deviceName = dependencies.deviceStore.get(route.deviceId)?.displayName
-            ?: stringResource(R.string.devices_unknown_model)
+        val vm: ConnectingViewModel = viewModel(
+            factory = singleFactory {
+                ConnectingViewModel(
+                    deviceId = route.deviceId,
+                    deviceStore = dependencies.deviceStore,
+                    sessionGateway = dependencies.sessionGateway
+                )
+            }
+        )
         ConnectingScreen(
-            deviceName = deviceName,
-            coordinatorState = coordinatorState,
-            onStreamingReady = {
-                navController.navigate(ViewerRoute(route.deviceId)) {
+            viewModel = vm,
+            onStreamingReady = { deviceId ->
+                navController.navigate(ViewerRoute(deviceId)) {
                     popUpTo<ConnectingRoute> { inclusive = true }
                 }
             },
-            onCancel = {
-                scope.launch { dependencies.sessionGateway.disconnect() }
-                navController.popBackStack()
+            onReturnToDevices = {
+                navController.popBackStack(DevicesRoute, inclusive = false)
             },
-            onErrorFix = { action ->
-                handleConnectingErrorFix(
-                    action = action,
-                    deviceId = route.deviceId,
-                    navController = navController,
-                    dependencies = dependencies,
-                    scope = scope,
-                    onNotifyDiagnosticsCopied = onNotifyDiagnosticsCopied
-                )
+            onNavigateToRescueGuide = { navController.navigate(RescueGuideRoute) },
+            onNavigateToAddDevice = { option ->
+                navController.navigate(AddDeviceRoute(option.name))
             },
-            onCopyDiagnostics = onNotifyDiagnosticsCopied
+            onNavigateToSettings = { navigateTopLevel(navController, TopLevelTab.Settings) },
+            onShowDiagnosticsCopied = onNotifyDiagnosticsCopied
         )
     }
     composable<ViewerRoute> { entry ->
         val route = entry.toRoute<ViewerRoute>()
-        val deviceName = dependencies.deviceStore.get(route.deviceId)?.displayName
-            ?: stringResource(R.string.devices_unknown_model)
-        ViewerBridgeScreen(
-            deviceName = deviceName,
-            onOpenMirrorSurface = { dependencies.onOpenMirrorSurface(route.deviceId) },
-            onDisconnect = {
-                scope.launch { dependencies.sessionGateway.disconnect() }
-                navController.popBackStack(DevicesRoute, inclusive = false)
+        val vm: MirrorViewerViewModel = viewModel(
+            factory = singleFactory {
+                MirrorViewerViewModel(
+                    deviceId = route.deviceId,
+                    deviceStore = dependencies.deviceStore,
+                    mirrorGateway = dependencies.mirrorGateway,
+                    copyDiagnosticsAction = { dependencies.sessionGateway.copyDiagnostics() }
+                )
             }
+        )
+        MirrorViewerScreen(
+            viewModel = vm,
+            onReturnToDevices = {
+                navController.popBackStack(DevicesRoute, inclusive = false)
+            },
+            onNavigateToRescueGuide = { navController.navigate(RescueGuideRoute) },
+            onNavigateToSettings = { navigateTopLevel(navController, TopLevelTab.Settings) },
+            onNavigateToAddDevice = { option ->
+                navController.navigate(AddDeviceRoute(option.name))
+            },
+            onShowMessage = onShowMessage,
+            onShowDiagnosticsCopied = onNotifyDiagnosticsCopied
         )
     }
 }
@@ -349,61 +360,48 @@ private fun NavGraphBuilder.connectingAndViewerDestinations(
 private fun NavGraphBuilder.utilityDestinations(
     navController: NavHostController,
     dependencies: ViewerAppDependencies,
-    autoConnectEnabled: Boolean,
-    onNotifyDiagnosticsCopied: () -> Unit
+    onShowCopiedSnackbar: () -> Unit
 ) {
     composable<RescueGuideRoute> {
+        val vm: RescueGuideViewModel = viewModel(factory = singleFactory { RescueGuideViewModel() })
         RescueGuideScreen(
-            onPairWithUsb = { navController.navigate(AddDeviceRoute(PairingOption.USB.name)) }
+            viewModel = vm,
+            onPairWithUsb = { navController.navigate(AddDeviceRoute(PairingOption.USB.name)) },
+            onOpenAddDevice = { navController.navigate(AddDeviceRoute()) },
+            onOpenDevices = { navigateTopLevel(navController, TopLevelTab.Devices) }
         )
     }
     composable<SettingsRoute> {
+        val vm: SettingsViewModel = viewModel(
+            factory = singleFactory {
+                SettingsViewModel(
+                    deviceStore = dependencies.deviceStore,
+                    settingsGateway = dependencies.settingsGateway,
+                    appVersion = dependencies.appVersion
+                )
+            }
+        )
         SettingsScreen(
-            autoConnectEnabled = autoConnectEnabled,
-            onAutoConnectChanged = dependencies.sessionGateway::setAutoConnectEnabled,
+            viewModel = vm,
             onReopenOnboarding = { navController.navigate(OnboardingRoute) },
             onOpenDiagnostics = { navController.navigate(DiagnosticsRoute) }
         )
     }
     composable<DiagnosticsRoute> {
-        DiagnosticsScreen(
-            entries = dependencies.diagnosticEntriesProvider(),
-            onCopy = { onNotifyDiagnosticsCopied() },
-            onShare = dependencies.onShareDiagnostics
+        val vm: DiagnosticsViewModel = viewModel(
+            factory = singleFactory {
+                DiagnosticsViewModel(diagnosticsGateway = dependencies.diagnosticsGateway)
+            }
         )
-    }
-}
-
-private fun handleConnectingErrorFix(
-    action: ErrorFixAction,
-    deviceId: String,
-    navController: NavHostController,
-    dependencies: ViewerAppDependencies,
-    scope: CoroutineScope,
-    onNotifyDiagnosticsCopied: () -> Unit
-) {
-    when (action) {
-        ErrorFixAction.OpenRescueGuide -> navController.navigate(RescueGuideRoute)
-
-        ErrorFixAction.ConnectUsb ->
-            navController.navigate(AddDeviceRoute(PairingOption.USB.name))
-
-        ErrorFixAction.OpenAddDevice -> navController.navigate(AddDeviceRoute())
-
-        ErrorFixAction.Retry -> dependencies.sessionGateway.retryNow()
-
-        ErrorFixAction.CopyDiagnostics -> onNotifyDiagnosticsCopied()
-
-        ErrorFixAction.OpenUnlockHelper ->
-            navigateTopLevel(navController, TopLevelTab.Settings)
-
-        ErrorFixAction.WakeDevice ->
-            scope.launch { dependencies.sessionGateway.wakeDevice(deviceId) }
-
-        ErrorFixAction.GiveUp -> {
-            scope.launch { dependencies.sessionGateway.disconnect() }
-            navController.popBackStack()
-        }
+        DiagnosticsScreen(
+            viewModel = vm,
+            onShowCopiedFeedback = onShowCopiedSnackbar,
+            onNavigateToRescueGuide = { navController.navigate(RescueGuideRoute) },
+            onNavigateToAddDevice = { option ->
+                navController.navigate(AddDeviceRoute(option.name))
+            },
+            onNavigateToSettings = { navigateTopLevel(navController, TopLevelTab.Settings) }
+        )
     }
 }
 

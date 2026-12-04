@@ -16,6 +16,7 @@ import com.mastersoft.velocast.client.ConnectionLaunchSource
 import com.mastersoft.velocast.client.CoordinatorState
 import com.mastersoft.velocast.client.Device
 import com.mastersoft.velocast.client.InMemoryDeviceStore
+import com.mastersoft.velocast.client.ServerEndpoint
 import com.mastersoft.velocast.client.SessionState
 import com.mastersoft.velocast.designsystem.theme.VeloCastTheme
 import com.mastersoft.velocast.launcher.adb.AdbByteStream
@@ -28,6 +29,10 @@ import com.mastersoft.velocast.launcher.adb.AdbKeyIdentity
 import com.mastersoft.velocast.launcher.adb.AdbPairingResult
 import com.mastersoft.velocast.launcher.adb.AdbQrPayload
 import com.mastersoft.velocast.launcher.adb.AdbShellResult
+import com.mastersoft.velocast.protocol.Features
+import com.mastersoft.velocast.protocol.HkdfAuthenticator
+import com.mastersoft.velocast.protocol.ProtocolV2
+import com.mastersoft.velocast.protocol.SessionSecrets
 import com.mastersoft.velocast.ui.navigation.DevicesRoute
 import com.mastersoft.velocast.ui.navigation.OnboardingRoute
 import com.mastersoft.velocast.ui.navigation.ViewerAppDependencies
@@ -55,13 +60,19 @@ class ViewerNavigationTest {
         onboardingGateway: FakeOnboardingGateway = FakeOnboardingGateway(),
         sessionGateway: FakeViewerSessionGateway = FakeViewerSessionGateway(),
         pairingGateway: FakeViewerPairingGateway = FakeViewerPairingGateway(),
-        prepareGateway: FakeViewerPrepareGateway = FakeViewerPrepareGateway()
+        prepareGateway: FakeViewerPrepareGateway = FakeViewerPrepareGateway(),
+        mirrorGateway: FakeViewerMirrorGateway = FakeViewerMirrorGateway(sessionGateway),
+        settingsGateway: FakeViewerSettingsGateway = FakeViewerSettingsGateway(),
+        diagnosticsGateway: FakeViewerDiagnosticsGateway = FakeViewerDiagnosticsGateway()
     ): ViewerAppDependencies = ViewerAppDependencies(
         deviceStore = store,
         onboardingGateway = onboardingGateway,
         sessionGateway = sessionGateway,
         pairingGateway = pairingGateway,
-        prepareGateway = prepareGateway
+        prepareGateway = prepareGateway,
+        mirrorGateway = mirrorGateway,
+        settingsGateway = settingsGateway,
+        diagnosticsGateway = diagnosticsGateway
     )
 
     @Test
@@ -105,7 +116,7 @@ class ViewerNavigationTest {
 
         composeRule.onNodeWithText("Guide").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("Pair with USB cable").assertIsDisplayed()
+        composeRule.onNodeWithText("Find your situation").assertIsDisplayed()
 
         composeRule.onNodeWithText("Settings").performClick()
         composeRule.waitForIdle()
@@ -114,6 +125,38 @@ class ViewerNavigationTest {
         composeRule.onNodeWithText("Devices").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("No old phones yet").assertIsDisplayed()
+    }
+
+    @Test
+    fun rescueGuideIsReachableFromHomeEmptyStateAndAddDevice() {
+        val pairingGateway = FakeViewerPairingGateway().apply {
+            qrHandler = { CompletableDeferred<Device>().await() }
+        }
+        val deps = testDependencies(pairingGateway = pairingGateway)
+        val compactSize = WindowSizeClass.calculateFromSize(DpSize(412.dp, 915.dp))
+
+        composeRule.setContent {
+            VeloCastTheme(reduceMotion = true) {
+                ViewerNavHost(
+                    windowSizeClass = compactSize,
+                    dependencies = deps,
+                    startDestination = DevicesRoute
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Screen already broken? Open Rescue guide").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Find your situation").assertIsDisplayed()
+
+        composeRule.onNodeWithText("Devices").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Add old phone").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Old phone screen already broken? Open Rescue guide")
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Find your situation").assertIsDisplayed()
     }
 
     @Test
@@ -196,33 +239,56 @@ class ViewerNavigationTest {
     }
 
     @Test
-    fun activeCoordinatorStateAutoNavigatesFromDevicesToConnecting() {
+    fun activeCoordinatorStateNavigatesFromConnectingToViewerAndDisconnects() {
         val store = InMemoryDeviceStore()
         val device = sampleDevice(id = "dev-qs", displayName = "Tile Pixel")
         store.upsert(device)
         val sessionGateway = FakeViewerSessionGateway()
         val deps = testDependencies(store = store, sessionGateway = sessionGateway)
         val compactSize = WindowSizeClass.calculateFromSize(DpSize(412.dp, 915.dp))
+        val secret = SessionSecrets.generate()
+        val auth = HkdfAuthenticator(secret)
+        val endpoint = ServerEndpoint("127.0.0.1", ProtocolV2.DEFAULT_PORT, auth)
 
-        composeRule.setContent {
-            VeloCastTheme(reduceMotion = true) {
-                ViewerNavHost(
-                    windowSizeClass = compactSize,
-                    dependencies = deps,
-                    startDestination = DevicesRoute
-                )
+        try {
+            composeRule.setContent {
+                VeloCastTheme(reduceMotion = true) {
+                    ViewerNavHost(
+                        windowSizeClass = compactSize,
+                        dependencies = deps,
+                        startDestination = DevicesRoute
+                    )
+                }
             }
+
+            composeRule.waitForIdle()
+            sessionGateway.mutableCoordinatorState.value = CoordinatorState.Active(
+                device = device,
+                sessionState = SessionState.Connecting(targetId = device.id),
+                launchSource = ConnectionLaunchSource.QUICK_SETTINGS_TILE
+            )
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("Connecting to Tile Pixel").assertIsDisplayed()
+
+            sessionGateway.mutableCoordinatorState.value = CoordinatorState.Active(
+                device = device,
+                sessionState = SessionState.Streaming(
+                    endpoint = endpoint,
+                    negotiatedVersion = ProtocolV2.VERSION,
+                    negotiatedFeatures = Features.SECURE_CHANNEL
+                ),
+                launchSource = ConnectionLaunchSource.QUICK_SETTINGS_TILE
+            )
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("Controls").assertIsDisplayed().performClick()
+            composeRule.onNodeWithText("Disconnect").performClick()
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithText("Tile Pixel").assertIsDisplayed()
+        } finally {
+            secret.fill(0)
+            auth.close()
         }
-
-        composeRule.waitForIdle()
-        sessionGateway.mutableCoordinatorState.value = CoordinatorState.Active(
-            device = device,
-            sessionState = SessionState.Connecting(targetId = device.id),
-            launchSource = ConnectionLaunchSource.QUICK_SETTINGS_TILE
-        )
-        composeRule.waitForIdle()
-
-        composeRule.onNodeWithText("Connecting to Tile Pixel").assertIsDisplayed()
     }
 
     @Test

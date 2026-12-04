@@ -1,15 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">VeloCast</string>
-    <string name="connect_title">VeloCast</string>
-    <string name="connect_subtitle">Low-latency H.264 TCP mirroring</string>
-    <string name="label_host_ip">HOST IP ADDRESS</string>
-    <string name="label_port">TCP PORT</string>
-    <string name="label_bitrate">BITRATE</string>
-    <string name="label_fps">TARGET FPS</string>
     <string name="action_connect">Connect</string>
     <string name="settings_title">Settings</string>
-    <string name="settings_back">Back</string>
     <string name="shortcut_connect_short">Connect</string>
     <string name="shortcut_connect_long">Connect to last device</string>
     <string name="qs_tile_label">VeloCast</string>
@@ -25,8 +18,6 @@
     <string name="notification_session_failed">Connection failed: %1$s</string>
     <string name="notification_action_disconnect">Disconnect</string>
     <string name="notification_action_retry_now">Retry now</string>
-    <string name="chooser_devices_prompt">%1$d saved devices ready — select one in device list</string>
-    <string name="no_devices_prompt">No paired devices saved yet</string>
 
     <!-- Bottom navigation tab label for saved old phones. -->
     <string name="nav_tab_devices">Devices</string>
@@ -263,41 +254,323 @@
     <!-- Connecting screen title; %1$s is the old phone name. -->
     <string name="connecting_title">Connecting to %1$s</string>
     <!-- Connecting step 1. -->
-    <string name="connecting_step_found">Finding old phone</string>
+    <string name="connecting_step_found">Device found</string>
     <!-- Connecting step 2. -->
-    <string name="connecting_step_authenticated">Authenticating</string>
+    <string name="connecting_step_authenticated">Authenticated</string>
     <!-- Connecting step 3. -->
     <string name="connecting_step_starting">Starting mirror</string>
     <!-- Connecting step 4. -->
     <string name="connecting_step_waking">Waking screen</string>
+    <!-- Rescue guide button shown under every ErrorPanel when not already the primary or secondary fix. -->
+    <string name="error_open_rescue_guide">Open Rescue guide</string>
 
-    <!-- Mirror viewer bridge title; %1$s is the old phone name. -->
+    <!-- Mirror viewer screen title; %1$s is the old phone name. -->
     <string name="viewer_title">Mirroring %1$s</string>
-    <!-- Mirror viewer bridge button to open the live video surface. -->
-    <string name="viewer_open_surface">Open mirror view</string>
+    <!-- Floating button label to show or hide the remote toolbox sheet. -->
+    <string name="viewer_controls_button">Controls</string>
+    <!-- Content description for the floating controls button. -->
+    <string name="viewer_controls_content_description">Toggle mirror controls toolbox</string>
+    <!-- Content description for the live mirrored display surface. -->
+    <string name="viewer_surface_content_description">Live mirrored screen of %1$s</string>
+    <!-- Live region announcement when mirror stream is connected. -->
+    <string name="viewer_announcement_connected">Connected to %1$s</string>
+    <!-- Banner message when the old phone display is off while streaming continues. -->
+    <string name="viewer_banner_screen_off">Old phone screen is off.</string>
+    <!-- Banner button to wake the old phone display. -->
+    <string name="viewer_action_wake">Wake</string>
+    <!-- Banner message when the old phone is at the lock screen. -->
+    <string name="viewer_banner_locked">Old phone is locked. Type your PIN with the keyboard.</string>
+    <!-- Banner message when the single automatic unlock attempt left the phone locked. -->
+    <string name="viewer_banner_locked_after_attempt">Automatic unlock did not unlock the old phone. Type your PIN or check Unlock helper.</string>
+    <!-- Banner button to open the keyboard and paste sheet. -->
+    <string name="viewer_action_type_pin">Type PIN</string>
+    <!-- Banner button to open Unlock helper settings. -->
+    <string name="viewer_action_unlock_helper">Unlock helper</string>
+    <!-- Reconnecting overlay title; %1$d is the attempt number. -->
+    <string name="viewer_reconnecting_title">Reconnecting (attempt %1$d)</string>
+    <!-- Reconnecting overlay countdown; %1$d is seconds until next attempt. -->
+    <string name="viewer_reconnecting_countdown">Trying again in %1$d s.</string>
+    <!-- Reconnecting overlay message while an immediate retry is in progress. -->
+    <string name="viewer_reconnecting_trying">Trying to reconnect now…</string>
+    <!-- Paused overlay title when the mirror viewer moves to the background. -->
+    <string name="viewer_paused_title">Mirror paused</string>
+    <!-- Paused overlay supporting text. -->
+    <string name="viewer_paused_body">Video and touch are paused while VeloCast is in the background.</string>
+    <!-- Resume button label on Paused overlay. -->
+    <string name="viewer_action_resume">Resume</string>
     <!-- Disconnect button label. -->
     <string name="action_disconnect">Disconnect</string>
+    <!-- Button to return to the Devices screen from a fatal mirror error. -->
+    <string name="viewer_action_return_devices">Back to devices</string>
+    <!-- Keyboard and paste sheet title. -->
+    <string name="viewer_keyboard_title">Type &amp; paste</string>
+    <!-- Text field label inside the keyboard and paste sheet. -->
+    <string name="viewer_keyboard_input_label">Text to send to old phone</string>
+    <!-- Button to type the entered text on the old phone. -->
+    <string name="viewer_keyboard_send">Send text</string>
+    <!-- Button to send an Enter key press to the old phone. -->
+    <string name="viewer_keyboard_enter">Enter</string>
+    <!-- Button to send a Backspace key press to the old phone. -->
+    <string name="viewer_keyboard_backspace">Backspace</string>
+    <!-- Button to paste the viewer phone clipboard directly onto the old phone. -->
+    <string name="viewer_keyboard_paste_clipboard">Paste from this phone</string>
+    <!-- Button to close a sheet or overlay. -->
+    <string name="action_close">Close</string>
+    <!-- Feedback shown when a screenshot is saved; %1$s is the save location. -->
+    <string name="viewer_screenshot_saved">Screenshot saved to %1$s</string>
+    <!-- Feedback shown when a screenshot fails; %1$s is the reason. -->
+    <string name="viewer_screenshot_failed">Could not save screenshot: %1$s</string>
+    <!-- Feedback shown when the viewer clipboard is empty on paste. -->
+    <string name="viewer_clipboard_empty">This phone clipboard is empty.</string>
 
     <!-- Rescue guide screen title. -->
     <string name="rescue_guide_title">Rescue guide</string>
     <!-- Rescue guide overview sentence. -->
-    <string name="rescue_guide_intro">If your old phone screen or touch stopped working before setup, connect a USB mouse or keyboard with an OTG adapter to turn on debugging once.</string>
+    <string name="rescue_guide_intro">Follow the quick check below to pick the fastest way to reach your old phone, even if its screen or touch stopped working.</string>
     <!-- Rescue guide primary action to pair via USB cable. -->
     <string name="rescue_guide_pair_usb">Pair with USB cable</string>
+    <!-- Rescue guide secondary CTA from Home empty state. -->
+    <string name="devices_open_rescue_guide">Screen already broken? Open Rescue guide</string>
+    <!-- Decision flow card heading. -->
+    <string name="rescue_flow_title">Find your situation</string>
+    <!-- Decision flow step 1 question. -->
+    <string name="rescue_q_screen_visible">Can you still see the old phone screen?</string>
+    <!-- Decision flow step 2 (screen visible) question. -->
+    <string name="rescue_q_touch_works">Does touch still work on the old phone?</string>
+    <!-- Decision flow step 3 (touch broken) question. -->
+    <string name="rescue_q_debugging_on">Was USB or Wireless debugging turned on before touch broke?</string>
+    <!-- Decision flow step 2 (screen black) question. -->
+    <string name="rescue_q_already_prepared">Was the old phone already paired and prepared while the screen worked?</string>
+    <!-- Decision flow Yes button. -->
+    <string name="rescue_answer_yes">Yes</string>
+    <!-- Decision flow No button. -->
+    <string name="rescue_answer_no">No</string>
+    <!-- Decision flow Back button. -->
+    <string name="rescue_flow_back">Back</string>
+    <!-- Decision flow Start over button. -->
+    <string name="rescue_flow_reset">Start over</string>
+    <!-- Outcome title when screen and touch still work. -->
+    <string name="rescue_outcome_prepare_title">Pair and prepare now</string>
+    <!-- Outcome body when screen and touch still work. -->
+    <string name="rescue_outcome_prepare_body">Your old phone can be paired normally. Finish Prepare check so future rescues need zero taps on the old phone.</string>
+    <!-- Outcome CTA when screen and touch still work. -->
+    <string name="rescue_outcome_prepare_cta">Add old phone</string>
+    <!-- Outcome title when screen is visible, touch is broken, and debugging is already on. -->
+    <string name="rescue_outcome_usb_title">Connect with a USB cable</string>
+    <!-- Outcome body when debugging is already on. -->
+    <string name="rescue_outcome_usb_body">Plug a USB OTG cable between both phones. You can mirror and control the old phone right away.</string>
+    <!-- Outcome title when screen is visible, touch is broken, and debugging is off. -->
+    <string name="rescue_outcome_otg_title">Use a USB mouse with OTG</string>
+    <!-- Outcome body for the OTG-mouse path. -->
+    <string name="rescue_outcome_otg_body">Follow the 4-step OTG-mouse walk-through below to enable USB debugging once, then connect with a USB cable.</string>
+    <!-- Outcome title when screen is black and phone was already prepared. -->
+    <string name="rescue_outcome_prepared_title">Connect from Devices</string>
+    <!-- Outcome body when screen is black and phone was already prepared. -->
+    <string name="rescue_outcome_prepared_body">Android still renders the screen in memory. Open Devices and tap Connect, or plug in a USB cable if the phone restarted.</string>
+    <!-- Outcome CTA to open Devices. -->
+    <string name="rescue_outcome_prepared_cta">Go to Devices</string>
+    <!-- Outcome title when screen is black and phone was never prepared. -->
+    <string name="rescue_outcome_limits_title">Limited options without prior setup</string>
+    <!-- Outcome body when screen is black and phone was never prepared. -->
+    <string name="rescue_outcome_limits_body">VeloCast cannot turn on debugging if the screen is dark and setup was not done earlier. Review the honest limits below.</string>
+    <!-- OTG-mouse walk-through section title. -->
+    <string name="rescue_otg_section_title">OTG-mouse walk-through</string>
+    <!-- OTG step 1 title. -->
+    <string name="rescue_otg_step1_title">1. Plug in an OTG adapter and USB mouse</string>
+    <!-- OTG step 1 body. -->
+    <string name="rescue_otg_step1_body">Connect any standard wired or 2.4 GHz USB mouse to the old phone through a USB OTG adapter. A mouse pointer appears on the screen.</string>
+    <!-- OTG step 2 title. -->
+    <string name="rescue_otg_step2_title">2. Unlock and turn on Developer options</string>
+    <!-- OTG step 2 body. -->
+    <string name="rescue_otg_step2_body">Click to unlock the phone, open Settings, About phone, and click Build number 7 times until Developer options unlocks.</string>
+    <!-- OTG step 3 title. -->
+    <string name="rescue_otg_step3_title">3. Turn on USB debugging</string>
+    <!-- OTG step 3 body. -->
+    <string name="rescue_otg_step3_body">Open Settings, System, Developer options and turn on USB debugging (and Disable ADB authorisation timeout if shown).</string>
+    <!-- OTG step 4 title. -->
+    <string name="rescue_otg_step4_title">4. Swap to the viewer USB cable</string>
+    <!-- OTG step 4 body. -->
+    <string name="rescue_otg_step4_body">Unplug the mouse, connect both phones with a USB cable, and tap Pair with USB cable below.</string>
+    <!-- Honest limits section heading. -->
+    <string name="rescue_limits_section_title">Honest limits</string>
+    <!-- Honest limit 1. -->
+    <string name="rescue_limit_black_unprepared">Black screen without prior setup: VeloCast cannot enable debugging blindly. Try a USB-C HDMI adapter, TalkBack with a USB keyboard, or screen repair.</string>
+    <!-- Honest limit 2. -->
+    <string name="rescue_limit_secure_lock">Secure lock after reboot: Android delays background apps until the first unlock. Enter the PIN with a USB keyboard or enable the optional Unlock helper once connected.</string>
+    <!-- Honest limit 3. -->
+    <string name="rescue_limit_ghost_touch">Ghost or random touches: Software cannot filter hardware digitiser touches. Removing a cracked screen protector or restarting may reduce noise.</string>
+    <!-- Honest limit 4. -->
+    <string name="rescue_limit_flag_secure">Protected windows: Banking apps and password fields marked secure capture as black on Android.</string>
+    <!-- Honest limit 5. -->
+    <string name="rescue_limit_dead_boot">Phone will not boot or charge: Hardware repair or data recovery service is required first.</string>
 
     <!-- Settings screen auto-connect toggle title. -->
     <string name="settings_auto_connect_title">Auto-connect on launch</string>
     <!-- Settings screen auto-connect toggle supporting text. -->
     <string name="settings_auto_connect_subtitle">Connect automatically to your last ready old phone when opening VeloCast.</string>
+    <!-- Settings toggle title for keeping the old phone screen awake during sessions. -->
+    <string name="settings_keep_awake_title">Keep old phone awake</string>
+    <!-- Settings toggle supporting text explaining battery and wake behaviour. -->
+    <string name="settings_keep_awake_subtitle">Keep the old phone screen from timing out while mirroring. Uses more battery when unplugged.</string>
+    <!-- Settings section heading for stream quality. -->
+    <string name="settings_quality_title">Stream quality</string>
+    <!-- Settings supporting text for stream quality choices. -->
+    <string name="settings_quality_subtitle">Choose resolution and bitrate balance for the mirror stream.</string>
+    <!-- Quality option: Auto. -->
+    <string name="settings_quality_auto_label">Auto</string>
+    <!-- Quality option supporting text for Auto. -->
+    <string name="settings_quality_auto_desc">Native resolution at 8 Mbps, 60 FPS.</string>
+    <!-- Quality option: Balanced. -->
+    <string name="settings_quality_balanced_label">Balanced</string>
+    <!-- Quality option supporting text for Balanced. -->
+    <string name="settings_quality_balanced_desc">75%% scale at 6 Mbps for steadier Wi-Fi.</string>
+    <!-- Quality option: Max. -->
+    <string name="settings_quality_max_label">Max</string>
+    <!-- Quality option supporting text for Max. -->
+    <string name="settings_quality_max_desc">Native resolution at 16 Mbps for sharpest text.</string>
+    <!-- Settings section heading for mirror overlay & HUD. -->
+    <string name="settings_overlay_section">Mirror overlay</string>
+    <!-- Settings toggle title for optional HUD. -->
+    <string name="settings_hud_title">Show performance HUD</string>
+    <!-- Settings toggle supporting text for optional HUD. -->
+    <string name="settings_hud_subtitle">Off by default so nothing covers the old phone screen.</string>
+    <!-- Settings choice title for HUD corner placement. -->
+    <string name="settings_hud_corner_title">HUD corner</string>
+    <!-- HUD corner option: Top left. -->
+    <string name="settings_hud_corner_top_start">Top left</string>
+    <!-- HUD corner option: Top right. -->
+    <string name="settings_hud_corner_top_end">Top right</string>
+    <!-- HUD corner option: Bottom left. -->
+    <string name="settings_hud_corner_bottom_start">Bottom left</string>
+    <!-- HUD corner option: Bottom right. -->
+    <string name="settings_hud_corner_bottom_end">Bottom right</string>
+    <!-- Settings telemetry card header when a session is actively streaming. -->
+    <string name="settings_telemetry_live_title">Live session</string>
+    <!-- Settings telemetry card header when no session has run yet (FUN-12). -->
+    <string name="settings_telemetry_preview_title">Preview — no session data yet</string>
+    <!-- Telemetry metric label: latency. -->
+    <string name="settings_telemetry_latency_label">Latency</string>
+    <!-- Telemetry metric label: frame rate. -->
+    <string name="settings_telemetry_fps_label">Frame rate</string>
+    <!-- Telemetry metric label: bitrate. -->
+    <string name="settings_telemetry_bitrate_label">Bitrate</string>
+    <!-- Telemetry placeholder value when no live reading exists. -->
+    <string name="settings_telemetry_dash">--</string>
+    <!-- Live telemetry latency value formatted in ms. -->
+    <string name="settings_telemetry_ms_value">%1$d ms</string>
+    <!-- Live telemetry FPS value. -->
+    <string name="settings_telemetry_fps_value">%1$d FPS</string>
+    <!-- Live telemetry bitrate value in Mbps. -->
+    <string name="settings_telemetry_mbps_value">%1$.1f Mbps</string>
+    <!-- Settings section heading for Unlock helper. -->
+    <string name="settings_unlock_section">Unlock helper</string>
+    <!-- Settings Unlock helper explanation. -->
+    <string name="settings_unlock_subtitle">Optionally store an old-phone PIN in encrypted Keystore storage to unlock once per connect.</string>
+    <!-- Status text when a PIN is saved and enabled for an old phone. -->
+    <string name="settings_unlock_status_enabled">PIN saved and enabled</string>
+    <!-- Status text when a PIN is saved but paused. -->
+    <string name="settings_unlock_status_paused">PIN saved (paused)</string>
+    <!-- Status text when no PIN is stored for an old phone. -->
+    <string name="settings_unlock_status_none">No PIN saved</string>
+    <!-- Button to set up an unlock PIN. -->
+    <string name="settings_unlock_setup">Set up PIN</string>
+    <!-- Button to change an existing unlock PIN. -->
+    <string name="settings_unlock_change">Change PIN</string>
+    <!-- Button to remove an unlock PIN. -->
+    <string name="settings_unlock_remove">Remove PIN</string>
+    <!-- Toggle title inside Unlock helper warning dialog for screen-lock verification. -->
+    <string name="settings_unlock_require_auth_title">Require this phone screen lock</string>
+    <!-- Toggle supporting text inside Unlock helper warning dialog. -->
+    <string name="settings_unlock_require_auth_subtitle">Ask for fingerprint or device unlock before sending the stored PIN.</string>
+    <!-- Title of the PIN entry dialog; %1$s is the old phone name. -->
+    <string name="settings_unlock_pin_title">Enter PIN for %1$s</string>
+    <!-- Supporting text inside the PIN entry dialog. -->
+    <string name="settings_unlock_pin_subtitle">Enter 4 to 8 digits. Never shown in logs or screenshots.</string>
+    <!-- Error shown if PIN storage fails. -->
+    <string name="settings_unlock_save_failed">Could not save the PIN securely. Unlock this viewer phone and try again.</string>
+    <!-- Confirmation dialog title before removing a stored unlock PIN; %1$s is the old phone name. -->
+    <string name="settings_unlock_remove_title">Remove PIN for %1$s?</string>
+    <!-- Confirmation dialog body before removing a stored unlock PIN. -->
+    <string name="settings_unlock_remove_body">VeloCast will delete the stored PIN from this viewer. You can still type the PIN manually on the lock banner.</string>
+    <!-- Settings section heading for Paired phones. -->
+    <string name="settings_paired_section">Paired phones</string>
+    <!-- Empty message when no paired phones exist in Settings. -->
+    <string name="settings_paired_empty">No paired old phones saved.</string>
+    <!-- Button to revoke a paired old phone. -->
+    <string name="settings_paired_revoke">Revoke</string>
+    <!-- Confirmation dialog title to revoke a paired phone; %1$s is the phone name. -->
+    <string name="settings_revoke_title">Revoke %1$s?</string>
+    <!-- Confirmation dialog body to revoke a paired phone. -->
+    <string name="settings_revoke_body">This disconnects any active session and removes saved credentials and any stored unlock PIN for this old phone.</string>
+    <!-- Settings section heading for Advanced options (technical terms kept here). -->
+    <string name="settings_advanced_section">Advanced</string>
+    <!-- Settings toggle title for host-to-viewer clipboard sync. -->
+    <string name="settings_clipboard_host_to_viewer_title">Sync old-phone clipboard here</string>
+    <!-- Settings toggle supporting text for host-to-viewer clipboard sync. -->
+    <string name="settings_clipboard_host_to_viewer_subtitle">Opt in to copy text from the old phone clipboard back to this viewer over the encrypted channel.</string>
+    <!-- Advanced technical note explaining launcher methods to power users. -->
+    <string name="settings_advanced_methods_note">Supported start methods: ADB over Wi-Fi or USB OTG, plus optional Shizuku or root via the Host app.</string>
     <!-- Settings row to reopen the onboarding walkthrough. -->
     <string name="settings_reopen_onboarding">View introduction again</string>
     <!-- Settings row to open Diagnostics. -->
     <string name="settings_open_diagnostics">Diagnostics</string>
+    <!-- Settings section heading for About & licences. -->
+    <string name="settings_about_section">About &amp; licences</string>
+    <!-- Settings version label; %1$s is the app version name. -->
+    <string name="settings_about_version">VeloCast Viewer %1$s</string>
+    <!-- Settings licence summary. -->
+    <string name="settings_about_licence_summary">Licensed under Apache-2.0. Built for rescue-first mirroring with end-to-end authenticated encryption.</string>
+    <!-- Button to open open-source licences dialog. -->
+    <string name="settings_about_open_licences">Open-source licences</string>
+    <!-- Open-source licences dialog title. -->
+    <string name="settings_licences_dialog_title">Open-source licences</string>
+    <!-- Open-source licences list. -->
+    <string name="settings_licences_dialog_body">Jetpack Compose &amp; AndroidX (Apache-2.0)\nMaterial Components (Apache-2.0)\nKotlin Coroutines &amp; Serialization (Apache-2.0)\nConscrypt (Apache-2.0)\nBouncy Castle (MIT / Bouncy Castle Licence)\ncurve25519-kotlin (Apache-2.0)\nZXing Core (Apache-2.0)</string>
 
     <!-- Diagnostics screen title. -->
     <string name="diagnostics_title">Diagnostics</string>
     <!-- Diagnostics screen intro text. -->
-    <string name="diagnostics_intro">Session events and capability reports are redacted before copying or sharing.</string>
+    <string name="diagnostics_intro">Secrets, keys, and PINs are always redacted before viewing, copying, or sharing.</string>
+    <!-- Diagnostics toggle title to redact IP addresses. -->
+    <string name="diagnostics_redact_ip_title">Hide IP addresses</string>
+    <!-- Diagnostics toggle supporting text. -->
+    <string name="diagnostics_redact_ip_subtitle">Replace local IPv4 and IPv6 addresses with &lt;ip-redacted&gt; in logs and shared reports.</string>
+    <!-- Diagnostics section heading for the last session error. -->
+    <string name="diagnostics_last_error_title">Last error</string>
+    <!-- Diagnostics message when no session error has occurred. -->
+    <string name="diagnostics_no_error">No session errors recorded.</string>
+    <!-- Diagnostics section heading for latency & frame statistics. -->
+    <string name="diagnostics_latency_title">Latency &amp; stream stats</string>
+    <!-- Diagnostics metric label for median end-to-end latency. -->
+    <string name="diagnostics_stat_e2e_median">Median E2E</string>
+    <!-- Diagnostics metric label for p95 end-to-end latency. -->
+    <string name="diagnostics_stat_e2e_p95">p95 E2E</string>
+    <!-- Diagnostics metric label for minimum RTT. -->
+    <string name="diagnostics_stat_min_rtt">Min RTT</string>
+    <!-- Diagnostics metric label for decode / render stage latency. -->
+    <string name="diagnostics_stat_decode_render">Decode / render</string>
+    <!-- Diagnostics metric label for frames rendered and dropped. -->
+    <string name="diagnostics_stat_frames">Frames (rendered / dropped)</string>
+    <!-- Diagnostics metric label for active data channel transport. -->
+    <string name="diagnostics_stat_channel">Data channel</string>
+    <!-- Diagnostics formatted milliseconds value. -->
+    <string name="diagnostics_ms_value">%1$d ms</string>
+    <!-- Diagnostics formatted decode/render pair. -->
+    <string name="diagnostics_decode_render_value">%1$d ms / %2$d ms</string>
+    <!-- Diagnostics formatted rendered/dropped frames count. -->
+    <string name="diagnostics_frames_value">%1$d / %2$d</string>
+    <!-- Diagnostics section heading for server capability report. -->
+    <string name="diagnostics_capabilities_title">Capability report</string>
+    <!-- Diagnostics empty message before capability report arrives. -->
+    <string name="diagnostics_capabilities_empty">Connect to an old phone to collect its capability report.</string>
+    <!-- Capability state label: supported. -->
+    <string name="diagnostics_cap_supported">Supported</string>
+    <!-- Capability state label: degraded. -->
+    <string name="diagnostics_cap_degraded">Degraded</string>
+    <!-- Capability state label: unsupported. -->
+    <string name="diagnostics_cap_unsupported">Unsupported</string>
+    <!-- Diagnostics section heading for the session timeline. -->
+    <string name="diagnostics_timeline_title">Session timeline</string>
 
     <!-- Error catalogue message for DEBUGGING_OFF. -->
     <string name="error_cause_debugging_off">USB or Wireless debugging is off on the old phone.</string>

@@ -14,26 +14,24 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
 import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
 import androidx.core.content.ContextCompat
-import com.mastersoft.velocast.client.Device
-import com.mastersoft.velocast.client.LaunchMethod
-import com.mastersoft.velocast.designsystem.components.DiagnosticLogEntry
-import com.mastersoft.velocast.designsystem.components.LogLevel
 import com.mastersoft.velocast.designsystem.theme.VeloCastTheme
 import com.mastersoft.velocast.launcher.adb.LocalNetworkPermissionGate
-import com.mastersoft.velocast.protocol.ProtocolV2
 import com.mastersoft.velocast.ui.navigation.DevicesRoute
 import com.mastersoft.velocast.ui.navigation.OnboardingRoute
 import com.mastersoft.velocast.ui.navigation.ViewerAppDependencies
 import com.mastersoft.velocast.ui.navigation.ViewerNavHost
 import com.mastersoft.velocast.ui.viewmodel.AdbViewerPairingGateway
 import com.mastersoft.velocast.ui.viewmodel.AdbViewerPrepareGateway
+import com.mastersoft.velocast.ui.viewmodel.CoordinatorMirrorGateway
 import com.mastersoft.velocast.ui.viewmodel.CoordinatorViewerSessionGateway
 import com.mastersoft.velocast.ui.viewmodel.PreferencesOnboardingGateway
+import com.mastersoft.velocast.ui.viewmodel.PreferencesViewerSettingsGateway
+import com.mastersoft.velocast.ui.viewmodel.TrackerViewerDiagnosticsGateway
 import kotlinx.coroutines.launch
 
 /**
- * Main Compose entry Activity for `:app-viewer` (`S13A`), hosting the type-safe navigation graph,
- * adaptive `WindowSizeClass` layout, edge-to-edge insets, and intent/shortcut routing (`S11B`).
+ * Main Compose entry Activity for `:app-viewer` (`S13A`, `S13B`), hosting the type-safe navigation
+ * graph, adaptive `WindowSizeClass` layout, edge-to-edge insets, and intent/shortcut routing.
  */
 class ConnectActivity : AppCompatActivity() {
     private val notificationPermissionLauncher = registerForActivityResult(
@@ -80,6 +78,29 @@ class ConnectActivity : AppCompatActivity() {
             prefs = app.prefs,
             diagnosticsCopier = { copyDiagnosticsToClipboard(app) }
         )
+        val mirrorGateway = CoordinatorMirrorGateway(
+            context = app,
+            coordinator = app.coordinator,
+            prefs = app.prefs,
+            activeSessionProvider = { app.activeMediaSession },
+            scope = app.appScope
+        )
+        val settingsGateway = PreferencesViewerSettingsGateway(
+            prefs = app.prefs,
+            coordinator = app.coordinator,
+            sessionGateway = sessionGateway,
+            activeSessionProvider = { app.activeMediaSession },
+            unlockPinStore = app.unlockPinStore,
+            diagnosticsTracker = app.diagnosticsTracker,
+            scope = app.appScope,
+            onMirrorPrefsChanged = { mirrorGateway.syncPreferencesFromPrefs() }
+        )
+        val diagnosticsGateway = TrackerViewerDiagnosticsGateway(
+            context = app,
+            prefs = app.prefs,
+            tracker = app.diagnosticsTracker,
+            onShareText = { reportText -> shareDiagnosticsText(reportText) }
+        )
         val pairingGateway = AdbViewerPairingGateway(
             adbClient = app.adbClient,
             deviceStore = app.deviceStore
@@ -94,11 +115,16 @@ class ConnectActivity : AppCompatActivity() {
             sessionGateway = sessionGateway,
             pairingGateway = pairingGateway,
             prepareGateway = prepareGateway,
-            diagnosticEntriesProvider = { readDiagnosticEntries(app) },
-            onOpenMirrorSurface = { deviceId -> launchMirrorActivity(app, deviceId) },
-            onShareDiagnostics = { entries -> shareDiagnostics(entries) }
+            mirrorGateway = mirrorGateway,
+            settingsGateway = settingsGateway,
+            diagnosticsGateway = diagnosticsGateway,
+            appVersion = resolveAppVersion()
         )
     }
+
+    private fun resolveAppVersion(): String = runCatching {
+        packageManager.getPackageInfo(packageName, 0).versionName
+    }.getOrNull().orEmpty().ifBlank { DEFAULT_APP_VERSION }
 
     private fun requestNotificationsIfPermitted() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -112,55 +138,24 @@ class ConnectActivity : AppCompatActivity() {
         }
     }
 
-    private fun readDiagnosticEntries(app: VeloCastViewerApplication): List<DiagnosticLogEntry> {
-        val entries = app.activeMediaSession?.metrics?.diagnosticsLog?.snapshot()
-            ?: return emptyList()
-        return entries.mapIndexed { index, entry ->
-            DiagnosticLogEntry(
-                id = "diag_$index",
-                timestamp = entry.timestampMs.toString(),
-                level = if ("ERROR" in entry.category || "FAILED" in entry.message) {
-                    LogLevel.Error
-                } else {
-                    LogLevel.Info
-                },
-                message = "[${entry.category}] ${entry.message}"
-            )
-        }
-    }
-
     private fun copyDiagnosticsToClipboard(app: VeloCastViewerApplication): String {
-        val text = app.activeMediaSession?.metrics?.diagnosticsLog?.snapshot()
-            .orEmpty()
-            .joinToString("\n") { "${it.timestampMs} [${it.category}] ${it.message}" }
+        val snapshot = app.diagnosticsTracker.snapshot.value
+        val report = DiagnosticsExporter.formatReport(
+            snapshot = snapshot,
+            entries = snapshot.timeline,
+            redactIpAddresses = app.prefs.redactDiagnosticsIp
+        )
         val clipboard = getSystemService(ClipboardManager::class.java)
-        clipboard?.setPrimaryClip(ClipData.newPlainText("VeloCast diagnostics", text))
-        return text
+        clipboard?.setPrimaryClip(ClipData.newPlainText(CLIP_DIAGNOSTICS_LABEL, report))
+        return report
     }
 
-    private fun shareDiagnostics(entries: List<DiagnosticLogEntry>) {
-        val body = entries.joinToString("\n") { it.message }
+    private fun shareDiagnosticsText(body: String) {
         val shareIntent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
             putExtra(Intent.EXTRA_TEXT, body)
         }
         startActivity(Intent.createChooser(shareIntent, getString(R.string.diagnostics_title)))
-    }
-
-    private fun launchMirrorActivity(app: VeloCastViewerApplication, deviceId: String) {
-        val device: Device? = app.deviceStore.get(deviceId)
-        val host = device?.lastAddress?.substringBefore(':')
-            ?.takeIf(String::isNotBlank)
-            ?: app.prefs.hostIp
-        val port = device?.lastAddress?.substringAfter(':', "")?.toIntOrNull()
-            ?: ProtocolV2.DEFAULT_PORT
-        if (host.isBlank() && device?.method != LaunchMethod.ADB_USB) return
-        val intent = Intent(this, MirrorActivity::class.java).apply {
-            putExtra(MirrorActivity.EXTRA_HOST, host.ifBlank { "127.0.0.1" })
-            putExtra(MirrorActivity.EXTRA_PORT, port)
-            putExtra(MirrorActivity.EXTRA_SCALE, app.prefs.resolutionScalePercent / PERCENT_SCALE)
-        }
-        startActivity(intent)
     }
 
     private fun handleLaunchIntent(launchIntent: Intent?) {
@@ -194,6 +189,7 @@ class ConnectActivity : AppCompatActivity() {
     }
 
     private companion object {
-        const val PERCENT_SCALE = 100f
+        const val CLIP_DIAGNOSTICS_LABEL = "VeloCast diagnostics"
+        const val DEFAULT_APP_VERSION = "2.0.0"
     }
 }

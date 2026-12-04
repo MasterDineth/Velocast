@@ -1,0 +1,179 @@
+@file:Suppress("MagicNumber")
+
+package com.mastersoft.velocast.ui
+
+import com.mastersoft.velocast.StreamQualityPreset
+import com.mastersoft.velocast.client.InMemoryDeviceStore
+import com.mastersoft.velocast.client.InMemoryUnlockPinStore
+import com.mastersoft.velocast.client.UnlockPinAuthPolicy
+import com.mastersoft.velocast.client.UnlockPinStore
+import com.mastersoft.velocast.protocol.KeyStoreSecurityException
+import com.mastersoft.velocast.ui.viewmodel.SettingsPreferenceAction
+import com.mastersoft.velocast.ui.viewmodel.SettingsTelemetryUi
+import com.mastersoft.velocast.ui.viewmodel.SettingsUnlockAction
+import com.mastersoft.velocast.ui.viewmodel.SettingsViewModel
+import com.mastersoft.velocast.ui.viewmodel.UnlockSetupDialogState
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class SettingsViewModelTest {
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule(StandardTestDispatcher())
+
+    @Test
+    fun `telemetry defaults to preview with no fabricated measurements and updates when live`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val store = InMemoryDeviceStore()
+            val gateway = FakeViewerSettingsGateway()
+            val vm = SettingsViewModel(store, gateway)
+            runCurrent()
+
+            assertFalse(vm.uiState.value.telemetry.isLive)
+            assertNull(vm.uiState.value.telemetry.latencyMs)
+            assertNull(vm.uiState.value.telemetry.fps)
+            assertNull(vm.uiState.value.telemetry.bitrateMbps)
+            assertFalse(vm.uiState.value.hudEnabled)
+
+            gateway.mutableTelemetry.value = SettingsTelemetryUi(
+                isLive = true,
+                latencyMs = 19,
+                fps = 60,
+                bitrateMbps = 8.2f
+            )
+            runCurrent()
+
+            assertTrue(vm.uiState.value.telemetry.isLive)
+            assertEquals(19, vm.uiState.value.telemetry.latencyMs)
+            assertEquals(60, vm.uiState.value.telemetry.fps)
+            assertEquals(8.2f, vm.uiState.value.telemetry.bitrateMbps)
+        }
+
+    @Test
+    fun `quality presets and preference toggles persist via gateway`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val store = InMemoryDeviceStore()
+            val gateway = FakeViewerSettingsGateway()
+            val vm = SettingsViewModel(store, gateway)
+            runCurrent()
+
+            vm.onPreferenceAction(SettingsPreferenceAction.SetAutoConnect(false))
+            vm.onPreferenceAction(SettingsPreferenceAction.SetKeepOldPhoneAwake(false))
+            vm.onPreferenceAction(
+                SettingsPreferenceAction.SetQualityPreset(StreamQualityPreset.BALANCED)
+            )
+            vm.onPreferenceAction(SettingsPreferenceAction.SetHudEnabled(true))
+            runCurrent()
+
+            assertFalse(vm.uiState.value.autoConnectEnabled)
+            assertFalse(vm.uiState.value.keepOldPhoneAwake)
+            assertEquals(StreamQualityPreset.BALANCED, vm.uiState.value.qualityPreset)
+            assertTrue(vm.uiState.value.hudEnabled)
+        }
+
+    @Test
+    fun `unlock helper requires warning acknowledgement before PinPad and supports remove`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val device = sampleDevice(id = "dev-1", displayName = "Pixel 4a")
+            val store = InMemoryDeviceStore().apply { upsert(device) }
+            val pinStore = InMemoryUnlockPinStore()
+            val gateway = FakeViewerSettingsGateway(pinStore)
+            val vm = SettingsViewModel(store, gateway)
+            runCurrent()
+
+            vm.onUnlockAction(SettingsUnlockAction.StartSetup(device.id))
+            runCurrent()
+            assertTrue(vm.uiState.value.unlockSetupDialog is UnlockSetupDialogState.Warning)
+
+            vm.onUnlockAction(SettingsUnlockAction.ToggleRequireAuth(true))
+            vm.onUnlockAction(SettingsUnlockAction.AcknowledgeWarning)
+            runCurrent()
+            val pinDialog = vm.uiState.value.unlockSetupDialog as UnlockSetupDialogState.PinEntry
+            assertTrue(pinDialog.requireUserAuth)
+
+            listOf(2, 5, 8, 0).forEach { digit ->
+                vm.onUnlockAction(SettingsUnlockAction.AppendDigit(digit))
+            }
+            vm.onUnlockAction(SettingsUnlockAction.ConfirmPin)
+            runCurrent()
+
+            assertNull(vm.uiState.value.unlockSetupDialog)
+            assertTrue(pinStore.hasPin(device.id))
+            assertTrue(
+                pinStore.getAuthPolicy(device.id) is UnlockPinAuthPolicy.RequireUserAuthentication
+            )
+            val stored = pinStore.loadPin(device.id)
+            assertArrayEquals(charArrayOf('2', '5', '8', '0'), stored)
+            stored?.fill('\u0000')
+
+            vm.onUnlockAction(SettingsUnlockAction.RequestRemovePin(device.id))
+            vm.onUnlockAction(SettingsUnlockAction.ConfirmRemovePin)
+            runCurrent()
+            assertFalse(pinStore.hasPin(device.id))
+        }
+
+    @Test
+    fun `revoke paired phone disconnects active session removes PIN and removes device`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val device = sampleDevice(id = "dev-1", displayName = "Pixel 4a")
+            val store = InMemoryDeviceStore().apply { upsert(device) }
+            val pinStore = InMemoryUnlockPinStore().apply {
+                savePin("dev-1", "1234".toCharArray(), securityWarningAcknowledged = true)
+            }
+            val gateway = FakeViewerSettingsGateway(pinStore)
+            val vm = SettingsViewModel(store, gateway)
+            runCurrent()
+
+            vm.onRequestRevoke("dev-1")
+            vm.onConfirmRevoke()
+            runCurrent()
+
+            assertEquals(listOf("dev-1"), gateway.disconnectedDeviceIds)
+            assertFalse(pinStore.hasPin("dev-1"))
+            assertNull(store.get("dev-1"))
+        }
+
+    @Test
+    fun `unlock helper save failure resets PinPad dots and shows error on PinEntry`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val device = sampleDevice(id = "dev-1", displayName = "Pixel 4a")
+            val store = InMemoryDeviceStore().apply { upsert(device) }
+            val delegate = InMemoryUnlockPinStore()
+            val failingPinStore = object : UnlockPinStore by delegate {
+                override fun savePin(
+                    deviceId: String,
+                    pinDigits: CharArray,
+                    authPolicy: UnlockPinAuthPolicy,
+                    securityWarningAcknowledged: Boolean
+                ): Unit = throw KeyStoreSecurityException("Keystore unavailable")
+            }
+            val vm = SettingsViewModel(store, FakeViewerSettingsGateway(failingPinStore))
+            runCurrent()
+
+            vm.onUnlockAction(SettingsUnlockAction.StartSetup(device.id))
+            vm.onUnlockAction(SettingsUnlockAction.AcknowledgeWarning)
+            listOf(1, 2, 3, 4).forEach { digit ->
+                vm.onUnlockAction(SettingsUnlockAction.AppendDigit(digit))
+            }
+            runCurrent()
+            val beforeSave = vm.uiState.value.unlockSetupDialog as UnlockSetupDialogState.PinEntry
+            assertEquals(4, beforeSave.enteredLength)
+
+            vm.onUnlockAction(SettingsUnlockAction.ConfirmPin)
+            runCurrent()
+
+            val afterFailure = vm.uiState.value.unlockSetupDialog as UnlockSetupDialogState.PinEntry
+            assertEquals(0, afterFailure.enteredLength)
+            assertNotNull(afterFailure.errorRes)
+        }
+}
