@@ -371,9 +371,13 @@ private class UnlockPinSetupCoordinator(
             )
             dismiss()
         } catch (_: PinAuthenticationRequiredException) {
-            onDialogChanged(entry.copy(errorRes = R.string.settings_unlock_save_failed))
+            onDialogChanged(
+                entry.copy(enteredLength = 0, errorRes = R.string.settings_unlock_save_failed)
+            )
         } catch (_: KeyStoreSecurityException) {
-            onDialogChanged(entry.copy(errorRes = R.string.settings_unlock_save_failed))
+            onDialogChanged(
+                entry.copy(enteredLength = 0, errorRes = R.string.settings_unlock_save_failed)
+            )
         } finally {
             copy.fill('\u0000')
             clearBuffer()

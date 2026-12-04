@@ -6,6 +6,8 @@ import com.mastersoft.velocast.StreamQualityPreset
 import com.mastersoft.velocast.client.InMemoryDeviceStore
 import com.mastersoft.velocast.client.InMemoryUnlockPinStore
 import com.mastersoft.velocast.client.UnlockPinAuthPolicy
+import com.mastersoft.velocast.client.UnlockPinStore
+import com.mastersoft.velocast.protocol.KeyStoreSecurityException
 import com.mastersoft.velocast.ui.viewmodel.SettingsPreferenceAction
 import com.mastersoft.velocast.ui.viewmodel.SettingsTelemetryUi
 import com.mastersoft.velocast.ui.viewmodel.SettingsUnlockAction
@@ -18,6 +20,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -138,5 +141,39 @@ class SettingsViewModelTest {
             assertEquals(listOf("dev-1"), gateway.disconnectedDeviceIds)
             assertFalse(pinStore.hasPin("dev-1"))
             assertNull(store.get("dev-1"))
+        }
+
+    @Test
+    fun `unlock helper save failure resets PinPad dots and shows error on PinEntry`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val device = sampleDevice(id = "dev-1", displayName = "Pixel 4a")
+            val store = InMemoryDeviceStore().apply { upsert(device) }
+            val delegate = InMemoryUnlockPinStore()
+            val failingPinStore = object : UnlockPinStore by delegate {
+                override fun savePin(
+                    deviceId: String,
+                    pinDigits: CharArray,
+                    authPolicy: UnlockPinAuthPolicy,
+                    securityWarningAcknowledged: Boolean
+                ): Unit = throw KeyStoreSecurityException("Keystore unavailable")
+            }
+            val vm = SettingsViewModel(store, FakeViewerSettingsGateway(failingPinStore))
+            runCurrent()
+
+            vm.onUnlockAction(SettingsUnlockAction.StartSetup(device.id))
+            vm.onUnlockAction(SettingsUnlockAction.AcknowledgeWarning)
+            listOf(1, 2, 3, 4).forEach { digit ->
+                vm.onUnlockAction(SettingsUnlockAction.AppendDigit(digit))
+            }
+            runCurrent()
+            val beforeSave = vm.uiState.value.unlockSetupDialog as UnlockSetupDialogState.PinEntry
+            assertEquals(4, beforeSave.enteredLength)
+
+            vm.onUnlockAction(SettingsUnlockAction.ConfirmPin)
+            runCurrent()
+
+            val afterFailure = vm.uiState.value.unlockSetupDialog as UnlockSetupDialogState.PinEntry
+            assertEquals(0, afterFailure.enteredLength)
+            assertNotNull(afterFailure.errorRes)
         }
 }

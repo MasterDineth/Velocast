@@ -80,7 +80,6 @@ fun MirrorWindowEffects(onHostStart: () -> Unit, onHostStop: () -> Unit) {
                         layoutInDisplayCutoutMode = prevCutoutMode
                     }
                 }
-                WindowCompat.setDecorFitsSystemWindows(window, true)
                 WindowInsetsControllerCompat(window, window.decorView)
                     .show(WindowInsetsCompat.Type.systemBars())
             }
@@ -121,6 +120,7 @@ fun MirrorSurfaceHost(
     val currentPipelineProvider by rememberUpdatedState(touchPipelineProvider)
     val currentSurfaceChanged by rememberUpdatedState(onSurfaceChanged)
     val currentViewReady by rememberUpdatedState(onSurfaceViewReady)
+    val currentStreamSize by rememberUpdatedState(streamWidth to streamHeight)
     val description = stringResource(
         R.string.viewer_surface_content_description,
         deviceName.ifBlank { stringResource(R.string.devices_unknown_model) }
@@ -137,7 +137,7 @@ fun MirrorSurfaceHost(
                 context = context,
                 mapperProvider = { currentPipelineProvider()?.viewportMapper ?: fallbackMapper },
                 pipelineProvider = { currentPipelineProvider() },
-                streamSizeProvider = { streamWidth to streamHeight },
+                streamSizeProvider = { currentStreamSize },
                 onSurfaceChanged = { surface -> currentSurfaceChanged(surface) },
                 onSurfaceViewReady = { view -> currentViewReady(view) }
             )
