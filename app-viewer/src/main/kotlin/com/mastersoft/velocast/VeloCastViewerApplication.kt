@@ -26,6 +26,7 @@ import com.mastersoft.velocast.client.SessionEngineHandle
 import com.mastersoft.velocast.client.SessionState
 import com.mastersoft.velocast.client.VeloCastMdnsDiscovery
 import com.mastersoft.velocast.client.sendClipboard
+import com.mastersoft.velocast.launcher.adb.AdbClient
 import com.mastersoft.velocast.launcher.adb.AdbClientFactory
 import com.mastersoft.velocast.launcher.adb.AdbLauncher
 import com.mastersoft.velocast.launcher.adb.AdbLauncherConfig
@@ -46,6 +47,7 @@ class VeloCastViewerApplication : Application() {
 
     val prefs: MirrorPreferences by lazy { MirrorPreferences(this) }
     val deviceStore: DeviceStore by lazy { EncryptedFileDeviceStore(this) }
+    val adbClient: AdbClient by lazy { AdbClientFactory.create(this) }
     val lastUsedDeviceStore: LastUsedDeviceStore by lazy {
         PreferencesLastUsedDeviceStore(prefs)
     }

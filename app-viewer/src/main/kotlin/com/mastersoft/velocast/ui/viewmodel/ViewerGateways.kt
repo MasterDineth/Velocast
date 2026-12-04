@@ -133,7 +133,7 @@ class AdbViewerPairingGateway(
         return savePairedDevice(
             fallbackId = paired.peerGuid ?: "wifi_${paired.host}",
             host = connected?.host ?: paired.host,
-            port = connected?.port ?: paired.port,
+            port = connected?.port,
             connected = connected,
             method = LaunchMethod.ADB_WIFI
         )
@@ -146,7 +146,7 @@ class AdbViewerPairingGateway(
         return savePairedDevice(
             fallbackId = paired.peerGuid ?: "wifi_${paired.host}",
             host = connected?.host ?: paired.host,
-            port = connected?.port ?: paired.port,
+            port = connected?.port,
             connected = connected,
             method = LaunchMethod.ADB_WIFI
         )
@@ -170,14 +170,12 @@ class AdbViewerPairingGateway(
     private fun savePairedDevice(
         fallbackId: String,
         host: String,
-        port: Int,
+        port: Int?,
         connected: AdbConnectedDevice?,
         method: LaunchMethod
     ): Device {
-        val address = if (method ==
-            LaunchMethod.ADB_WIFI
-        ) {
-            "$host:$port"
+        val address = if (method == LaunchMethod.ADB_WIFI) {
+            if (port != null) "$host:$port" else host
         } else {
             connected?.usbSerialNumber
         }

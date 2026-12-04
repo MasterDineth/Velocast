@@ -13,6 +13,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.windowsizeclass.WindowSizeClass
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -130,6 +131,21 @@ private fun ViewerNavGraph(
     val autoConnectEnabled by dependencies.sessionGateway.autoConnectEnabled
         .collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
+
+    LaunchedEffect(coordinatorState) {
+        val active = coordinatorState as? CoordinatorState.Active ?: return@LaunchedEffect
+        val currentDestination = navController.currentBackStackEntry?.destination
+        val onSessionOrOnboarding = currentDestination != null && (
+            currentDestination.hasRoute<ConnectingRoute>() ||
+                currentDestination.hasRoute<ViewerRoute>() ||
+                currentDestination.hasRoute<OnboardingRoute>()
+            )
+        if (!onSessionOrOnboarding) {
+            navController.navigate(ConnectingRoute(active.device.id)) {
+                launchSingleTop = true
+            }
+        }
+    }
 
     NavHost(navController = navController, startDestination = startDestination) {
         onboardingAndDevicesDestinations(

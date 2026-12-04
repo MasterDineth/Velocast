@@ -19,8 +19,6 @@ import com.mastersoft.velocast.client.LaunchMethod
 import com.mastersoft.velocast.designsystem.components.DiagnosticLogEntry
 import com.mastersoft.velocast.designsystem.components.LogLevel
 import com.mastersoft.velocast.designsystem.theme.VeloCastTheme
-import com.mastersoft.velocast.launcher.adb.AdbClient
-import com.mastersoft.velocast.launcher.adb.AdbClientFactory
 import com.mastersoft.velocast.launcher.adb.LocalNetworkPermissionGate
 import com.mastersoft.velocast.protocol.ProtocolV2
 import com.mastersoft.velocast.ui.navigation.DevicesRoute
@@ -38,8 +36,6 @@ import kotlinx.coroutines.launch
  * adaptive `WindowSizeClass` layout, edge-to-edge insets, and intent/shortcut routing (`S11B`).
  */
 class ConnectActivity : AppCompatActivity() {
-    private val adbClient: AdbClient by lazy { AdbClientFactory.create(applicationContext) }
-
     private val notificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { /* Permission result is optional; onboarding continues regardless. */ }
@@ -74,11 +70,6 @@ class ConnectActivity : AppCompatActivity() {
         handleLaunchIntent(intent)
     }
 
-    override fun onDestroy() {
-        adbClient.close()
-        super.onDestroy()
-    }
-
     private fun buildDependencies(app: VeloCastViewerApplication): ViewerAppDependencies {
         val onboardingGateway = PreferencesOnboardingGateway(
             prefs = app.prefs,
@@ -90,11 +81,11 @@ class ConnectActivity : AppCompatActivity() {
             diagnosticsCopier = { copyDiagnosticsToClipboard(app) }
         )
         val pairingGateway = AdbViewerPairingGateway(
-            adbClient = adbClient,
+            adbClient = app.adbClient,
             deviceStore = app.deviceStore
         )
         val prepareGateway = AdbViewerPrepareGateway(
-            adbClient = adbClient,
+            adbClient = app.adbClient,
             deviceStore = app.deviceStore
         )
         return ViewerAppDependencies(
