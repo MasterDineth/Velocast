@@ -17,10 +17,10 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
-import com.mastersoft.velocast.host.HostMainActivity
 import com.mastersoft.velocast.host.R
 import com.mastersoft.velocast.host.boot.AndroidBootClock
 import com.mastersoft.velocast.host.status.HostAppServices
+import com.mastersoft.velocast.host.ui.navigation.HostNavigationContract
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -229,9 +229,12 @@ class KeepAliveService :
     }
 }
 
-private object KeepAliveNotifications {
-    private const val REQUEST_CODE_OPEN = 1002
+internal object KeepAliveNotifications {
+    private const val REQUEST_CODE_OPEN_STATUS = 1002
     private const val REQUEST_CODE_STOP = 1003
+    private const val REQUEST_CODE_OPEN_PREPARE = 1004
+    private const val REQUEST_CODE_ACTION_STATUS = 1005
+    private const val REQUEST_CODE_ACTION_FIX = 1006
 
     fun ensureChannel(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
@@ -248,37 +251,42 @@ private object KeepAliveNotifications {
     }
 
     fun build(context: Context, state: KeepAliveNotificationState): Notification {
-        val (titleRes, bodyRes) = when (state) {
-            KeepAliveNotificationState.ACTIVE_STREAMING ->
-                R.string.keepalive_title_streaming to R.string.keepalive_body_streaming
-
-            KeepAliveNotificationState.CHARGING_READY ->
-                R.string.keepalive_title_charging_ready to R.string.keepalive_body_charging_ready
-
-            KeepAliveNotificationState.NEEDS_ATTENTION ->
-                R.string.keepalive_title_attention to R.string.keepalive_body_attention
-
-            KeepAliveNotificationState.IDLE_STANDBY ->
-                R.string.keepalive_title_idle to R.string.keepalive_body_idle
+        val (titleRes, bodyRes) = resolveTitleAndBody(state)
+        val isNeedsAttention = state == KeepAliveNotificationState.NEEDS_ATTENTION
+        val targetScreen = if (isNeedsAttention) {
+            HostNavigationContract.TARGET_PREPARE
+        } else {
+            HostNavigationContract.TARGET_STATUS
         }
-
-        val openIntent = Intent(context, HostMainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-        }
-        val contentPendingIntent = PendingIntent.getActivity(
-            context,
-            REQUEST_CODE_OPEN,
-            openIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        val contentPendingIntent = createScreenPendingIntent(
+            context = context,
+            requestCode = if (isNeedsAttention) {
+                REQUEST_CODE_OPEN_PREPARE
+            } else {
+                REQUEST_CODE_OPEN_STATUS
+            },
+            targetScreen = targetScreen
         )
-
-        val stopIntent = Intent(context, KeepAliveService::class.java).apply {
-            action = KeepAliveService.ACTION_STOP
+        val primaryActionPendingIntent = createScreenPendingIntent(
+            context = context,
+            requestCode = if (isNeedsAttention) {
+                REQUEST_CODE_ACTION_FIX
+            } else {
+                REQUEST_CODE_ACTION_STATUS
+            },
+            targetScreen = targetScreen
+        )
+        val primaryActionLabelRes = if (isNeedsAttention) {
+            R.string.keepalive_action_fix_now
+        } else {
+            R.string.keepalive_action_open_status
         }
         val stopPendingIntent = PendingIntent.getService(
             context,
             REQUEST_CODE_STOP,
-            stopIntent,
+            Intent(context, KeepAliveService::class.java).apply {
+                action = KeepAliveService.ACTION_STOP
+            },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
@@ -292,14 +300,37 @@ private object KeepAliveNotifications {
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .setContentIntent(contentPendingIntent)
-            .addAction(
-                0,
-                context.getString(R.string.keepalive_action_stop),
-                stopPendingIntent
-            )
+            .addAction(0, context.getString(primaryActionLabelRes), primaryActionPendingIntent)
+            .addAction(0, context.getString(R.string.keepalive_action_stop), stopPendingIntent)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             builder.setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
         }
         return builder.build()
     }
+
+    private fun resolveTitleAndBody(state: KeepAliveNotificationState): Pair<Int, Int> =
+        when (state) {
+            KeepAliveNotificationState.ACTIVE_STREAMING ->
+                R.string.keepalive_title_streaming to R.string.keepalive_body_streaming
+
+            KeepAliveNotificationState.CHARGING_READY ->
+                R.string.keepalive_title_charging_ready to R.string.keepalive_body_charging_ready
+
+            KeepAliveNotificationState.NEEDS_ATTENTION ->
+                R.string.keepalive_title_attention to R.string.keepalive_body_attention
+
+            KeepAliveNotificationState.IDLE_STANDBY ->
+                R.string.keepalive_title_idle to R.string.keepalive_body_idle
+        }
+
+    private fun createScreenPendingIntent(
+        context: Context,
+        requestCode: Int,
+        targetScreen: String
+    ): PendingIntent = PendingIntent.getActivity(
+        context,
+        requestCode,
+        HostNavigationContract.createLaunchIntent(context, targetScreen),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
 }
