@@ -173,7 +173,7 @@ class PairingCallHandler(
             } else {
                 redactor.registerSecret(decoded)
                 secretStore.putSecret(HostSecretStore.PAIRING_SECRET_ALIAS, decoded)
-                pairingWindow.closeWindow()
+                pairingWindow.markPairingCompleted()
                 auditLogger.info("Accepted and stored pairing secret from uid=$callingUid")
                 PairingDecision.Accepted
             }

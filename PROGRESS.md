@@ -3,9 +3,19 @@
 Update this file whenever you stop. The owner will say "Continue" and you resume from here.
 
 ## Current step
-S13B — Viewer app Mirror viewer, Connecting, Settings, Diagnostics, Rescue guide & legacy cleanup (`step/S13b-viewer-ui`).
+S14 — Host app Compose UI: First run, Prepare checklist hub, Pairing helper, Status home, Advanced settings & legacy cleanup (`step/S14-host-ui`).
 
 ## Done
+- S14 — Host app Compose UI (`:app-host`) (complete on `step/S14-host-ui`, closing `CQ-05` and `CQ-08`):
+  - **Screens & navigation**: Added type-safe Compose Navigation (`HostRoutes.kt`, `HostNavHost.kt`, `HostAppDependencies.kt`, `HostNavigationContract.kt`) with adaptive `NavigationBar` (`Compact`) / `NavigationRail` (`Medium`/`Expanded`) and `ComponentActivity` `HostMainActivity` (`enableEdgeToEdge()`, `FLAG_SECURE`):
+    - **First run** (`FirstRunViewModel`, `FirstRunScreen`): 3 skippable cards (`StepIndicator`) with a prominent warning that Prepare should be done while the screen still works, persisted via `HostPreferences`.
+    - **Prepare checklist hub** (`PrepareChecklistViewModel`, `PrepareChecklistScreen`): progress bar + `"N of M required items ready"`, 12 `ChecklistRow` items from `ChecklistEngine` + `HostStatus`, and one `Fix next item` button (auto-fixing `WRITE_SECURE_SETTINGS` items, opening system Settings guides, routing to `PairingHelper` or `Advanced`, or advancing to `Status`).
+    - **Pairing helper** (`PairingHelperViewModel`, `PairingHelperScreen`): numbered steps 1–3 with `Open Wireless debugging` button, QR/6-digit code guidance, and reactive `PairingWindowController.pairingCompletedCount` completion advancing without polling.
+    - **Status home** (`StatusHomeViewModel`, `StatusHomeScreen`, `StatusHomeSections`): `Ready` / `Streaming` / `Needs attention` card (`StatusChip`, regressed item list with `Fix` buttons), Wi-Fi address + copy, plain-language method, last session, battery/charging, and `ToggleRow`s for `Start after reboot` and `Keep awake while charging`.
+    - **Advanced** (`AdvancedViewModel`, `AdvancedScreen`, `AdvancedSections`, `AdvancedDialogs`): `ChoiceRow` radio for `ADB (Default)`, `Shizuku (Optional)`, and `Root (Optional · Advanced)` with `uid 0` security notice + Magisk boot auto-start, paired viewers with confirmed `Revoke`, redacted `DiagnosticsLog` (`SecretRedactor`) with Copy/Share/Clear, and confirmed `Reset`.
+  - **Notifications**: Updated `KeepAliveNotifications` (`KeepAliveService.kt`) for `Ready`/`Streaming`/`Idle` (`Open status` -> `Status`) and `Needs attention` (`Fix now` -> `Prepare`), and `AndroidRegressionNotifier` (`RegressionNotifier.kt`) high-importance alert + `Fix now` action -> `Prepare` focused on the regressed item.
+  - **Legacy cleanup & copy/a11y**: Deleted `HostShizukuCardController.kt`, all 3 legacy XML layouts, and 7 legacy drawables; enforced `'old phone'` and `'viewer'` copy rules keeping `ADB`/`Shizuku`/`Root` strictly inside `Advanced`; verified `>= 48 dp` targets, TalkBack semantics, Light/Dark contrast, and `200%` font at `360 dp`.
+  - **Verification**: Added `FirstRunViewModelTest`, `PrepareChecklistViewModelTest`, `PairingHelperViewModelTest`, `StatusHomeViewModelTest`, `AdvancedViewModelTest`, `HostNotificationRoutingTest`, 14 Roborazzi golden screenshots (`HostScreensScreenshotTest`, `HostScreensScreenshotPart2Test`), `docs/host-ui-walkthrough.md`, and `HostSmokeInstrumentedTest` (fake `SettingsReader` via `HostTestOverrides`, verified live on `6f8d1516` `M2101K6G`, Android 16).
 - S13B — Viewer app Mirror, Settings, Diagnostics, Rescue guide & legacy cleanup (`:app-viewer`) (complete on `step/S13b-viewer-ui`, closing `FUN-11`, `FUN-12`, `SEC-08`, and `CQ-05`/`CQ-08` for `:app-viewer`):
   - **Connecting**: Implemented `ConnectingViewModel` & `ConnectingScreen` driving `:designsystem`'s `ProgressSteps` (`Device found`, `Authenticated`, `Starting mirror`, `Waking screen`) from `SessionState`, enforcing a `20 s` connection timeout mapped to a specific `ErrorPanel`, and wiring `Cancel` cleanly back to `DevicesRoute`.
   - **Mirror viewer (`FUN-11`)**: Implemented `MirrorViewerViewModel`, `MirrorSurfaceHost` (`AndroidView` + `SurfaceView`, `VIDEO_SIZE` letterboxing via `ViewportMapper`, multi-touch routing, immersive system-bar hiding, `FLAG_KEEP_SCREEN_ON`, `ON_STOP` pause / `ON_START` resume), `MirrorViewerScreen` & `MirrorViewerOverlays` (HUD off by default, floating `ToolboxSheet` with remembered offset and `>= 48 dp` buttons for Back/Home/Recents/Wake/Screen off/Keyboard/Screenshot, Keyboard & Paste sheet using `TEXT` + `KEY` + `CLIPBOARD` without logging text, and banners/overlays for Screen off, Locked, Reconnecting with countdown, Paused, and Failed). Implemented `MirrorScreenshotCapturer` & `ScreenshotSaver` capturing at stream `VIDEO_SIZE` and persisting on API 29–36 (`MediaStore` `IS_PENDING`) and API 26–28 (`WRITE_EXTERNAL_STORAGE` `maxSdkVersion="28"` + `MediaScannerConnection` + app-external fallback).
@@ -127,12 +137,13 @@ S13B — Viewer app Mirror viewer, Connecting, Settings, Diagnostics, Rescue gui
   - Added unit tests (`TextInputMappingTest`, `ServerClipboardRoutingTest`, `ClipboardSyncControllerTest`, `ConnectionCoordinatorTest`, `ViewerLaunchWiringTest`) and device test plan `docs/input-connect-test-plan.md` (`M-S11B-01`..`M-S11B-05`, **Confirm on device**).
 
 ## Next
-- Proceed to S14 (Host app UI: first run, Prepare checklist hub, pairing helper, status home, advanced settings).
+- Proceed to S15 (Performance and adaptive bitrate).
 
 ## Open questions
 - None.
 
 ## Owner checks pending (needs a real phone)
+- Confirm on device (`S14`): execute `docs/host-ui-walkthrough.md` on a real phone (time a first-time Prepare with someone unfamiliar with the app to verify < 5 minutes, test notification deep links from `KeepAliveService` and `RegressionNotifier`, and run TalkBack + Accessibility Scanner on all 5 Host screens).
 - Confirm on device (`S13B`): execute sections 3–5 of `docs/viewer-ui-walkthrough.md` end-to-end against a real old phone (Connecting + 20 s timeout, Mirror viewer letterbox/immersive/HUD/Toolbox drag/Keyboard `TEXT` & Unicode paste/Screen-off & Locked banners/Reconnecting countdown/Pause-Resume, stream-resolution screenshot on API 26–28 & API 29–36, Settings Unlock helper `PinPad` + `Revoke` + `FUN-12` live telemetry, Diagnostics IP redaction, Rescue guide OTG walk-through, and TalkBack + Accessibility Scanner pass).
 - Confirm on device (`S13A`): execute `docs/viewer-ui-walkthrough.md` on a phone and tablet/foldable (fresh-install onboarding, QR/6-digit/USB pairing, Prepare check, Device details, `Expanded` list-detail, 200% font scale, TalkBack walkthrough, Accessibility Scanner, and API 36 edge-to-edge insets).
 - Confirm on device (`S12`): review `ComponentGallery` on a phone and a tablet; run Accessibility Scanner and a TalkBack walkthrough against the gallery.
