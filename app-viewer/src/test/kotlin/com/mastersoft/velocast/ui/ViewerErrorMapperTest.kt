@@ -1,0 +1,113 @@
+package com.mastersoft.velocast.ui
+
+import com.mastersoft.velocast.R
+import com.mastersoft.velocast.client.SessionError
+import com.mastersoft.velocast.launcher.adb.AdbFailure
+import com.mastersoft.velocast.protocol.ErrorCode
+import com.mastersoft.velocast.ui.error.ErrorFixAction
+import com.mastersoft.velocast.ui.error.ViewerErrorMapper
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ViewerErrorMapperTest {
+    @Test
+    fun mapsAllElevenCataloguedSessionErrors() {
+        expectedErrorMappings().forEach { (error, expected) ->
+            val mapped = ViewerErrorMapper.map(error)
+            assertEquals(expected.first, mapped.causeMessageRes)
+            assertEquals(expected.second, mapped.fixLabelRes)
+            assertEquals(expected.third, mapped.fixAction)
+        }
+    }
+
+    @Test
+    fun mapsLinkLostSecondaryGiveUpAndProtocolViolation() {
+        val linkLost = ViewerErrorMapper.map(SessionError.LinkLost())
+        assertEquals(ErrorFixAction.GiveUp, linkLost.secondaryAction)
+        assertEquals(R.string.error_secondary_give_up, linkLost.secondaryLabelRes)
+
+        val proto = ViewerErrorMapper.map(
+            SessionError.ProtocolViolation(ErrorCode.BAD_MAGIC, "unexpected header")
+        )
+        assertEquals(R.string.error_cause_protocol_violation, proto.causeMessageRes)
+        assertEquals(ErrorFixAction.CopyDiagnostics, proto.fixAction)
+        assertTrue(proto.details?.contains("BAD_MAGIC") == true)
+    }
+
+    @Test
+    fun mapsWrongPairingCodeAndRedactsSecretsInDetails() {
+        val wrongCode = ViewerErrorMapper.map(AdbFailure.WrongPairingCode("code=123456 failed"))
+        assertEquals(R.string.error_cause_wrong_pairing_code, wrongCode.causeMessageRes)
+        assertEquals(ErrorFixAction.Retry, wrongCode.fixAction)
+
+        val secretHex = "a".repeat(64)
+        val mapped = ViewerErrorMapper.map(
+            SessionError.ServerStartFailed("PAIRING_SECRET=$secretHex")
+        )
+        val details = mapped.details
+        assertNotNull(details)
+        assertFalse(details!!.contains(secretHex))
+    }
+}
+
+private fun expectedErrorMappings(): List<Pair<SessionError, Triple<Int, Int, ErrorFixAction>>> =
+    listOf(
+        SessionError.DebuggingOff() to Triple(
+            R.string.error_cause_debugging_off,
+            R.string.error_fix_debugging_off,
+            ErrorFixAction.OpenRescueGuide
+        ),
+        SessionError.WirelessOffAfterReboot() to Triple(
+            R.string.error_cause_wireless_off_after_reboot,
+            R.string.error_fix_wireless_off_after_reboot,
+            ErrorFixAction.ConnectUsb
+        ),
+        SessionError.DifferentNetwork() to Triple(
+            R.string.error_cause_different_network,
+            R.string.error_fix_different_network,
+            ErrorFixAction.Retry
+        ),
+        SessionError.AuthExpired() to Triple(
+            R.string.error_cause_auth_expired,
+            R.string.error_fix_auth_expired,
+            ErrorFixAction.OpenRescueGuide
+        ),
+        SessionError.NotPaired() to Triple(
+            R.string.error_cause_not_paired,
+            R.string.error_fix_not_paired,
+            ErrorFixAction.OpenAddDevice
+        ),
+        SessionError.ServerStartFailed() to Triple(
+            R.string.error_cause_server_start_failed,
+            R.string.error_fix_server_start_failed,
+            ErrorFixAction.CopyDiagnostics
+        ),
+        SessionError.InjectionDenied() to Triple(
+            R.string.error_cause_injection_denied,
+            R.string.error_fix_injection_denied,
+            ErrorFixAction.OpenRescueGuide
+        ),
+        SessionError.ScreenOff() to Triple(
+            R.string.error_cause_screen_off,
+            R.string.error_fix_screen_off,
+            ErrorFixAction.WakeDevice
+        ),
+        SessionError.Locked() to Triple(
+            R.string.error_cause_locked,
+            R.string.error_fix_locked,
+            ErrorFixAction.OpenUnlockHelper
+        ),
+        SessionError.VersionMismatch() to Triple(
+            R.string.error_cause_version_mismatch,
+            R.string.error_fix_version_mismatch,
+            ErrorFixAction.Retry
+        ),
+        SessionError.LinkLost() to Triple(
+            R.string.error_cause_link_lost,
+            R.string.error_fix_link_lost,
+            ErrorFixAction.Retry
+        )
+    )

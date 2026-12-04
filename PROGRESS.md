@@ -3,10 +3,17 @@
 Update this file whenever you stop. The owner will say "Continue" and you resume from here.
 
 ## Current step
-S12 — Design system module (`:designsystem`) (complete on `step/S12-designsystem`, closing `CQ-08` and `CQ-05` foundation).
+S13A — Viewer app Compose UI: navigation, ViewModels, Onboarding, Devices, Add old phone, Prepare check, Device details, error mapping, adaptive layouts (`step/S13a-viewer-ui`).
 
 ## Done
-- S12 — Design system module (`:designsystem`) (complete on `step/S12-designsystem`):
+- S13A — Viewer app Compose UI (`:app-viewer`) (complete on `step/S13a-viewer-ui`):
+  - Added Compose, type-safe Navigation (`kotlinx-serialization`), Lifecycle ViewModels, Material 3 `WindowSizeClass`, ZXing QR matrix generation, and Roborazzi/Robolectric test dependencies (`docs/dependencies.md`, `gradle/libs.versions.toml`, `app-viewer/build.gradle.kts`).
+  - Implemented type-safe navigation graph (`ViewerRoutes.kt`, `ViewerNavHost.kt`) with `OnboardingRoute`, `DevicesRoute`, `AddDeviceRoute` (`QR`, `CODE`, `USB`), `PrepareCheckRoute`, `DeviceDetailsRoute`, `ConnectingRoute`, `ViewerRoute`, `RescueGuideRoute`, `SettingsRoute`, `DiagnosticsRoute`, adaptive `NavigationBar` (`Compact`) / `NavigationRail` (`Medium`/`Expanded`) for `Devices`, `Guide`, `Settings`, and API 36 `enableEdgeToEdge()` + `WindowInsets.safeDrawing` (`ConnectActivity.kt`).
+  - Implemented ViewModels exposing immutable `StateFlow` UI state and one-shot `Channel` events (`OnboardingViewModel`, `DevicesViewModel`, `AddDeviceViewModel`, `PrepareCheckViewModel`, `DeviceDetailsViewModel`) backed by narrow gateway interfaces (`ViewerGateways.kt`) over `DeviceStore`, `ConnectionCoordinator`/`SessionState`, `AdbClient`, `PrepareRunner`, and `MirrorPreferences`.
+  - Implemented `OnboardingScreen` (3 skippable cards, optional notification prompt), `DevicesScreen` (`DeviceCard` with `StatusChip` and one primary `Connect` button, loading skeleton, `EmptyState`, auto-connect banner, FAB, rename/forget confirmation, and `Expanded` two-pane list-detail), `AddDeviceScreen` (`StepIndicator`, ZXing QR code display, `FLAG_SECURE` 6-digit code & port validation, `AdbUsbState` OTG lifecycle), `PrepareCheckScreen` (`ChecklistRow` live `PrepareRunner` results + old-phone instructions dialog), `DeviceDetailsScreen`, and scaffolded bridge/guide/settings/diagnostics routes (`SecondaryDestinations.kt`).
+  - Mapped all 11 catalogued `SessionError` types, `ProtocolViolation`, and `AdbFailure` (`WrongPairingCode`, etc.) to `ErrorPanel` via `ViewerErrorMapper` (`ViewerErrorMapper.kt`) with redacted technical details (`SecretRedactor`).
+  - Added unit tests (`ViewerErrorMapperTest`, `OnboardingViewModelTest`, `DevicesViewModelTest`, `AddDeviceViewModelTest`, `PrepareCheckViewModelTest`, `DeviceDetailsViewModelTest`), Robolectric Compose navigation tests (`ViewerNavigationTest`), 11 Roborazzi screenshot golden tests (`ViewerScreensScreenshotTest`, `ViewerScreensScreenshotPart2Test`), and manual walkthrough notes (`docs/viewer-ui-walkthrough.md`).
+- S12 — Design system module (`:designsystem`) (complete on `step/S12-designsystem`, closing `CQ-08` and `CQ-05` foundation):
   - Implemented `VeloCastTheme` (`VeloCastColors.kt`, `VeloCastSemanticColors.kt`, `VeloCastTypography.kt`, `VeloCastShapes.kt`, `Spacing.kt`, `VeloCastMotion.kt`, `VeloCastTheme.kt`, `VeloCastIcons.kt`, and 22 `ic_vc_*` vector drawables): Material 3 light/dark schemes from `docs/design-spec.md`, optional `dynamicColor` (API 31+), semantic `success`/`warning`/`info`/`hudScrim` colours with `on*` and `*Container` pairs, Roboto typography scale (`24/32`, `20/28`, `16/24`, `12/16`), shapes (`8`, `12`, `20`, `28 dp`), 4 dp `Spacing` grid (`minTouchTarget = 48.dp`), and motion tokens reading `Settings.Global.ANIMATOR_DURATION_SCALE`.
   - Implemented all 13 spec components (`StatusChip`, `DeviceCard`, `StepIndicator`, `ChecklistRow`, `ProgressSteps`, `ErrorPanel`, `ToggleRow`, `ChoiceRow`/`ChoiceOption`, `EmptyState`, `DiagnosticsLog`, `PinPad` with `FLAG_SECURE`, `Hud` hidden by default, `ToolboxSheet` with remembered offset and large focusable targets), with zero raw `Color(...)` literals outside `VeloCastColors.kt`, >= 48 dp touch targets, non-colour-only semantics, and string resources with translator comments (`res/values/strings.xml`).
   - Added debug-only `ComponentGallery` (`src/debug/.../gallery/ComponentGallery.kt`, `ComponentGallerySections.kt`) and `@VeloCastPreviews` (`ComponentPreviews.kt`, `ComponentPreviewsExtra.kt`) covering Light, Dark, 200% font scale, and 360 dp width.
@@ -112,12 +119,13 @@ S12 — Design system module (`:designsystem`) (complete on `step/S12-designsyst
   - Added unit tests (`TextInputMappingTest`, `ServerClipboardRoutingTest`, `ClipboardSyncControllerTest`, `ConnectionCoordinatorTest`, `ViewerLaunchWiringTest`) and device test plan `docs/input-connect-test-plan.md` (`M-S11B-01`..`M-S11B-05`, **Confirm on device**).
 
 ## Next
-- Proceed to S13 (Viewer app UI) and S14 (Host app UI).
+- Proceed to S13B (Mirror viewer surface, HUD/Toolbox/Keyboard Compose sheets, full Rescue guide, Settings & Diagnostics) and S14 (Host app UI).
 
 ## Open questions
 - None.
 
 ## Owner checks pending (needs a real phone)
+- Confirm on device (`S13A`): execute `docs/viewer-ui-walkthrough.md` on a phone and tablet/foldable (fresh-install onboarding, QR/6-digit/USB pairing, Prepare check, Device details, `Expanded` list-detail, 200% font scale, TalkBack walkthrough, Accessibility Scanner, and API 36 edge-to-edge insets).
 - Confirm on device (`S12`): review `ComponentGallery` on a phone and a tablet; run Accessibility Scanner and a TalkBack walkthrough against the gallery.
 - Confirm on device (`S11B`): execute `docs/input-connect-test-plan.md` (`M-S11B-01` through `M-S11B-05`) on real phones (including Samsung One UI if available) to verify ASCII/shifted keystroke typing, mixed Unicode clipboard paste (`"Hello café 日本語 🌍"`), viewer<->host clipboard sync, Quick Settings tile / App Shortcut / notification Disconnect, and Wi-Fi kill reconnect + user Disconnect.
 - Confirm on device (`S11A`): execute `docs/rescue-session-test-plan.md` (`M-S11A-01` through `M-S11A-05`) on a real sleeping, PIN-locked Android phone to verify `KEYCODE_WAKEUP` wake-on-connect, keep-awake past display timeout (`dumpsys power`), display-power off/on with `ScreenEncoder` running, `kill -9` `CleanUp` display & `stay_on_while_plugged_in` restore, opt-in Unlock Helper with Keystore gating, and single-attempt lockout protection on wrong PIN.

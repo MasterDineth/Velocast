@@ -1,0 +1,272 @@
+@file:Suppress("MagicNumber")
+
+package com.mastersoft.velocast.ui
+
+import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
+import androidx.compose.material3.windowsizeclass.WindowSizeClass
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import com.mastersoft.velocast.client.ConnectionLaunchSource
+import com.mastersoft.velocast.client.CoordinatorState
+import com.mastersoft.velocast.client.Device
+import com.mastersoft.velocast.client.InMemoryDeviceStore
+import com.mastersoft.velocast.client.SessionState
+import com.mastersoft.velocast.designsystem.theme.VeloCastTheme
+import com.mastersoft.velocast.launcher.adb.AdbByteStream
+import com.mastersoft.velocast.launcher.adb.AdbClient
+import com.mastersoft.velocast.launcher.adb.AdbClientException
+import com.mastersoft.velocast.launcher.adb.AdbConnectedDevice
+import com.mastersoft.velocast.launcher.adb.AdbDiscovery
+import com.mastersoft.velocast.launcher.adb.AdbFailure
+import com.mastersoft.velocast.launcher.adb.AdbKeyIdentity
+import com.mastersoft.velocast.launcher.adb.AdbPairingResult
+import com.mastersoft.velocast.launcher.adb.AdbQrPayload
+import com.mastersoft.velocast.launcher.adb.AdbShellResult
+import com.mastersoft.velocast.ui.navigation.DevicesRoute
+import com.mastersoft.velocast.ui.navigation.OnboardingRoute
+import com.mastersoft.velocast.ui.navigation.ViewerAppDependencies
+import com.mastersoft.velocast.ui.navigation.ViewerNavHost
+import com.mastersoft.velocast.ui.viewmodel.AdbViewerPairingGateway
+import java.io.File
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], qualifiers = "w412dp-h915dp-xxhdpi")
+@OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
+class ViewerNavigationTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private fun testDependencies(
+        store: InMemoryDeviceStore = InMemoryDeviceStore(),
+        onboardingGateway: FakeOnboardingGateway = FakeOnboardingGateway(),
+        sessionGateway: FakeViewerSessionGateway = FakeViewerSessionGateway(),
+        pairingGateway: FakeViewerPairingGateway = FakeViewerPairingGateway(),
+        prepareGateway: FakeViewerPrepareGateway = FakeViewerPrepareGateway()
+    ): ViewerAppDependencies = ViewerAppDependencies(
+        deviceStore = store,
+        onboardingGateway = onboardingGateway,
+        sessionGateway = sessionGateway,
+        pairingGateway = pairingGateway,
+        prepareGateway = prepareGateway
+    )
+
+    @Test
+    fun onboardingSkipNavigatesToDevicesEmptyState() {
+        val onboardingGateway = FakeOnboardingGateway()
+        val deps = testDependencies(onboardingGateway = onboardingGateway)
+        val compactSize = WindowSizeClass.calculateFromSize(DpSize(412.dp, 915.dp))
+
+        composeRule.setContent {
+            VeloCastTheme(reduceMotion = true) {
+                ViewerNavHost(
+                    windowSizeClass = compactSize,
+                    dependencies = deps,
+                    startDestination = OnboardingRoute
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Control your old phone from here").assertIsDisplayed()
+        composeRule.onNodeWithText("Skip").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(1, onboardingGateway.completedCalls)
+        composeRule.onNodeWithText("No old phones yet").assertIsDisplayed()
+    }
+
+    @Test
+    fun bottomBarSwitchesBetweenDevicesGuideAndSettings() {
+        val deps = testDependencies()
+        val compactSize = WindowSizeClass.calculateFromSize(DpSize(412.dp, 915.dp))
+
+        composeRule.setContent {
+            VeloCastTheme(reduceMotion = true) {
+                ViewerNavHost(
+                    windowSizeClass = compactSize,
+                    dependencies = deps,
+                    startDestination = DevicesRoute
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Guide").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Pair with USB cable").assertIsDisplayed()
+
+        composeRule.onNodeWithText("Settings").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Auto-connect on launch").assertIsDisplayed()
+
+        composeRule.onNodeWithText("Devices").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("No old phones yet").assertIsDisplayed()
+    }
+
+    @Test
+    fun addDeviceCodeFlowNavigatesThroughPrepareCheckToDeviceDetails() {
+        val store = InMemoryDeviceStore()
+        val pairingGateway = FakeViewerPairingGateway()
+        pairingGateway.qrHandler = { onQr ->
+            onQr(AdbQrPayload("studio-wait123456", "WaitPass1234"))
+            CompletableDeferred<Device>().await()
+        }
+        pairingGateway.codeHandler = { host, port, _ ->
+            val created = sampleDevice(
+                id = "paired-pixel",
+                displayName = "Bedroom Pixel",
+                lastAddress = "$host:$port",
+                preparedItems = emptySet()
+            )
+            store.upsert(created)
+            created
+        }
+        val deps = testDependencies(store = store, pairingGateway = pairingGateway)
+        val compactSize = WindowSizeClass.calculateFromSize(DpSize(412.dp, 915.dp))
+
+        composeRule.setContent {
+            VeloCastTheme(reduceMotion = true) {
+                ViewerNavHost(
+                    windowSizeClass = compactSize,
+                    dependencies = deps,
+                    startDestination = DevicesRoute
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Add old phone").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Pairing code").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("IP address").performTextInput("192.168.1.42")
+        composeRule.onNodeWithText("Pairing port").performTextInput("37123")
+        composeRule.onNodeWithText("6-digit pairing code").performTextInput("123456")
+        composeRule.onNodeWithText("Pair").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Prepare check").assertIsDisplayed()
+        composeRule.onNodeWithText("Continue").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Bedroom Pixel").assertIsDisplayed()
+        composeRule.onNodeWithText("Edit name").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w960dp-h800dp-xxhdpi")
+    fun expandedWindowSizeRendersListDetailTogether() {
+        val store = InMemoryDeviceStore()
+        store.upsert(
+            sampleDevice(
+                id = "dev-tablet",
+                displayName = "Spare Pixel 5",
+                model = "Pixel 5"
+            )
+        )
+        val deps = testDependencies(store = store)
+        val expandedSize = WindowSizeClass.calculateFromSize(DpSize(960.dp, 800.dp))
+
+        composeRule.setContent {
+            VeloCastTheme(reduceMotion = true) {
+                ViewerNavHost(
+                    windowSizeClass = expandedSize,
+                    dependencies = deps,
+                    startDestination = DevicesRoute
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertEquals(2, composeRule.onAllNodesWithText("Spare Pixel 5").fetchSemanticsNodes().size)
+        composeRule.onNodeWithText("Edit name").assertIsDisplayed()
+    }
+
+    @Test
+    fun activeCoordinatorStateAutoNavigatesFromDevicesToConnecting() {
+        val store = InMemoryDeviceStore()
+        val device = sampleDevice(id = "dev-qs", displayName = "Tile Pixel")
+        store.upsert(device)
+        val sessionGateway = FakeViewerSessionGateway()
+        val deps = testDependencies(store = store, sessionGateway = sessionGateway)
+        val compactSize = WindowSizeClass.calculateFromSize(DpSize(412.dp, 915.dp))
+
+        composeRule.setContent {
+            VeloCastTheme(reduceMotion = true) {
+                ViewerNavHost(
+                    windowSizeClass = compactSize,
+                    dependencies = deps,
+                    startDestination = DevicesRoute
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        sessionGateway.mutableCoordinatorState.value = CoordinatorState.Active(
+            device = device,
+            sessionState = SessionState.Connecting(targetId = device.id),
+            launchSource = ConnectionLaunchSource.QUICK_SETTINGS_TILE
+        )
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Connecting to Tile Pixel").assertIsDisplayed()
+    }
+
+    @Test
+    fun adbViewerPairingGatewaySavesBareHostWhenPostPairConnectFails() = runTest {
+        val store = InMemoryDeviceStore()
+        val gateway = AdbViewerPairingGateway(
+            adbClient = StubPairingOnlyAdbClient(),
+            deviceStore = store,
+            nowMs = { 1_000L }
+        )
+
+        val saved = gateway.pairWithCode(host = "192.168.1.77", port = 43211, code = "123456")
+
+        assertEquals("192.168.1.77", saved.lastAddress)
+    }
+}
+
+private class StubPairingOnlyAdbClient : AdbClient {
+    override val connectedDevice: AdbConnectedDevice? = null
+    override val discovery: AdbDiscovery
+        get() = error("Unused in test")
+
+    override fun ensureKeyIdentity(alias: String): AdbKeyIdentity = error("Unused in test")
+    override fun recordKnownPairedHost(host: String) = Unit
+
+    override suspend fun pair(
+        host: String,
+        port: Int,
+        code: String,
+        keyAlias: String
+    ): AdbPairingResult = AdbPairingResult(host = host, port = port, peerGuid = "guid-1")
+
+    override suspend fun pairWithQr(
+        keyAlias: String,
+        timeoutMs: Long,
+        onQrPayload: (AdbQrPayload) -> Unit
+    ): AdbPairingResult = AdbPairingResult(host = "192.168.1.77", port = 43211, peerGuid = "guid-1")
+
+    override suspend fun connect(host: String?, port: Int?, keyAlias: String): AdbConnectedDevice =
+        throw AdbClientException(AdbFailure.DebuggingOff("connect unavailable"))
+
+    override suspend fun shell(command: String): AdbShellResult = error("Unused in test")
+    override suspend fun push(file: File, remotePath: String, mode: Int) = Unit
+    override suspend fun openStream(service: String): AdbByteStream = error("Unused in test")
+    override suspend fun disconnect() = Unit
+    override fun close() = Unit
+}

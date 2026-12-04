@@ -397,17 +397,20 @@ private class InboundFrameReader(
     private val clock: SessionClock
 ) {
     suspend fun run() {
-        val reader = FrameReader(BufferedInputStream(socket.inputStream, READ_BUFFER_BYTES))
+        var reader: FrameReader? = null
         val header = FrameHeader()
         try {
-            readLoop(reader, header)
+            val activeReader =
+                FrameReader(BufferedInputStream(socket.inputStream, READ_BUFFER_BYTES))
+            reader = activeReader
+            readLoop(activeReader, header)
         } catch (e: ProtocolException) {
             if (!closing.get()) sendTerminalSignal(ReadSignal.Failure(e))
         } catch (e: IOException) {
             if (!closing.get()) sendTerminalSignal(ReadSignal.Failure(e))
         } finally {
-            reader.cipher?.close()
-            reader.cipher = null
+            reader?.cipher?.close()
+            reader?.cipher = null
             incomingFrames.close()
         }
     }
@@ -493,18 +496,22 @@ private class OutboundControlWriter(
     private val outgoingRequests: Channel<OutboundWriteItem>
 ) {
     suspend fun run() {
-        val out = socket.outputStream
-        val writer = ControlWriter(out)
+        var writer: ControlWriter? = null
         try {
+            val out = socket.outputStream
+            val activeWriter = ControlWriter(out)
+            writer = activeWriter
             for (item in outgoingRequests) {
                 when (item) {
-                    is PooledControlSlot -> handlePooledControlWrite(writer, out, item)
-                    is WriteRequest -> handleWriteRequest(writer, out, item)
+                    is PooledControlSlot -> handlePooledControlWrite(activeWriter, out, item)
+                    is WriteRequest -> handleWriteRequest(activeWriter, out, item)
                 }
             }
+        } catch (_: IOException) {
+            // Socket closed concurrently during teardown
         } finally {
-            writer.cipher?.close()
-            writer.cipher = null
+            writer?.cipher?.close()
+            writer?.cipher = null
             outgoingRequests.close()
             while (true) {
                 val leftover = outgoingRequests.tryReceive().getOrNull() ?: break
