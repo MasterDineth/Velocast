@@ -1,20 +1,35 @@
-@file:Suppress("MagicNumber")
+@file:Suppress("MagicNumber", "TooManyFunctions")
 
 package com.mastersoft.velocast.ui
 
+import android.view.Surface
+import androidx.compose.ui.unit.IntOffset
+import com.mastersoft.velocast.StreamQualityPreset
+import com.mastersoft.velocast.ViewerDiagnosticsSnapshot
 import com.mastersoft.velocast.client.CoordinatorState
 import com.mastersoft.velocast.client.Device
+import com.mastersoft.velocast.client.InMemoryUnlockPinStore
 import com.mastersoft.velocast.client.LaunchMethod
+import com.mastersoft.velocast.client.SessionMetricsSnapshot
+import com.mastersoft.velocast.client.TouchPipeline
+import com.mastersoft.velocast.client.UnlockPinStore
+import com.mastersoft.velocast.designsystem.components.HudCorner
 import com.mastersoft.velocast.launcher.adb.AdbQrPayload
 import com.mastersoft.velocast.launcher.adb.AdbUsbState
 import com.mastersoft.velocast.launcher.adb.PrepareReport
 import com.mastersoft.velocast.launcher.adb.PrepareStepId
 import com.mastersoft.velocast.launcher.adb.PrepareStepResult
 import com.mastersoft.velocast.launcher.adb.PrepareStepStatus
+import com.mastersoft.velocast.protocol.DeviceAction
 import com.mastersoft.velocast.ui.viewmodel.OnboardingGateway
+import com.mastersoft.velocast.ui.viewmodel.SettingsTelemetryUi
+import com.mastersoft.velocast.ui.viewmodel.ViewerDiagnosticsGateway
+import com.mastersoft.velocast.ui.viewmodel.ViewerMirrorGateway
 import com.mastersoft.velocast.ui.viewmodel.ViewerPairingGateway
 import com.mastersoft.velocast.ui.viewmodel.ViewerPrepareGateway
 import com.mastersoft.velocast.ui.viewmodel.ViewerSessionGateway
+import com.mastersoft.velocast.ui.viewmodel.ViewerSettingsGateway
+import com.mastersoft.velocast.ui.viewmodel.ViewerSettingsPrefs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -77,6 +92,7 @@ class FakeViewerSessionGateway(initialAutoConnect: Boolean = true) : ViewerSessi
 
     override suspend fun disconnect() {
         disconnectCalls += 1
+        mutableCoordinatorState.value = CoordinatorState.Idle
     }
 
     override suspend fun wakeDevice(deviceId: String) {
@@ -90,6 +106,139 @@ class FakeViewerSessionGateway(initialAutoConnect: Boolean = true) : ViewerSessi
     override fun copyDiagnostics(): String {
         copyCalls += 1
         return diagnosticsPayload
+    }
+}
+
+class FakeViewerMirrorGateway(
+    val sessionGateway: FakeViewerSessionGateway = FakeViewerSessionGateway()
+) : ViewerMirrorGateway {
+    override val coordinatorState: StateFlow<CoordinatorState> = sessionGateway.coordinatorState
+    val mutableMetricsState = MutableStateFlow(SessionMetricsSnapshot())
+    override val metricsState: StateFlow<SessionMetricsSnapshot> = mutableMetricsState
+
+    val mutableHudEnabled = MutableStateFlow(false)
+    override val hudEnabled: StateFlow<Boolean> = mutableHudEnabled
+
+    val mutableHudCorner = MutableStateFlow(HudCorner.TopEnd)
+    override val hudCorner: StateFlow<HudCorner> = mutableHudCorner
+
+    val mutableHudOpacity = MutableStateFlow(0.85f)
+    override val hudOpacity: StateFlow<Float> = mutableHudOpacity
+
+    val mutableToolboxOffset = MutableStateFlow(IntOffset.Zero)
+    override val toolboxOffset: StateFlow<IntOffset> = mutableToolboxOffset
+    override val touchPipeline: TouchPipeline? = null
+
+    val sentActions = mutableListOf<DeviceAction>()
+    val sentKeyCodes = mutableListOf<Int>()
+    val sentTexts = mutableListOf<String>()
+    val sentClipboard = mutableListOf<Pair<String, Boolean>>()
+    var clipboardText: String? = null
+    var pauseCalls = 0
+    var resumeCalls = 0
+    var attachCalls = 0
+    var detachCalls = 0
+
+    override fun saveToolboxOffset(offset: IntOffset) {
+        mutableToolboxOffset.value = offset
+    }
+
+    override fun bindSurface(surface: Surface?) {
+        if (surface != null) attachCalls += 1 else detachCalls += 1
+    }
+
+    override suspend fun setPaused(paused: Boolean) {
+        if (paused) pauseCalls += 1 else resumeCalls += 1
+    }
+
+    override fun retryNow() = sessionGateway.retryNow()
+
+    override suspend fun disconnect() = sessionGateway.disconnect()
+
+    override fun sendDeviceAction(action: DeviceAction) {
+        sentActions += action
+    }
+
+    override fun sendKeyPress(keyCode: Int) {
+        sentKeyCodes += keyCode
+    }
+
+    override suspend fun sendText(text: String) {
+        sentTexts += text
+    }
+
+    override suspend fun sendClipboard(text: String, paste: Boolean) {
+        sentClipboard += text to paste
+    }
+
+    override fun readViewerClipboardText(): String? = clipboardText
+}
+
+class FakeViewerSettingsGateway(
+    override val unlockPinStore: UnlockPinStore = InMemoryUnlockPinStore()
+) : ViewerSettingsGateway {
+    val mutablePrefs = MutableStateFlow(ViewerSettingsPrefs())
+    override val preferencesFlow: StateFlow<ViewerSettingsPrefs> = mutablePrefs
+
+    val mutableTelemetry = MutableStateFlow(SettingsTelemetryUi())
+    override val telemetryFlow: StateFlow<SettingsTelemetryUi> = mutableTelemetry
+
+    val disconnectedDeviceIds = mutableListOf<String>()
+
+    override fun setAutoConnectEnabled(enabled: Boolean) {
+        mutablePrefs.value = mutablePrefs.value.copy(autoConnectEnabled = enabled)
+    }
+
+    override fun setKeepOldPhoneAwake(enabled: Boolean) {
+        mutablePrefs.value = mutablePrefs.value.copy(keepOldPhoneAwake = enabled)
+    }
+
+    override fun setQualityPreset(preset: StreamQualityPreset) {
+        mutablePrefs.value = mutablePrefs.value.copy(qualityPreset = preset)
+    }
+
+    override fun setHudEnabled(enabled: Boolean) {
+        mutablePrefs.value = mutablePrefs.value.copy(hudEnabled = enabled)
+    }
+
+    override fun setHudCorner(corner: HudCorner) {
+        mutablePrefs.value = mutablePrefs.value.copy(hudCorner = corner)
+    }
+
+    override fun setClipboardHostToViewerEnabled(enabled: Boolean) {
+        mutablePrefs.value = mutablePrefs.value.copy(clipboardHostToViewerEnabled = enabled)
+    }
+
+    override suspend fun disconnectIfActive(deviceId: String) {
+        disconnectedDeviceIds += deviceId
+    }
+}
+
+class FakeViewerDiagnosticsGateway : ViewerDiagnosticsGateway {
+    val mutableSnapshot = MutableStateFlow(ViewerDiagnosticsSnapshot())
+    override val snapshot: StateFlow<ViewerDiagnosticsSnapshot> = mutableSnapshot
+
+    val mutableRedactIp = MutableStateFlow(true)
+    override val redactIpAddresses: StateFlow<Boolean> = mutableRedactIp
+
+    var refreshCalls = 0
+    val copiedReports = mutableListOf<String>()
+    val sharedReports = mutableListOf<String>()
+
+    override fun setRedactIpAddresses(redact: Boolean) {
+        mutableRedactIp.value = redact
+    }
+
+    override fun refresh() {
+        refreshCalls += 1
+    }
+
+    override fun copyReport(reportText: String) {
+        copiedReports += reportText
+    }
+
+    override fun shareReport(reportText: String) {
+        sharedReports += reportText
     }
 }
 

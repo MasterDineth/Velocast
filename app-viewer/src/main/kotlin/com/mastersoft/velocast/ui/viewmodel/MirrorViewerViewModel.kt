@@ -1,0 +1,453 @@
+package com.mastersoft.velocast.ui.viewmodel
+
+import android.view.Surface
+import androidx.annotation.StringRes
+import androidx.compose.runtime.Immutable
+import androidx.compose.ui.unit.IntOffset
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.mastersoft.velocast.R
+import com.mastersoft.velocast.client.CoordinatorState
+import com.mastersoft.velocast.client.DeviceStore
+import com.mastersoft.velocast.client.SessionMetricsSnapshot
+import com.mastersoft.velocast.client.SessionState
+import com.mastersoft.velocast.client.TouchPipeline
+import com.mastersoft.velocast.client.UnlockAttemptState
+import com.mastersoft.velocast.designsystem.components.HudCorner
+import com.mastersoft.velocast.designsystem.components.ToolboxAction
+import com.mastersoft.velocast.protocol.DeviceAction
+import com.mastersoft.velocast.protocol.KeyCodes
+import com.mastersoft.velocast.protocol.VideoSize
+import com.mastersoft.velocast.screenshot.ScreenshotSaveResult
+import com.mastersoft.velocast.ui.error.ErrorFixAction
+import com.mastersoft.velocast.ui.error.ViewerErrorMapper
+import com.mastersoft.velocast.ui.error.ViewerErrorUiModel
+import com.mastersoft.velocast.ui.navigation.PairingOption
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+/** Immutable UI state for `MirrorViewerScreen` (`S13B`). */
+@Immutable
+data class MirrorViewerUiState(
+    val deviceId: String,
+    val deviceName: String = "",
+    val streamWidth: Int = 0,
+    val streamHeight: Int = 0,
+    val isStreaming: Boolean = false,
+    val isPaused: Boolean = false,
+    val isReconnecting: Boolean = false,
+    val reconnectAttempt: Int = 0,
+    val reconnectCountdownSec: Int = 0,
+    val isScreenOff: Boolean = false,
+    val isDisplayPowerOn: Boolean = true,
+    val isScreenLocked: Boolean = false,
+    val unlockAttemptState: UnlockAttemptState = UnlockAttemptState.Idle,
+    val hudVisible: Boolean = false,
+    val hudCorner: HudCorner = HudCorner.TopEnd,
+    val hudOpacity: Float = DEFAULT_HUD_OPACITY,
+    val hudLatencyMs: Int = 0,
+    val hudBitrateMbps: Float = 0f,
+    val isToolboxExpanded: Boolean = false,
+    val toolboxOffset: IntOffset = IntOffset.Zero,
+    val isKeyboardSheetOpen: Boolean = false,
+    val keyboardDraft: String = "",
+    val nonFatalError: ViewerErrorUiModel? = null,
+    val fatalError: ViewerErrorUiModel? = null
+) {
+    private companion object {
+        const val DEFAULT_HUD_OPACITY = 0.85f
+    }
+}
+
+/** Keyboard & paste sheet actions grouped for concise ViewModel handling. */
+sealed interface MirrorKeyboardAction {
+    data class DraftChanged(val text: String) : MirrorKeyboardAction
+    data object SendDraft : MirrorKeyboardAction
+    data object SendEnter : MirrorKeyboardAction
+    data object SendBackspace : MirrorKeyboardAction
+    data object PasteFromViewerClipboard : MirrorKeyboardAction
+    data object Close : MirrorKeyboardAction
+}
+
+/** Session banner and overlay actions grouped for concise ViewModel handling. */
+sealed interface MirrorSessionAction {
+    data object Wake : MirrorSessionAction
+    data object OpenKeyboard : MirrorSessionAction
+    data object OpenUnlockHelper : MirrorSessionAction
+    data object RetryNow : MirrorSessionAction
+    data object Resume : MirrorSessionAction
+    data object Disconnect : MirrorSessionAction
+    data object ToggleToolbox : MirrorSessionAction
+}
+
+/** One-shot events emitted by [MirrorViewerViewModel]. */
+sealed interface MirrorViewerEvent {
+    data object ReturnToDevices : MirrorViewerEvent
+    data object NavigateToRescueGuide : MirrorViewerEvent
+    data object NavigateToSettings : MirrorViewerEvent
+    data class NavigateToAddDevice(val option: PairingOption) : MirrorViewerEvent
+    data class RequestScreenshotCapture(val videoSize: VideoSize?) : MirrorViewerEvent
+    data object RequestLegacyStoragePermission : MirrorViewerEvent
+    data class ShowMessage(@StringRes val messageRes: Int, val arg: String? = null) :
+        MirrorViewerEvent
+    data object ShowDiagnosticsCopied : MirrorViewerEvent
+}
+
+/**
+ * ViewModel for the full-screen Mirror viewer (`S13B`): drives HUD (off by default), floating
+ * `ToolboxSheet`, Keyboard/Paste sheet (`TEXT` + `CLIPBOARD`), Screen-off/Locked/Reconnecting/Paused
+ * banners, pause-on-stop/resume-on-start, and stream-resolution screenshots (`FUN-11`).
+ */
+class MirrorViewerViewModel(
+    deviceId: String,
+    deviceStore: DeviceStore,
+    private val mirrorGateway: ViewerMirrorGateway,
+    private val copyDiagnosticsAction: () -> Unit = {}
+) : ViewModel() {
+    private val mutableState = MutableStateFlow(
+        MirrorViewerUiState(
+            deviceId = deviceId,
+            deviceName = deviceStore.get(deviceId)?.displayName.orEmpty(),
+            hudVisible = mirrorGateway.hudEnabled.value,
+            hudCorner = mirrorGateway.hudCorner.value,
+            hudOpacity = mirrorGateway.hudOpacity.value,
+            toolboxOffset = mirrorGateway.toolboxOffset.value
+        )
+    )
+    val uiState: StateFlow<MirrorViewerUiState> = mutableState.asStateFlow()
+
+    private val eventChannel = Channel<MirrorViewerEvent>(Channel.BUFFERED)
+    val events: Flow<MirrorViewerEvent> = eventChannel.receiveAsFlow()
+
+    val touchPipeline: TouchPipeline?
+        get() = mirrorGateway.touchPipeline
+
+    private val stateMapper = MirrorViewerStateMapper(
+        deviceId = deviceId,
+        deviceStore = deviceStore,
+        scope = viewModelScope,
+        mutableState = mutableState
+    )
+
+    init {
+        viewModelScope.launch {
+            combine(
+                mirrorGateway.coordinatorState,
+                mirrorGateway.metricsState,
+                mirrorGateway.hudEnabled,
+                mirrorGateway.hudCorner,
+                mirrorGateway.hudOpacity
+            ) { coordinatorState, metrics, hudEnabled, hudCorner, hudOpacity ->
+                MirrorCombinedInput(coordinatorState, metrics, hudEnabled, hudCorner, hudOpacity)
+            }.collect { input ->
+                stateMapper.apply(input)
+            }
+        }
+    }
+
+    fun onSurfaceChanged(surface: Surface?) = mirrorGateway.bindSurface(surface)
+
+    fun onHostLifecycleChanged(started: Boolean) {
+        val current = (mirrorGateway.coordinatorState.value as? CoordinatorState.Active)
+            ?.sessionState
+        if (started && current is SessionState.Paused) {
+            viewModelScope.launch { mirrorGateway.setPaused(false) }
+        } else if (!started && current is SessionState.Streaming) {
+            viewModelScope.launch { mirrorGateway.setPaused(true) }
+        }
+    }
+
+    fun onToolboxOffsetChanged(offset: IntOffset) {
+        mirrorGateway.saveToolboxOffset(offset)
+        mutableState.update { it.copy(toolboxOffset = offset) }
+    }
+
+    fun onToolboxAction(action: ToolboxAction) {
+        when (action) {
+            ToolboxAction.Back -> mirrorGateway.sendDeviceAction(DeviceAction.BACK)
+
+            ToolboxAction.Home -> mirrorGateway.sendDeviceAction(DeviceAction.HOME)
+
+            ToolboxAction.Recents -> mirrorGateway.sendDeviceAction(DeviceAction.RECENTS)
+
+            ToolboxAction.Wake -> wakeOldPhone()
+
+            ToolboxAction.ScreenOff -> {
+                val cmd = if (mutableState.value.isDisplayPowerOn) {
+                    DeviceAction.DISPLAY_POWER_OFF
+                } else {
+                    DeviceAction.DISPLAY_POWER_ON
+                }
+                mirrorGateway.sendDeviceAction(cmd)
+            }
+
+            ToolboxAction.Keyboard -> mutableState.update {
+                it.copy(isKeyboardSheetOpen = true, isToolboxExpanded = false)
+            }
+
+            ToolboxAction.Screenshot -> {
+                mutableState.update { it.copy(isToolboxExpanded = false) }
+                eventChannel.trySend(
+                    MirrorViewerEvent.RequestScreenshotCapture(stateMapper.latestVideoSize)
+                )
+            }
+        }
+    }
+
+    fun onKeyboardAction(action: MirrorKeyboardAction) {
+        when (action) {
+            is MirrorKeyboardAction.DraftChanged -> mutableState.update {
+                it.copy(keyboardDraft = action.text)
+            }
+
+            MirrorKeyboardAction.SendDraft -> {
+                val text = mutableState.value.keyboardDraft
+                if (text.isNotEmpty()) {
+                    mutableState.update { it.copy(keyboardDraft = "") }
+                    viewModelScope.launch { mirrorGateway.sendText(text) }
+                }
+            }
+
+            MirrorKeyboardAction.SendEnter -> mirrorGateway.sendKeyPress(KeyCodes.ENTER)
+
+            MirrorKeyboardAction.SendBackspace -> mirrorGateway.sendKeyPress(KeyCodes.DEL)
+
+            MirrorKeyboardAction.PasteFromViewerClipboard -> {
+                val text = mirrorGateway.readViewerClipboardText()
+                if (text.isNullOrEmpty()) {
+                    eventChannel.trySend(
+                        MirrorViewerEvent.ShowMessage(R.string.viewer_clipboard_empty)
+                    )
+                } else {
+                    viewModelScope.launch { mirrorGateway.sendClipboard(text, paste = true) }
+                }
+            }
+
+            MirrorKeyboardAction.Close -> mutableState.update {
+                it.copy(isKeyboardSheetOpen = false)
+            }
+        }
+    }
+
+    fun onSessionAction(action: MirrorSessionAction) {
+        when (action) {
+            MirrorSessionAction.Wake -> wakeOldPhone()
+
+            MirrorSessionAction.OpenKeyboard -> mutableState.update {
+                it.copy(isKeyboardSheetOpen = true, isToolboxExpanded = false)
+            }
+
+            MirrorSessionAction.OpenUnlockHelper ->
+                eventChannel.trySend(MirrorViewerEvent.NavigateToSettings)
+
+            MirrorSessionAction.RetryNow -> mirrorGateway.retryNow()
+
+            MirrorSessionAction.Resume -> viewModelScope.launch { mirrorGateway.setPaused(false) }
+
+            MirrorSessionAction.Disconnect -> disconnectAndExit()
+
+            MirrorSessionAction.ToggleToolbox -> mutableState.update {
+                it.copy(isToolboxExpanded = !it.isToolboxExpanded)
+            }
+        }
+    }
+
+    fun onErrorFix(action: ErrorFixAction) {
+        when (action) {
+            ErrorFixAction.OpenRescueGuide ->
+                eventChannel.trySend(MirrorViewerEvent.NavigateToRescueGuide)
+
+            ErrorFixAction.ConnectUsb ->
+                eventChannel.trySend(MirrorViewerEvent.NavigateToAddDevice(PairingOption.USB))
+
+            ErrorFixAction.OpenAddDevice ->
+                eventChannel.trySend(MirrorViewerEvent.NavigateToAddDevice(PairingOption.QR))
+
+            ErrorFixAction.OpenUnlockHelper ->
+                eventChannel.trySend(MirrorViewerEvent.NavigateToSettings)
+
+            ErrorFixAction.CopyDiagnostics -> onCopyDiagnostics()
+
+            ErrorFixAction.Retry -> mirrorGateway.retryNow()
+
+            ErrorFixAction.WakeDevice -> wakeOldPhone()
+
+            ErrorFixAction.GiveUp -> disconnectAndExit()
+        }
+    }
+
+    fun onCopyDiagnostics() {
+        copyDiagnosticsAction()
+        eventChannel.trySend(MirrorViewerEvent.ShowDiagnosticsCopied)
+    }
+
+    fun onScreenshotResult(result: ScreenshotSaveResult) {
+        when (result) {
+            is ScreenshotSaveResult.Saved -> eventChannel.trySend(
+                MirrorViewerEvent.ShowMessage(
+                    R.string.viewer_screenshot_saved,
+                    result.displayLocation
+                )
+            )
+
+            ScreenshotSaveResult.NeedsLegacyStoragePermission ->
+                eventChannel.trySend(MirrorViewerEvent.RequestLegacyStoragePermission)
+
+            is ScreenshotSaveResult.Failed -> eventChannel.trySend(
+                MirrorViewerEvent.ShowMessage(
+                    R.string.viewer_screenshot_failed,
+                    result.reason
+                )
+            )
+        }
+    }
+
+    private fun wakeOldPhone() {
+        mirrorGateway.sendDeviceAction(DeviceAction.WAKE)
+        if (!mutableState.value.isDisplayPowerOn) {
+            mirrorGateway.sendDeviceAction(DeviceAction.DISPLAY_POWER_ON)
+        }
+    }
+
+    private fun disconnectAndExit() {
+        stateMapper.cancelCountdown()
+        viewModelScope.launch {
+            mirrorGateway.disconnect()
+            eventChannel.send(MirrorViewerEvent.ReturnToDevices)
+        }
+    }
+}
+
+private data class MirrorCombinedInput(
+    val coordinatorState: CoordinatorState,
+    val metrics: SessionMetricsSnapshot,
+    val hudEnabled: Boolean,
+    val hudCorner: HudCorner,
+    val hudOpacity: Float
+)
+
+private class MirrorViewerStateMapper(
+    private val deviceId: String,
+    private val deviceStore: DeviceStore,
+    private val scope: CoroutineScope,
+    private val mutableState: MutableStateFlow<MirrorViewerUiState>
+) {
+    var latestVideoSize: VideoSize? = null
+        private set
+
+    private var countdownJob: Job? = null
+    private var activeReconnectAttempt: Int = -1
+
+    fun apply(input: MirrorCombinedInput) {
+        val active = input.coordinatorState as? CoordinatorState.Active
+        val session = active?.sessionState
+        updateCountdownTimer(session)
+        latestVideoSize = extractVideoSize(session) ?: latestVideoSize
+
+        mutableState.update { current ->
+            buildUpdatedState(
+                current = current,
+                input = input,
+                deviceName = resolveDeviceName(active, current.deviceName),
+                session = session
+            )
+        }
+    }
+
+    fun cancelCountdown() {
+        activeReconnectAttempt = -1
+        countdownJob?.cancel()
+        countdownJob = null
+    }
+
+    private fun buildUpdatedState(
+        current: MirrorViewerUiState,
+        input: MirrorCombinedInput,
+        deviceName: String,
+        session: SessionState?
+    ): MirrorViewerUiState {
+        val streaming = session as? SessionState.Streaming
+        val reconnecting = session as? SessionState.Reconnecting
+        val failed = session as? SessionState.Failed
+        return current.copy(
+            deviceName = deviceName,
+            streamWidth = latestVideoSize?.streamWidth ?: current.streamWidth,
+            streamHeight = latestVideoSize?.streamHeight ?: current.streamHeight,
+            isStreaming = streaming != null,
+            isPaused = session is SessionState.Paused,
+            isReconnecting = reconnecting != null,
+            reconnectAttempt = reconnecting?.attempt ?: 0,
+            reconnectCountdownSec = if (reconnecting != null) current.reconnectCountdownSec else 0,
+            isScreenOff = streaming?.let { it.isScreenOff || !it.isDisplayPowerOn } ?: false,
+            isDisplayPowerOn = streaming?.isDisplayPowerOn ?: true,
+            isScreenLocked = streaming?.isScreenLocked ?: false,
+            unlockAttemptState = streaming?.unlockAttemptState ?: UnlockAttemptState.Idle,
+            hudVisible = input.hudEnabled,
+            hudCorner = input.hudCorner,
+            hudOpacity = input.hudOpacity,
+            hudLatencyMs = resolveLatencyMs(input.metrics, streaming, current.hudLatencyMs),
+            hudBitrateMbps = resolveBitrateMbps(streaming, current.hudBitrateMbps),
+            nonFatalError = streaming?.nonFatalError?.let { ViewerErrorMapper.map(it) },
+            fatalError = failed?.error?.let { ViewerErrorMapper.map(it) }
+        )
+    }
+
+    private fun resolveDeviceName(active: CoordinatorState.Active?, fallback: String): String =
+        active?.device?.displayName ?: deviceStore.get(deviceId)?.displayName ?: fallback
+
+    private fun extractVideoSize(session: SessionState?): VideoSize? = when (session) {
+        is SessionState.Streaming -> session.videoSize
+        is SessionState.Paused -> session.videoSize
+        else -> null
+    }
+
+    private fun resolveLatencyMs(
+        metrics: SessionMetricsSnapshot,
+        streaming: SessionState.Streaming?,
+        fallback: Int
+    ): Int = metrics.latestRttUs?.let { (it / MICROS_PER_MILLI).toInt() }
+        ?: streaming?.rttMs?.toInt()
+        ?: fallback
+
+    private fun resolveBitrateMbps(streaming: SessionState.Streaming?, fallback: Float): Float =
+        streaming?.bitrateBps?.let { it / BPS_PER_MBPS } ?: fallback
+
+    private fun updateCountdownTimer(session: SessionState?) {
+        if (session !is SessionState.Reconnecting) {
+            cancelCountdown()
+            return
+        }
+        if (activeReconnectAttempt == session.attempt && countdownJob?.isActive == true) return
+        activeReconnectAttempt = session.attempt
+        countdownJob?.cancel()
+        val initialSeconds = ((session.nextRetryDelayMs + MILLIS_ROUND_UP) / MILLIS_PER_SEC)
+            .toInt()
+            .coerceAtLeast(0)
+        mutableState.update { it.copy(reconnectCountdownSec = initialSeconds) }
+        countdownJob = scope.launch {
+            var remaining = initialSeconds
+            while (remaining > 0) {
+                delay(MILLIS_PER_SEC)
+                remaining -= 1
+                mutableState.update { it.copy(reconnectCountdownSec = remaining) }
+            }
+        }
+    }
+
+    private companion object {
+        const val MICROS_PER_MILLI = 1_000L
+        const val BPS_PER_MBPS = 1_000_000f
+        const val MILLIS_PER_SEC = 1_000L
+        const val MILLIS_ROUND_UP = 999L
+    }
+}

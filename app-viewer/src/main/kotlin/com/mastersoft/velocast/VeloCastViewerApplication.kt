@@ -22,8 +22,10 @@ import com.mastersoft.velocast.client.LaunchMethod
 import com.mastersoft.velocast.client.ReconnectConfig
 import com.mastersoft.velocast.client.ServerLauncher
 import com.mastersoft.velocast.client.SessionConfig
+import com.mastersoft.velocast.client.SessionEngineFactory
 import com.mastersoft.velocast.client.SessionEngineHandle
 import com.mastersoft.velocast.client.SessionState
+import com.mastersoft.velocast.client.UnlockPinStore
 import com.mastersoft.velocast.client.VeloCastMdnsDiscovery
 import com.mastersoft.velocast.client.sendClipboard
 import com.mastersoft.velocast.launcher.adb.AdbClient
@@ -48,6 +50,7 @@ class VeloCastViewerApplication : Application() {
     val prefs: MirrorPreferences by lazy { MirrorPreferences(this) }
     val deviceStore: DeviceStore by lazy { EncryptedFileDeviceStore(this) }
     val adbClient: AdbClient by lazy { AdbClientFactory.create(this) }
+    val unlockPinStore: UnlockPinStore by lazy { FileUnlockPinStore(this) }
     val lastUsedDeviceStore: LastUsedDeviceStore by lazy {
         PreferencesLastUsedDeviceStore(prefs)
     }
@@ -56,11 +59,22 @@ class VeloCastViewerApplication : Application() {
     var activeMediaSession: ClientMediaSession? = null
         private set
 
+    @Volatile
+    internal var engineFactoryOverride: SessionEngineFactory? = null
+
+    val diagnosticsTracker: ViewerDiagnosticsTracker by lazy {
+        ViewerDiagnosticsTracker(
+            scope = appScope,
+            activeSessionProvider = { activeMediaSession }
+        )
+    }
+
     val coordinator: ConnectionCoordinator by lazy {
         ConnectionCoordinator(
             deviceStore = deviceStore,
             engineFactory = { device, reconnectConfig ->
-                createCoordinatorEngine(device, reconnectConfig)
+                engineFactoryOverride?.create(device, reconnectConfig)
+                    ?: createCoordinatorEngine(device, reconnectConfig)
             },
             scope = appScope,
             lastUsedDeviceStore = lastUsedDeviceStore
@@ -69,6 +83,7 @@ class VeloCastViewerApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        diagnosticsTracker.observeCoordinator(coordinator.state)
         appScope.launch {
             coordinator.state.collect { state ->
                 ViewerSessionNotification.update(this@VeloCastViewerApplication, state)
@@ -104,8 +119,12 @@ class VeloCastViewerApplication : Application() {
         val created = ClientMediaSession(
             serverLauncher = launcher,
             scope = appScope,
-            config = SessionConfig(reconnect = reconnectConfig, targetId = device.id),
-            unlockPinStore = FileUnlockPinStore(this),
+            config = SessionConfig(
+                reconnect = reconnectConfig,
+                initialStreamConfig = prefs.qualityPreset.toStreamConfig(),
+                targetId = device.id
+            ),
+            unlockPinStore = unlockPinStore,
             clipboardSync = clipboardSync
         )
         mediaSession = created
