@@ -275,6 +275,10 @@ class MirrorPreferences(context: Context) {
         get() = prefs.getString("pref_last_used_device_id", null)
         set(v) = prefs.edit().putString("pref_last_used_device_id", v).apply()
 
+    var onboardingCompleted: Boolean
+        get() = prefs.getBoolean("pref_onboarding_completed", false)
+        set(v) = prefs.edit().putBoolean("pref_onboarding_completed", v).apply()
+
     fun resetToFactory() {
         val savedHost = hostIp
         val savedPort = port

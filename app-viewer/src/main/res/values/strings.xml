@@ -8,7 +8,7 @@
     <string name="label_bitrate">BITRATE</string>
     <string name="label_fps">TARGET FPS</string>
     <string name="action_connect">Connect</string>
-    <string name="settings_title">VeloCast Settings</string>
+    <string name="settings_title">Settings</string>
     <string name="settings_back">Back</string>
     <string name="shortcut_connect_short">Connect</string>
     <string name="shortcut_connect_long">Connect to last device</string>
@@ -27,4 +27,332 @@
     <string name="notification_action_retry_now">Retry now</string>
     <string name="chooser_devices_prompt">%1$d saved devices ready — select one in device list</string>
     <string name="no_devices_prompt">No paired devices saved yet</string>
+
+    <!-- Bottom navigation tab label for saved old phones. -->
+    <string name="nav_tab_devices">Devices</string>
+    <!-- Bottom navigation tab label for the Rescue guide. -->
+    <string name="nav_tab_guide">Guide</string>
+    <!-- Bottom navigation tab label for viewer Settings. -->
+    <string name="nav_tab_settings">Settings</string>
+    <!-- Content description for top-bar back navigation button. -->
+    <string name="nav_back">Navigate back</string>
+
+    <!-- Onboarding skip button label. -->
+    <string name="onboarding_skip">Skip</string>
+    <!-- Onboarding next card button label. -->
+    <string name="onboarding_next">Next</string>
+    <!-- Onboarding final primary button label. -->
+    <string name="onboarding_get_started">Get started</string>
+    <!-- Onboarding card 1 title explaining what VeloCast does. -->
+    <string name="onboarding_card1_title">Control your old phone from here</string>
+    <!-- Onboarding card 1 body explaining mirroring and rescue control. -->
+    <string name="onboarding_card1_body">VeloCast mirrors and controls an old phone over Wi-Fi or a USB cable, even when its screen or touch stops working.</string>
+    <!-- Onboarding card 2 title explaining why to prepare the old phone early. -->
+    <string name="onboarding_card2_title">Prepare the old phone first</string>
+    <!-- Onboarding card 2 body explaining one-time setup while the screen works. -->
+    <string name="onboarding_card2_body">A quick one-time setup while the old phone screen still works lets you reconnect later with zero input on the old phone.</string>
+    <!-- Onboarding card 3 title explaining minimal permissions. -->
+    <string name="onboarding_card3_title">Only the permissions you need</string>
+    <!-- Onboarding card 3 body explaining notifications and local network access. -->
+    <string name="onboarding_card3_body">Notifications let you disconnect or retry from the shade. Local-network access is only requested when discovering nearby phones.</string>
+    <!-- Onboarding card 3 optional button to grant notification permission. -->
+    <string name="onboarding_allow_notifications">Allow notifications</string>
+    <!-- Onboarding card 3 confirmation after notification prompt is triggered. -->
+    <string name="onboarding_notifications_enabled">Notifications ready</string>
+
+    <!-- Devices home screen title. -->
+    <string name="devices_title">Old phones</string>
+    <!-- Primary button and FAB label to add a new old phone. -->
+    <string name="devices_add_button">Add old phone</string>
+    <!-- Empty state title when no old phones are paired yet. -->
+    <string name="devices_empty_title">No old phones yet</string>
+    <!-- Empty state message encouraging one-time pairing while the screen works. -->
+    <string name="devices_empty_message">Pair your old phone while its screen still works so you can rescue it anytime.</string>
+    <!-- Banner shown when auto-connect on launch is active. -->
+    <string name="devices_auto_connect_banner">Auto-connect is on. Opening VeloCast connects to your last old phone.</string>
+    <!-- Action inside the auto-connect banner to pause or disable it. -->
+    <string name="devices_auto_connect_turn_off">Turn off</string>
+    <!-- Card subtitle for unknown model name. -->
+    <string name="devices_unknown_model">Android phone</string>
+    <!-- Card last-seen label when the phone has never connected yet. -->
+    <string name="devices_last_seen_never">Not connected yet</string>
+    <!-- Card last-seen label formatted with a date/time string. -->
+    <string name="devices_last_seen_at">Last seen %1$s</string>
+    <!-- Fix hint shown on a device card when prepare checks remain unresolved. -->
+    <string name="devices_hint_needs_prepare">%1$d setup step(s) still need attention on the old phone.</string>
+    <!-- Fix hint shown on a device card when the old phone appears offline. -->
+    <string name="devices_hint_offline">This old phone looks offline. Join the same Wi-Fi network or plug in a USB cable.</string>
+    <!-- Tablet two-pane detail placeholder when no device is selected. -->
+    <string name="devices_select_detail_prompt">Select an old phone to view details, run setup checks, or connect.</string>
+    <!-- Rename dialog title. -->
+    <string name="dialog_rename_title">Rename old phone</string>
+    <!-- Rename dialog text field label. -->
+    <string name="dialog_rename_field_label">Display name</string>
+    <!-- Confirm save button label. -->
+    <string name="action_save">Save</string>
+    <!-- Cancel button label. -->
+    <string name="action_cancel">Cancel</string>
+    <!-- Forget device confirmation dialog title; %1$s is the device name. -->
+    <string name="dialog_forget_title">Forget %1$s?</string>
+    <!-- Forget device confirmation dialog warning message. -->
+    <string name="dialog_forget_body">This removes saved pairing credentials from this viewer. You will need to pair the old phone again before connecting.</string>
+    <!-- Destructive confirm button to forget a device. -->
+    <string name="action_forget_device">Forget device</string>
+    <!-- Snackbar or confirmation message after copying diagnostics. -->
+    <string name="diagnostics_copied_feedback">Redacted diagnostics copied.</string>
+
+    <!-- Add old phone wizard screen title. -->
+    <string name="add_device_title">Add old phone</string>
+    <!-- Pairing option tab label for QR code pairing. -->
+    <string name="add_device_option_qr">Show QR code</string>
+    <!-- Pairing option tab label for 6-digit code pairing. -->
+    <string name="add_device_option_code">Pairing code</string>
+    <!-- Pairing option tab label for USB OTG cable pairing. -->
+    <string name="add_device_option_usb">USB cable</string>
+    <!-- QR code pairing instructions shown beside the generated QR image. -->
+    <string name="add_device_qr_instructions">On the old phone, open Settings, Developer options, Wireless debugging, Pair device with QR code, and scan this code.</string>
+    <!-- Content description for the generated pairing QR code image. -->
+    <string name="add_device_qr_content_description">Wireless pairing QR code for the old phone to scan</string>
+    <!-- Status text while waiting for the old phone to scan the QR code. -->
+    <string name="add_device_qr_listening">Waiting for the old phone to scan and pair…</string>
+    <!-- Button to generate a fresh QR pairing code. -->
+    <string name="add_device_qr_regenerate">New QR code</string>
+    <!-- Button to start listening for QR scan. -->
+    <string name="add_device_qr_start">Start QR pairing</string>
+    <!-- 6-digit code pairing instructions. -->
+    <string name="add_device_code_instructions">On the old phone, open Wireless debugging and tap Pair device with pairing code. Enter the address, port, and 6-digit code shown there.</string>
+    <!-- Text field label for the old phone IP address. -->
+    <string name="add_device_host_label">IP address</string>
+    <!-- Text field label for the pairing port. -->
+    <string name="add_device_port_label">Pairing port</string>
+    <!-- Text field label for the 6-digit pairing code. -->
+    <string name="add_device_code_label">6-digit pairing code</string>
+    <!-- Validation error when IP address is blank. -->
+    <string name="add_device_error_host_required">Enter the old phone IP address.</string>
+    <!-- Validation error when pairing port is missing or out of range. -->
+    <string name="add_device_error_port_invalid">Enter a port between 1 and 65535.</string>
+    <!-- Validation error when pairing code is not exactly 6 digits. -->
+    <string name="add_device_error_code_invalid">Enter the 6-digit pairing code.</string>
+    <!-- Primary button to pair using the entered 6-digit code. -->
+    <string name="add_device_pair_button">Pair</string>
+    <!-- USB tab status when no cable is detected. -->
+    <string name="add_device_usb_disconnected">Connect a USB cable between this viewer and the old phone.</string>
+    <!-- USB tab status when a USB device is attached without debugging enabled. -->
+    <string name="add_device_usb_no_debugging">A USB cable is attached, but debugging is off on the old phone. Turn on USB debugging or open the Rescue guide.</string>
+    <!-- USB tab status when waiting for the old phone to finish rebooting. -->
+    <string name="add_device_usb_rebooting">Waiting for the old phone to finish restarting over USB…</string>
+    <!-- USB tab status when a compatible cable is detected; %1$s is the device label. -->
+    <string name="add_device_usb_cable_detected">USB cable detected for %1$s.</string>
+    <!-- USB tab status when Android asks for USB host permission on the viewer. -->
+    <string name="add_device_usb_viewer_permission">Allow USB access on this viewer when the system prompt appears.</string>
+    <!-- USB tab status when the old phone must approve the connection. -->
+    <string name="add_device_usb_device_approval">Tap Allow on the old phone debugging prompt.</string>
+    <!-- USB tab status when the cable connection is ready; %1$s is the device label. -->
+    <string name="add_device_usb_ready">USB cable ready for %1$s.</string>
+    <!-- USB button to request viewer USB permission. -->
+    <string name="add_device_usb_allow_button">Allow USB access</string>
+    <!-- USB button to connect over the detected cable. -->
+    <string name="add_device_usb_connect_button">Connect USB</string>
+    <!-- Link to Rescue guide from Add old phone. -->
+    <string name="add_device_rescue_link">Old phone screen already broken? Open Rescue guide</string>
+
+    <!-- Prepare check screen title. -->
+    <string name="prepare_title">Prepare check</string>
+    <!-- Prepare check subtitle explaining automatic checks. -->
+    <string name="prepare_subtitle">VeloCast is setting up the old phone so future connections need zero input.</string>
+    <!-- Live progress text while Prepare checks are running. -->
+    <string name="prepare_running">Running automatic checks…</string>
+    <!-- Secondary button opening instructions for steps requiring the old phone screen. -->
+    <string name="prepare_open_host_instructions">Open old-phone instructions</string>
+    <!-- Primary button to finish Prepare check and open Device details. -->
+    <string name="prepare_continue">Continue</string>
+    <!-- Button to re-run Prepare checks. -->
+    <string name="prepare_retry">Retry checks</string>
+    <!-- Prepare step 1 title. -->
+    <string name="prepare_step_stay_awake_title">Stay awake while charging</string>
+    <!-- Prepare step 1 one-line reason when satisfied. -->
+    <string name="prepare_step_stay_awake_done">Old phone stays awake while plugged in.</string>
+    <!-- Prepare step 1 one-line reason when action is needed. -->
+    <string name="prepare_step_stay_awake_needs">Could not turn on stay awake automatically.</string>
+    <!-- Prepare step 1 fix guidance. -->
+    <string name="prepare_step_stay_awake_fix">On the old phone, open Developer options and turn on Stay awake while charging.</string>
+    <!-- Prepare step 2 title. -->
+    <string name="prepare_step_auth_timeout_title">Keep pairing authorisation</string>
+    <!-- Prepare step 2 one-line reason when satisfied. -->
+    <string name="prepare_step_auth_timeout_done">7-day authorisation expiry is disabled.</string>
+    <!-- Prepare step 2 one-line reason when action is needed. -->
+    <string name="prepare_step_auth_timeout_needs">Authorisation may expire after 7 days.</string>
+    <!-- Prepare step 2 fix guidance. -->
+    <string name="prepare_step_auth_timeout_fix">On the old phone, open Developer options and turn on Disable ADB authorisation timeout.</string>
+    <!-- Prepare step 3 title. -->
+    <string name="prepare_step_secure_settings_title">Allow automatic settings recovery</string>
+    <!-- Prepare step 3 one-line reason when satisfied. -->
+    <string name="prepare_step_secure_settings_done">Host app can restore settings after a restart.</string>
+    <!-- Prepare step 3 one-line reason when action is needed. -->
+    <string name="prepare_step_secure_settings_needs">Requires permission from the old phone screen.</string>
+    <!-- Prepare step 3 fix guidance. -->
+    <string name="prepare_step_secure_settings_fix">On the old phone, turn on USB debugging (Security settings) in Developer options if available, then tap Retry checks.</string>
+    <!-- Prepare step 4 title. -->
+    <string name="prepare_step_battery_title">Exempt from battery optimisation</string>
+    <!-- Prepare step 4 one-line reason when satisfied. -->
+    <string name="prepare_step_battery_done">Background connection will not be paused.</string>
+    <!-- Prepare step 4 one-line reason when action is needed. -->
+    <string name="prepare_step_battery_needs">Battery saver may stop the old phone connection.</string>
+    <!-- Prepare step 4 fix guidance. -->
+    <string name="prepare_step_battery_fix">On the old phone, open the VeloCast Host app and allow unrestricted battery use.</string>
+    <!-- Prepare step 5 title. -->
+    <string name="prepare_step_background_title">Allow background activity</string>
+    <!-- Prepare step 5 one-line reason when satisfied. -->
+    <string name="prepare_step_background_done">Old phone app can run in the background.</string>
+    <!-- Prepare step 5 one-line reason when action is needed. -->
+    <string name="prepare_step_background_needs">Background activity may be restricted on this ROM.</string>
+    <!-- Prepare step 5 fix guidance. -->
+    <string name="prepare_step_background_fix">On the old phone, open Settings, Apps, VeloCast Host, Battery, and choose Unrestricted.</string>
+    <!-- Dialog title for old-phone manual instructions. -->
+    <string name="prepare_host_instructions_title">Finish on the old phone</string>
+    <!-- Dialog body header for old-phone manual instructions. -->
+    <string name="prepare_host_instructions_body">Open the VeloCast Host app on the old phone and review these items:</string>
+    <!-- Button to close the old-phone instructions dialog. -->
+    <string name="action_done">Done</string>
+
+    <!-- Device details screen title fallback. -->
+    <string name="details_title">Old phone details</string>
+    <!-- Metadata label for connection method. -->
+    <string name="details_label_method">Method</string>
+    <!-- Metadata label for last session timestamp. -->
+    <string name="details_label_last_session">Last session</string>
+    <!-- Metadata label for authorisation age. -->
+    <string name="details_label_auth_age">Authorisation age</string>
+    <!-- Metadata label for battery level. -->
+    <string name="details_label_battery">Battery</string>
+    <!-- Metadata label for Host app version. -->
+    <string name="details_label_host_version">Host app version</string>
+    <!-- Unknown metadata fallback value. -->
+    <string name="details_value_unknown">Unknown</string>
+    <!-- Authorisation age formatted in days. -->
+    <string name="details_auth_age_days">%1$d day(s)</string>
+    <!-- Battery formatted in percent. -->
+    <string name="details_battery_percent">%1$d%%</string>
+    <!-- Connection method display label for Wi-Fi. -->
+    <string name="method_wifi">Wi-Fi</string>
+    <!-- Connection method display label for USB cable. -->
+    <string name="method_usb">USB cable</string>
+    <!-- Connection method display label for Shizuku. -->
+    <string name="method_shizuku">Shizuku</string>
+    <!-- Connection method display label for Root. -->
+    <string name="method_root">Root</string>
+    <!-- Offline troubleshooting card title on Device details. -->
+    <string name="details_offline_title">Old phone is offline</string>
+    <!-- Offline troubleshooting guidance on Device details. -->
+    <string name="details_offline_body">Check that both phones share the same Wi-Fi network, or plug in a USB cable to connect right away.</string>
+    <!-- Unresolved prepare checks banner message on Device details. -->
+    <string name="details_unresolved_prepare">%1$d setup step(s) still need attention.</string>
+    <!-- Button to reopen Prepare check from Device details. -->
+    <string name="details_review_checks">Review checks</string>
+    <!-- Secondary action button to wake the old phone. -->
+    <string name="details_action_wake">Wake</string>
+    <!-- Secondary action button to edit the old phone display name. -->
+    <string name="details_action_edit_name">Edit name</string>
+    <!-- Secondary action button to configure the optional Unlock helper. -->
+    <string name="details_action_unlock_helper">Unlock helper</string>
+    <!-- Empty message when a device ID is not found. -->
+    <string name="details_not_found">That old phone was removed or could not be found.</string>
+    <!-- Button to return to Devices list when details target is missing. -->
+    <string name="details_back_to_devices">Back to devices</string>
+
+    <!-- Connecting screen title; %1$s is the old phone name. -->
+    <string name="connecting_title">Connecting to %1$s</string>
+    <!-- Connecting step 1. -->
+    <string name="connecting_step_found">Finding old phone</string>
+    <!-- Connecting step 2. -->
+    <string name="connecting_step_authenticated">Authenticating</string>
+    <!-- Connecting step 3. -->
+    <string name="connecting_step_starting">Starting mirror</string>
+    <!-- Connecting step 4. -->
+    <string name="connecting_step_waking">Waking screen</string>
+
+    <!-- Mirror viewer bridge title; %1$s is the old phone name. -->
+    <string name="viewer_title">Mirroring %1$s</string>
+    <!-- Mirror viewer bridge button to open the live video surface. -->
+    <string name="viewer_open_surface">Open mirror view</string>
+    <!-- Disconnect button label. -->
+    <string name="action_disconnect">Disconnect</string>
+
+    <!-- Rescue guide screen title. -->
+    <string name="rescue_guide_title">Rescue guide</string>
+    <!-- Rescue guide overview sentence. -->
+    <string name="rescue_guide_intro">If your old phone screen or touch stopped working before setup, connect a USB mouse or keyboard with an OTG adapter to turn on debugging once.</string>
+    <!-- Rescue guide primary action to pair via USB cable. -->
+    <string name="rescue_guide_pair_usb">Pair with USB cable</string>
+
+    <!-- Settings screen auto-connect toggle title. -->
+    <string name="settings_auto_connect_title">Auto-connect on launch</string>
+    <!-- Settings screen auto-connect toggle supporting text. -->
+    <string name="settings_auto_connect_subtitle">Connect automatically to your last ready old phone when opening VeloCast.</string>
+    <!-- Settings row to reopen the onboarding walkthrough. -->
+    <string name="settings_reopen_onboarding">View introduction again</string>
+    <!-- Settings row to open Diagnostics. -->
+    <string name="settings_open_diagnostics">Diagnostics</string>
+
+    <!-- Diagnostics screen title. -->
+    <string name="diagnostics_title">Diagnostics</string>
+    <!-- Diagnostics screen intro text. -->
+    <string name="diagnostics_intro">Session events and capability reports are redacted before copying or sharing.</string>
+
+    <!-- Error catalogue message for DEBUGGING_OFF. -->
+    <string name="error_cause_debugging_off">USB or Wireless debugging is off on the old phone.</string>
+    <!-- Primary fix label for DEBUGGING_OFF. -->
+    <string name="error_fix_debugging_off">Open Rescue guide</string>
+    <!-- Secondary fix label for DEBUGGING_OFF. -->
+    <string name="error_fix_connect_usb">Connect USB cable</string>
+    <!-- Error catalogue message for WIRELESS_OFF_AFTER_REBOOT. -->
+    <string name="error_cause_wireless_off_after_reboot">The old phone restarted, so wireless debugging switched off.</string>
+    <!-- Primary fix label for WIRELESS_OFF_AFTER_REBOOT. -->
+    <string name="error_fix_wireless_off_after_reboot">Connect USB cable</string>
+    <!-- Error catalogue message for DIFFERENT_NETWORK. -->
+    <string name="error_cause_different_network">The two phones are on different Wi-Fi networks.</string>
+    <!-- Primary fix label for DIFFERENT_NETWORK. -->
+    <string name="error_fix_different_network">Retry</string>
+    <!-- Error catalogue message for AUTH_EXPIRED. -->
+    <string name="error_cause_auth_expired">This viewer authorisation expired (7-day rule).</string>
+    <!-- Primary fix label for AUTH_EXPIRED. -->
+    <string name="error_fix_auth_expired">Open Rescue guide</string>
+    <!-- Error catalogue message for NOT_PAIRED. -->
+    <string name="error_cause_not_paired">This viewer is not paired with that phone.</string>
+    <!-- Primary fix label for NOT_PAIRED. -->
+    <string name="error_fix_not_paired">Add old phone</string>
+    <!-- Error catalogue message for SERVER_START_FAILED. -->
+    <string name="error_cause_server_start_failed">The mirror service could not start.</string>
+    <!-- Primary fix label for SERVER_START_FAILED. -->
+    <string name="error_fix_server_start_failed">Copy diagnostics</string>
+    <!-- Error catalogue message for INJECTION_DENIED. -->
+    <string name="error_cause_injection_denied">This phone blocks touch control from debugging.</string>
+    <!-- Primary fix label for INJECTION_DENIED. -->
+    <string name="error_fix_injection_denied">Open Rescue guide</string>
+    <!-- Error catalogue message for SCREEN_OFF. -->
+    <string name="error_cause_screen_off">The old phone screen is off.</string>
+    <!-- Primary fix label for SCREEN_OFF. -->
+    <string name="error_fix_screen_off">Wake</string>
+    <!-- Error catalogue message for LOCKED. -->
+    <string name="error_cause_locked">The old phone is locked.</string>
+    <!-- Primary fix label for LOCKED. -->
+    <string name="error_fix_locked">Unlock helper</string>
+    <!-- Error catalogue message for VERSION_MISMATCH. -->
+    <string name="error_cause_version_mismatch">The viewer and the mirror service are different versions.</string>
+    <!-- Primary fix label for VERSION_MISMATCH. -->
+    <string name="error_fix_version_mismatch">Retry</string>
+    <!-- Error catalogue message for LINK_LOST. -->
+    <string name="error_cause_link_lost">The connection was lost.</string>
+    <!-- Primary fix label for LINK_LOST. -->
+    <string name="error_fix_link_lost">Retry now</string>
+    <!-- Secondary action label for LINK_LOST. -->
+    <string name="error_secondary_give_up">Give up</string>
+    <!-- Pairing error message when 6-digit code does not match. -->
+    <string name="error_cause_wrong_pairing_code">The 6-digit pairing code did not match.</string>
+    <!-- Primary fix label for wrong pairing code. -->
+    <string name="error_fix_wrong_pairing_code">Retry</string>
+    <!-- Fallback message for unexpected protocol errors. -->
+    <string name="error_cause_protocol_violation">The connection received an unexpected response.</string>
+    <!-- Primary fix label for unexpected protocol errors. -->
+    <string name="error_fix_protocol_violation">Copy diagnostics</string>
 </resources>
