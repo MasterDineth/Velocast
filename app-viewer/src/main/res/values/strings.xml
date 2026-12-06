@@ -95,11 +95,11 @@
     <!-- Add old phone wizard screen title. -->
     <string name="add_device_title">Add old phone</string>
     <!-- Pairing option tab label for QR code pairing. -->
-    <string name="add_device_option_qr">Show QR code</string>
+    <string name="add_device_option_qr">QR code</string>
     <!-- Pairing option tab label for 6-digit code pairing. -->
-    <string name="add_device_option_code">Pairing code</string>
+    <string name="add_device_option_code">Code</string>
     <!-- Pairing option tab label for USB OTG cable pairing. -->
-    <string name="add_device_option_usb">USB cable</string>
+    <string name="add_device_option_usb">USB</string>
     <!-- QR code pairing instructions shown beside the generated QR image. -->
     <string name="add_device_qr_instructions">On the old phone, open Settings, Developer options, Wireless debugging, Pair device with QR code, and scan this code.</string>
     <!-- Content description for the generated pairing QR code image. -->

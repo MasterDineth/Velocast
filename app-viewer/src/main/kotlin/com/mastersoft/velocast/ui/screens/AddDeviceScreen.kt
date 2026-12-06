@@ -30,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mastersoft.velocast.R
 import com.mastersoft.velocast.designsystem.components.StepIndicator
@@ -187,7 +188,13 @@ private fun PairingOptionSelector(selected: PairingOption, onSelect: (PairingOpt
                 shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
                 modifier = Modifier.defaultMinSize(minHeight = Spacing.minTouchTarget)
             ) {
-                Text(text = stringResource(labelRes), maxLines = 1)
+                Text(
+                    text = stringResource(labelRes),
+                    style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
     }

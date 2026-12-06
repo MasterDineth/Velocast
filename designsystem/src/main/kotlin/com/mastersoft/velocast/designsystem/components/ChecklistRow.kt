@@ -9,6 +9,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,7 +30,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
@@ -41,7 +41,6 @@ import com.mastersoft.velocast.designsystem.theme.VeloCastIcons
 import com.mastersoft.velocast.designsystem.theme.VeloCastTheme
 
 private val ChecklistIconSize = 24.dp
-private const val LARGE_FONT_SCALE_THRESHOLD = 1.5f
 
 /**
  * Prerequisite checklist status.
@@ -148,8 +147,6 @@ private fun ChecklistMainRow(
     } else {
         baseModifier
     }
-    val stackActionBelow = LocalDensity.current.fontScale >= LARGE_FONT_SCALE_THRESHOLD
-
     Row(
         modifier = rowModifier
             .padding(horizontal = Spacing.md, vertical = Spacing.sm)
@@ -161,13 +158,10 @@ private fun ChecklistMainRow(
         ChecklistTextColumn(
             title = title,
             reason = reason,
-            actionLabel = if (stackActionBelow) actionLabel else null,
+            actionLabel = actionLabel,
             onActionClick = onActionClick,
             modifier = Modifier.weight(1f)
         )
-        if (!stackActionBelow && !actionLabel.isNullOrBlank() && onActionClick != null) {
-            ChecklistActionButton(label = actionLabel, onClick = onActionClick)
-        }
         if (hasExpandableFix) {
             ChecklistExpandButton(
                 title = title,
@@ -197,16 +191,25 @@ private fun ChecklistTextColumn(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         if (!actionLabel.isNullOrBlank() && onActionClick != null) {
-            ChecklistActionButton(label = actionLabel, onClick = onActionClick)
+            ChecklistActionButton(
+                label = actionLabel,
+                onClick = onActionClick,
+                modifier = Modifier.align(Alignment.Start)
+            )
         }
     }
 }
 
 @Composable
-private fun ChecklistActionButton(label: String, onClick: () -> Unit) {
+private fun ChecklistActionButton(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     TextButton(
         onClick = onClick,
-        modifier = Modifier.defaultMinSize(
+        contentPadding = PaddingValues(horizontal = Spacing.sm, vertical = Spacing.xs),
+        modifier = modifier.defaultMinSize(
             minWidth = Spacing.minTouchTarget,
             minHeight = Spacing.minTouchTarget
         )
