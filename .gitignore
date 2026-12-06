@@ -21,3 +21,8 @@ captures/
 # OS
 .DS_Store
 Thumbs.db
+
+# Benchmark raw outputs (keep compact *-summary.csv committed)
+tools/bench/results/*-frames.csv
+tools/bench/results/*.gc.json
+tools/bench/results/raw/

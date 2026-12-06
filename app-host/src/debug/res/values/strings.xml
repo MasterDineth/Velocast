@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bench_stimulus_title">VeloCast Benchmark Stimulus</string>
+    <string name="bench_stimulus_subtitle">60/120 Hz Hardware Clock + Motion Target</string>
+</resources>
