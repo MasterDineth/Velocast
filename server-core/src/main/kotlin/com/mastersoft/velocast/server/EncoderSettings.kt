@@ -3,6 +3,7 @@ package com.mastersoft.velocast.server
 import android.media.MediaCodecInfo
 import android.media.MediaFormat
 import android.os.Build
+import com.mastersoft.velocast.protocol.Codec
 import com.mastersoft.velocast.protocol.ProtocolV2
 import java.util.Locale
 
@@ -28,12 +29,14 @@ enum class BitrateMode(val mediaCodecMode: Int, val wireName: String) {
     }
 }
 
-/** Snapshot of H.264 encoder capabilities queried from `MediaCodecInfo`. */
+/** Snapshot of H.264 / H.265 encoder capabilities queried from `MediaCodecInfo`. */
 data class CodecCapabilitiesSnapshot(
     val supportsCbr: Boolean,
     val supportsVbr: Boolean,
     val supportsConstrainedBaseline: Boolean,
-    val maxConstrainedBaselineLevel: Int? = null
+    val maxConstrainedBaselineLevel: Int? = null,
+    val supportsHevcMain: Boolean = false,
+    val maxHevcMainLevel: Int? = null
 ) {
     fun supports(mode: BitrateMode): Boolean = when (mode) {
         BitrateMode.CBR -> supportsCbr
@@ -41,11 +44,20 @@ data class CodecCapabilitiesSnapshot(
     }
 
     companion object {
-        fun fromMediaCodecInfo(info: MediaCodecInfo): CodecCapabilitiesSnapshot =
-            fromCodecCapabilities(info.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC))
+        fun fromMediaCodecInfo(
+            info: MediaCodecInfo,
+            codec: Codec = Codec.H264
+        ): CodecCapabilitiesSnapshot {
+            val mime = when (codec) {
+                Codec.H264 -> MediaFormat.MIMETYPE_VIDEO_AVC
+                Codec.H265 -> MediaFormat.MIMETYPE_VIDEO_HEVC
+            }
+            return fromCodecCapabilities(info.getCapabilitiesForType(mime), codec)
+        }
 
         fun fromCodecCapabilities(
-            caps: MediaCodecInfo.CodecCapabilities
+            caps: MediaCodecInfo.CodecCapabilities,
+            codec: Codec = Codec.H264
         ): CodecCapabilitiesSnapshot {
             val encCaps = caps.encoderCapabilities
             val supportsCbr =
@@ -57,14 +69,24 @@ data class CodecCapabilitiesSnapshot(
                     MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_VBR
                 ) == true
             val baselineProfile = MediaCodecInfo.CodecProfileLevel.AVCProfileConstrainedBaseline
-            val matchingLevels = caps.profileLevels
-                ?.filter { it.profile == baselineProfile }
-                .orEmpty()
+            val hevcMainProfile = MediaCodecInfo.CodecProfileLevel.HEVCProfileMain
+            val avcLevels = if (codec == Codec.H264) {
+                caps.profileLevels?.filter { it.profile == baselineProfile }.orEmpty()
+            } else {
+                emptyList()
+            }
+            val hevcLevels = if (codec == Codec.H265) {
+                caps.profileLevels?.filter { it.profile == hevcMainProfile }.orEmpty()
+            } else {
+                emptyList()
+            }
             return CodecCapabilitiesSnapshot(
                 supportsCbr = supportsCbr,
                 supportsVbr = supportsVbr,
-                supportsConstrainedBaseline = matchingLevels.isNotEmpty(),
-                maxConstrainedBaselineLevel = matchingLevels.maxOfOrNull { it.level }
+                supportsConstrainedBaseline = avcLevels.isNotEmpty(),
+                maxConstrainedBaselineLevel = avcLevels.maxOfOrNull { it.level },
+                supportsHevcMain = hevcLevels.isNotEmpty(),
+                maxHevcMainLevel = hevcLevels.maxOfOrNull { it.level }
             )
         }
     }
@@ -79,15 +101,17 @@ data class SelectedEncoderSettings(
     val maxBFrames: Int,
     val prependHeaderToSyncFrames: Boolean,
     val lowLatency: Boolean,
-    val realtimePriority: Boolean
+    val realtimePriority: Boolean,
+    val codec: Codec = Codec.H264
 ) {
     fun toStatusDetail(): String {
         val prepend = if (prependHeaderToSyncFrames) 1 else 0
         val lowLat = if (lowLatency) 1 else 0
         val prio = if (realtimePriority) 1 else 0
+        val codecSuffix = if (codec == Codec.H265) " codec=H265" else ""
         val raw =
             "mode=$bitrateModeName profile=$profileName bframes=$maxBFrames " +
-                "prepend=$prepend lowlat=$lowLat prio=$prio"
+                "prepend=$prepend lowlat=$lowLat prio=$prio$codecSuffix"
         return truncateUtf8(raw, ProtocolV2.MAX_STATUS_DETAIL_BYTES)
     }
 
@@ -126,19 +150,24 @@ internal object EncoderFormatBuilder {
         fps: Int,
         requestedMode: BitrateMode,
         caps: CodecCapabilitiesSnapshot?,
-        sdkInt: Int = Build.VERSION.SDK_INT
+        sdkInt: Int = Build.VERSION.SDK_INT,
+        codec: Codec = Codec.H264
     ): SelectedEncoderSettings {
         val chosenMode = selectMode(requestedMode, caps)
-        val useConstrainedBaseline = caps?.supportsConstrainedBaseline == true
+        val profileName = when (codec) {
+            Codec.H264 -> if (caps?.supportsConstrainedBaseline == true) "CB" else "DEFAULT"
+            Codec.H265 -> if (caps?.supportsHevcMain == true) "MAIN" else "DEFAULT"
+        }
         return SelectedEncoderSettings(
             bitrateBps = bitrateBps,
             fps = fps,
             bitrateModeName = chosenMode?.wireName ?: "DEFAULT",
-            profileName = if (useConstrainedBaseline) "CB" else "DEFAULT",
+            profileName = profileName,
             maxBFrames = 0,
             prependHeaderToSyncFrames = true,
             lowLatency = sdkInt >= Build.VERSION_CODES.R,
-            realtimePriority = true
+            realtimePriority = true,
+            codec = codec
         )
     }
 
@@ -148,62 +177,74 @@ internal object EncoderFormatBuilder {
         bitrateBps: Int,
         fps: Int,
         requestedMode: BitrateMode,
-        caps: CodecCapabilitiesSnapshot?
+        caps: CodecCapabilitiesSnapshot?,
+        codec: Codec = Codec.H264
     ): List<FormatCandidate> {
         val candidates = ArrayList<FormatCandidate>(MAX_CANDIDATES)
         val chosenMode = selectMode(requestedMode, caps)
-        val useConstrainedBaseline = caps?.supportsConstrainedBaseline == true
+        val usePreferredProfile = when (codec) {
+            Codec.H264 -> caps?.supportsConstrainedBaseline == true
+            Codec.H265 -> caps?.supportsHevcMain == true
+        }
+        val maxProfileLevel = when (codec) {
+            Codec.H264 -> caps?.maxConstrainedBaselineLevel
+            Codec.H265 -> caps?.maxHevcMainLevel
+        }
 
-        if (useConstrainedBaseline && caps?.maxConstrainedBaselineLevel != null) {
+        if (usePreferredProfile && maxProfileLevel != null) {
             candidates += buildCandidate(
+                codec = codec,
                 encodeWidth = encodeWidth,
                 encodeHeight = encodeHeight,
                 bitrateBps = bitrateBps,
                 fps = fps,
                 chosenMode = chosenMode,
-                constrainedBaselineLevel = caps.maxConstrainedBaselineLevel,
-                setConstrainedBaseline = true,
+                preferredLevel = maxProfileLevel,
+                setPreferredProfile = true,
                 includeOptionalKeys = true
             )
         }
         candidates += buildCandidate(
+            codec = codec,
             encodeWidth = encodeWidth,
             encodeHeight = encodeHeight,
             bitrateBps = bitrateBps,
             fps = fps,
             chosenMode = chosenMode,
-            constrainedBaselineLevel = null,
-            setConstrainedBaseline = useConstrainedBaseline,
+            preferredLevel = null,
+            setPreferredProfile = usePreferredProfile,
             includeOptionalKeys = true
         )
         candidates += buildCandidate(
+            codec = codec,
             encodeWidth = encodeWidth,
             encodeHeight = encodeHeight,
             bitrateBps = bitrateBps,
             fps = fps,
             chosenMode = null,
-            constrainedBaselineLevel = null,
-            setConstrainedBaseline = false,
+            preferredLevel = null,
+            setPreferredProfile = false,
             includeOptionalKeys = false
         )
         return candidates
     }
 
     private fun buildCandidate(
+        codec: Codec,
         encodeWidth: Int,
         encodeHeight: Int,
         bitrateBps: Int,
         fps: Int,
         chosenMode: BitrateMode?,
-        constrainedBaselineLevel: Int?,
-        setConstrainedBaseline: Boolean,
+        preferredLevel: Int?,
+        setPreferredProfile: Boolean,
         includeOptionalKeys: Boolean
     ): FormatCandidate {
-        val format = MediaFormat.createVideoFormat(
-            MediaFormat.MIMETYPE_VIDEO_AVC,
-            encodeWidth,
-            encodeHeight
-        )
+        val mime = when (codec) {
+            Codec.H264 -> MediaFormat.MIMETYPE_VIDEO_AVC
+            Codec.H265 -> MediaFormat.MIMETYPE_VIDEO_HEVC
+        }
+        val format = MediaFormat.createVideoFormat(mime, encodeWidth, encodeHeight)
         format.setInteger(
             MediaFormat.KEY_COLOR_FORMAT,
             MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface
@@ -222,41 +263,50 @@ internal object EncoderFormatBuilder {
         val lowLatency = includeOptionalKeys && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
         if (includeOptionalKeys) {
             applyOptionalKeys(
+                codec = codec,
                 format = format,
                 fps = fps,
-                setConstrainedBaseline = setConstrainedBaseline,
-                constrainedBaselineLevel = constrainedBaselineLevel
+                setPreferredProfile = setPreferredProfile,
+                preferredLevel = preferredLevel
             )
         }
 
+        val profileName = when {
+            !includeOptionalKeys || !setPreferredProfile -> "DEFAULT"
+            codec == Codec.H265 -> "MAIN"
+            else -> "CB"
+        }
         val settings = SelectedEncoderSettings(
             bitrateBps = bitrateBps,
             fps = fps,
             bitrateModeName = chosenMode?.wireName ?: "DEFAULT",
-            profileName = if (includeOptionalKeys && setConstrainedBaseline) "CB" else "DEFAULT",
+            profileName = profileName,
             maxBFrames = if (includeOptionalKeys) 0 else -1,
             prependHeaderToSyncFrames = prepend,
             lowLatency = lowLatency,
-            realtimePriority = true
+            realtimePriority = true,
+            codec = codec
         )
         return FormatCandidate(format, settings)
     }
 
     private fun applyOptionalKeys(
+        codec: Codec,
         format: MediaFormat,
         fps: Int,
-        setConstrainedBaseline: Boolean,
-        constrainedBaselineLevel: Int?
+        setPreferredProfile: Boolean,
+        preferredLevel: Int?
     ) {
         format.setInteger(MediaFormat.KEY_MAX_B_FRAMES, 0)
         format.setInteger(MediaFormat.KEY_PREPEND_HEADER_TO_SYNC_FRAMES, 1)
-        if (setConstrainedBaseline) {
-            format.setInteger(
-                MediaFormat.KEY_PROFILE,
-                MediaCodecInfo.CodecProfileLevel.AVCProfileConstrainedBaseline
-            )
-            if (constrainedBaselineLevel != null) {
-                format.setInteger(MediaFormat.KEY_LEVEL, constrainedBaselineLevel)
+        if (setPreferredProfile) {
+            val profile = when (codec) {
+                Codec.H264 -> MediaCodecInfo.CodecProfileLevel.AVCProfileConstrainedBaseline
+                Codec.H265 -> MediaCodecInfo.CodecProfileLevel.HEVCProfileMain
+            }
+            format.setInteger(MediaFormat.KEY_PROFILE, profile)
+            if (preferredLevel != null) {
+                format.setInteger(MediaFormat.KEY_LEVEL, preferredLevel)
             }
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {

@@ -121,6 +121,7 @@ class VeloCastViewerApplication : Application() {
             scope = appScope,
             config = SessionConfig(
                 reconnect = reconnectConfig,
+                wantedFeatures = SessionConfig.defaultWantedFeatures(),
                 initialStreamConfig = prefs.qualityPreset.toStreamConfig(),
                 targetId = device.id
             ),

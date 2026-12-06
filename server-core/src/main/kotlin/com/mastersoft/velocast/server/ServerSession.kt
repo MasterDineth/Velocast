@@ -77,6 +77,7 @@ class ServerSession(
     private val packet = ControlPacket()
 
     private var handshakeTimeoutHandle: AutoCloseable? = null
+    private var negotiatedFeatures: Int = 0
     private var inputInjector: InputInjector? = null
     private var mediaPipeline: MediaPipeline? = null
     private var rotationWatcherHandle: Closeable? = null
@@ -237,6 +238,7 @@ class ServerSession(
                     logger = logger,
                     onWriteError = { requestClose() }
                 )
+                negotiatedFeatures = handshake.negotiatedFeatures
                 established = true
             } else {
                 SessionIoHelpers.sendByeQuietly(frameSink, null, id, logger)
@@ -300,6 +302,7 @@ class ServerSession(
             id,
             initialRotation,
             display,
+            negotiatedFeatures,
             environment,
             frameSink,
             logger
@@ -439,6 +442,7 @@ private object SessionSetupHelpers {
         sessionId: Long,
         initialRotation: Int,
         display: com.mastersoft.velocast.protocol.DisplayGeometry,
+        negotiatedFeatures: Int,
         environment: SessionEnvironment,
         frameSink: SessionFrameSink,
         logger: Logger
@@ -462,7 +466,11 @@ private object SessionSetupHelpers {
             environment.startCleanUpGuardian(it, controller?.displayPowerSupported == true)
         }
         val lastRotation = AtomicInteger(initialRotation)
-        val pipeline = environment.createMediaPipeline(display, frameSink) { geom ->
+        val pipeline = environment.createMediaPipeline(
+            display = display,
+            sink = frameSink,
+            negotiatedFeatures = negotiatedFeatures
+        ) { geom ->
             injector.updateDisplaySize(geom.width, geom.height)
             if (lastRotation.getAndSet(geom.rotation) != geom.rotation) {
                 frameSink.enqueuePriority(Status(StatusKind.ROTATION, geom.rotation))

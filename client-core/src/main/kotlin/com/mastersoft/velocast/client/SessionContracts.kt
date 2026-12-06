@@ -212,5 +212,14 @@ data class SessionConfig(
                 Features.DISPLAY_POWER or
                 Features.ROTATION_EVENTS or
                 Features.SECURE_CHANNEL
+
+        fun defaultWantedFeatures(
+            codecPreference: ClientCodecPreference = ClientCodecPreference.AUTO,
+            hwHevcSupported: Boolean = HardwareCodecSupport.hasHardwareHevcDecoder()
+        ): Int = if (codecPreference != ClientCodecPreference.H264_ONLY && hwHevcSupported) {
+            DEFAULT_WANTED_FEATURES or Features.HEVC
+        } else {
+            DEFAULT_WANTED_FEATURES
+        }
     }
 }

@@ -60,7 +60,8 @@ data class DecoderFormatConfig(
     val height: Int,
     val maxWidth: Int,
     val maxHeight: Int,
-    val lowLatency: Boolean = true
+    val lowLatency: Boolean = true,
+    val codec: Codec = Codec.H264
 )
 
 interface DecoderCodecCallback {
@@ -86,19 +87,29 @@ interface DecoderCodecAdapter {
 
 fun interface DecoderCodecFactory {
     fun createAvcDecoder(): DecoderCodecAdapter
+
+    fun createDecoder(codec: Codec): DecoderCodecAdapter = createAvcDecoder()
 }
 
 /** Production [DecoderCodecFactory] backed by asynchronous [MediaCodec] callbacks. */
 object MediaCodecDecoderFactory : DecoderCodecFactory {
-    override fun createAvcDecoder(): DecoderCodecAdapter = AndroidMediaCodecAdapter()
+    override fun createAvcDecoder(): DecoderCodecAdapter = AndroidMediaCodecAdapter(Codec.H264)
+
+    override fun createDecoder(codec: Codec): DecoderCodecAdapter = AndroidMediaCodecAdapter(codec)
 }
 
 private object AndroidCodecFormatHelper {
     private const val MAX_INPUT_SIZE_BYTES = 2 * 1024 * 1024
 
+    fun mimeFor(codec: Codec): String = when (codec) {
+        Codec.H264 -> MediaFormat.MIMETYPE_VIDEO_AVC
+        Codec.H265 -> MediaFormat.MIMETYPE_VIDEO_HEVC
+    }
+
     fun configureWithFallback(codec: MediaCodec, config: DecoderFormatConfig, surface: Surface) {
         val bounds = resolveMaxSupportedDimensions(codec, config)
         val primary = buildMediaFormat(
+            codec = config.codec,
             width = config.width,
             height = config.height,
             maxWidth = bounds.first,
@@ -123,6 +134,7 @@ private object AndroidCodecFormatHelper {
         surface: Surface
     ) {
         val fallback = buildMediaFormat(
+            codec = config.codec,
             width = config.width,
             height = config.height,
             maxWidth = bounds.first,
@@ -143,7 +155,7 @@ private object AndroidCodecFormatHelper {
         var maxW = maxOf(config.width, config.maxWidth)
         var maxH = maxOf(config.height, config.maxHeight)
         try {
-            val caps = codec.codecInfo.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC)
+            val caps = codec.codecInfo.getCapabilitiesForType(mimeFor(config.codec))
             val videoCaps: MediaCodecInfo.VideoCapabilities? = caps.videoCapabilities
             if (videoCaps != null) {
                 maxW = maxW.coerceIn(config.width, videoCaps.supportedWidths.upper)
@@ -158,12 +170,13 @@ private object AndroidCodecFormatHelper {
     }
 
     fun buildMediaFormat(
+        codec: Codec,
         width: Int,
         height: Int,
         maxWidth: Int,
         maxHeight: Int,
         lowLatency: Boolean
-    ): MediaFormat = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height)
+    ): MediaFormat = MediaFormat.createVideoFormat(mimeFor(codec), width, height)
         .apply {
             setInteger(MediaFormat.KEY_MAX_WIDTH, maxWidth)
             setInteger(MediaFormat.KEY_MAX_HEIGHT, maxHeight)
@@ -193,9 +206,25 @@ private object AndroidCodecFormatHelper {
         }
 }
 
-private class AndroidMediaCodecAdapter : DecoderCodecAdapter {
-    private val codec: MediaCodec = MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
+private class AndroidMediaCodecAdapter(codecType: Codec) : DecoderCodecAdapter {
+    private val codec: MediaCodec = instantiateDecoder(codecType)
     private var callbackThread: HandlerThread? = null
+
+    private companion object {
+        fun instantiateDecoder(codecType: Codec): MediaCodec {
+            val hwName = HardwareCodecSupport.findHardwareDecoderName(codecType)
+            if (hwName != null) {
+                try {
+                    return MediaCodec.createByCodecName(hwName)
+                } catch (_: java.io.IOException) {
+                    // Fall back to createDecoderByType.
+                } catch (_: IllegalArgumentException) {
+                    // Fall back to createDecoderByType.
+                }
+            }
+            return MediaCodec.createDecoderByType(AndroidCodecFormatHelper.mimeFor(codecType))
+        }
+    }
 
     override fun setCallback(callback: DecoderCodecCallback) {
         val thread = HandlerThread("velocast-decoder-cb").apply { start() }
@@ -570,6 +599,7 @@ private class DecoderStateStore(
     var stopped = false
     var configuredWidth = initialWidth
     var configuredHeight = initialHeight
+    var configuredCodec: Codec = Codec.H264
     var pendingVideoSizeWidth: Int? = null
     var pendingVideoSizeHeight: Int? = null
     var latestConfig: CodecConfig? = null
@@ -627,7 +657,7 @@ private class DecoderCodecLifecycle(
         clearQueuesLocked()
         if (recreate) store.releaseActiveCodec()
 
-        val adapter = store.codec ?: codecFactory.createAvcDecoder().also { created ->
+        val adapter = store.codec ?: codecFactory.createDecoder(store.configuredCodec).also { created ->
             val codecId = store.activeCodecId.incrementAndGet()
             created.setCallback(callbackFactory(codecId))
             store.codec = created
@@ -638,7 +668,8 @@ private class DecoderCodecLifecycle(
             height = height,
             maxWidth = maxOf(width, store.maxAdaptiveWidth),
             maxHeight = maxOf(height, store.maxAdaptiveHeight),
-            lowLatency = true
+            lowLatency = true,
+            codec = store.configuredCodec
         )
         try {
             adapter.configure(formatConfig, targetSurface)
@@ -741,7 +772,8 @@ private class DecoderRecoveryController(
                     height = store.configuredHeight,
                     maxWidth = maxOf(store.configuredWidth, store.maxAdaptiveWidth),
                     maxHeight = maxOf(store.configuredHeight, store.maxAdaptiveHeight),
-                    lowLatency = true
+                    lowLatency = true,
+                    codec = store.configuredCodec
                 ),
                 targetSurface
             )
@@ -978,8 +1010,10 @@ private class DecoderCore(
     }
 
     fun onCodecConfig(config: CodecConfig, flags: Int) {
-        if (config.codec != Codec.H264) return
-        val parsed = H264SpsParser.parseDimensions(config.csd)
+        val parsed = when (config.codec) {
+            Codec.H264 -> H264SpsParser.parseDimensions(config.csd)
+            Codec.H265 -> HevcSpsParser.parseDimensions(config.csd)
+        }
         var sizeChanged = false
         var targetW = 0
         var targetH = 0
@@ -1051,10 +1085,13 @@ private class DecoderCore(
         var recreated = false
         val surface = store.activeSurface
         if (store.started && !store.stopped && surface != null) {
+            val codecDiffers = config.codec != store.configuredCodec
             val sizeDiffers =
-                store.codec == null || newW != store.configuredWidth ||
+                store.codec == null || codecDiffers ||
+                    newW != store.configuredWidth ||
                     newH != store.configuredHeight
             if (sizeDiffers) {
+                store.configuredCodec = config.codec
                 store.recreateCounter.incrementAndGet()
                 lifecycle.configureAndStartLocked(newW, newH, surface, recreate = true)
                 recreated = true
@@ -1065,6 +1102,7 @@ private class DecoderCore(
                 lifecycle.enqueueConfigBytesLocked(config.csd)
             }
         } else {
+            store.configuredCodec = config.codec
             store.configuredWidth = newW
             store.configuredHeight = newH
         }

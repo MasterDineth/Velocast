@@ -56,7 +56,10 @@ data class StreamOptions(
     val bitrateBps: Int = DEFAULT_BITRATE_BPS,
     val fps: Int = DEFAULT_FPS,
     val resolutionScale: Float = DEFAULT_SCALE,
-    val bitrateMode: BitrateMode = BitrateMode.DEFAULT
+    val bitrateMode: BitrateMode = BitrateMode.DEFAULT,
+    val codec: Codec = Codec.H264,
+    val preferredCodecName: String? = null,
+    val adaptiveBitrate: Boolean = true
 ) {
     init {
         Validators.bitrateBps(bitrateBps)
@@ -72,8 +75,9 @@ data class StreamOptions(
 }
 
 /**
- * Hardware H.264/AVC encoder pipeline backed by `MediaCodec`, [CaptureBackend], and non-blocking
- * [SessionFrameSink] (FUN-01, FUN-02, PERF-01, PERF-04, PERF-08, PERF-09).
+ * Hardware H.264/AVC and optional H.265/HEVC encoder pipeline backed by `MediaCodec`,
+ * [CaptureBackend], and non-blocking [SessionFrameSink] (FUN-01, FUN-02, PERF-01, PERF-04,
+ * PERF-08, PERF-09, PERF-11).
  */
 class ScreenEncoder(
     initialDisplay: DisplayGeometry,
@@ -91,6 +95,9 @@ class ScreenEncoder(
     private var fps: Int = options.fps
     private var resolutionScale: Float = options.resolutionScale
     private val bitrateMode: BitrateMode = options.bitrateMode
+    private var activeCodecChoice: Codec = options.codec
+    private var preferredCodecName: String? = options.preferredCodecName
+    private val adaptiveBitrateEnabled: Boolean = options.adaptiveBitrate
 
     private var started = false
     private var stopped = false
@@ -231,7 +238,14 @@ class ScreenEncoder(
             )
         ) {
             val config = stateLock.withLock {
-                EncoderConfig(displayGeometry, bitrateBps, fps, resolutionScale)
+                EncoderConfig(
+                    display = displayGeometry,
+                    bitrateBps = bitrateBps,
+                    fps = fps,
+                    scale = resolutionScale,
+                    codec = activeCodecChoice,
+                    preferredCodecName = preferredCodecName
+                )
             }
             keepRunning = executePassSafely(config, isReset)
             if (keepRunning) {
@@ -316,7 +330,9 @@ private data class EncoderConfig(
     val display: DisplayGeometry,
     val bitrateBps: Int,
     val fps: Int,
-    val scale: Float
+    val scale: Float,
+    val codec: Codec,
+    val preferredCodecName: String?
 )
 
 private class PassExecutionContext(
@@ -354,14 +370,17 @@ private class EncoderPassRunner(private val ctx: PassExecutionContext) {
             val encodeHeight =
                 EncoderCodecHelpers.alignTo16((liveDisplay.height * config.scale).roundToInt())
 
-            val configured = EncoderCodecHelpers.createAndConfigure(
+            val configured = EncoderCodecHelpers.createAndConfigureWithFallback(
                 encodeWidth = encodeWidth,
                 encodeHeight = encodeHeight,
                 bitrate = config.bitrateBps,
                 frameRate = config.fps,
                 bitrateMode = ctx.bitrateMode,
+                requestedCodec = config.codec,
+                preferredCodecName = config.preferredCodecName,
                 logger = ctx.logger
             )
+            val activeCodecType = configured.settings.codec
             codec = configured.codec
             inputSurface = codec.createInputSurface()
             captureHandle = ctx.captureBackend.startCapture(inputSurface, encodeWidth, encodeHeight)
@@ -381,10 +400,10 @@ private class EncoderPassRunner(private val ctx: PassExecutionContext) {
             ctx.frameSink.enqueuePriority(Status(StatusKind.FPS, configured.settings.fps))
             ctx.logger.info(
                 TAG,
-                "Started H.264 encoder ${encodeWidth}x$encodeHeight @ ${config.fps}fps, " +
-                    "${config.bitrateBps} bps (${configured.settings.toStatusDetail()})"
+                "Started ${activeCodecType.name} encoder ${encodeWidth}x$encodeHeight @ " +
+                    "${config.fps}fps, ${config.bitrateBps} bps (${configured.settings.toStatusDetail()})"
             )
-            drainLoop(codec, liveDisplay, encodeWidth, encodeHeight, sendReset)
+            drainLoop(codec, activeCodecType, liveDisplay, encodeWidth, encodeHeight, sendReset)
         } finally {
             ctx.onActiveCodecChanged(null)
             closeCaptureQuietly(captureHandle)
@@ -394,13 +413,14 @@ private class EncoderPassRunner(private val ctx: PassExecutionContext) {
 
     private fun drainLoop(
         codec: MediaCodec,
+        codecType: Codec,
         display: DisplayGeometry,
         encodeWidth: Int,
         encodeHeight: Int,
         sendReset: Boolean
     ) {
         val bufferInfo = MediaCodec.BufferInfo()
-        val passState = DrainPassState(sendReset = sendReset)
+        val passState = DrainPassState(codecType = codecType, sendReset = sendReset)
 
         while (ctx.shouldContinue()) {
             val rotated = ctx.rotationStateMachine.pollIfDue()
@@ -464,13 +484,14 @@ private class EncoderPassRunner(private val ctx: PassExecutionContext) {
         if (outputBuffer != null && bufferInfo.size > 0) {
             val isConfig = (bufferInfo.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0
             val isKey = (bufferInfo.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME) != 0
-            val bytes = readBytes(outputBuffer, bufferInfo)
             if (isConfig) {
+                val bytes = readBytes(outputBuffer, bufferInfo)
                 passState.cachedCsd = bytes
                 emitStreamHeaders(encodeWidth, encodeHeight, display, bytes, passState)
             } else if (ensureHeadersEmitted(
                     codec,
-                    bytes,
+                    outputBuffer,
+                    bufferInfo,
                     isKey,
                     display,
                     encodeWidth,
@@ -481,7 +502,7 @@ private class EncoderPassRunner(private val ctx: PassExecutionContext) {
                 if (!passState.sentFirstFrame && !isKey) {
                     EncoderCodecHelpers.requestSyncFrameQuietly(codec, ctx.logger)
                 } else {
-                    enqueueEncodedFrame(codec, bytes, bufferInfo, isKey, passState)
+                    enqueueEncodedFrame(codec, outputBuffer, bufferInfo, isKey, passState)
                 }
             }
         }
@@ -489,7 +510,8 @@ private class EncoderPassRunner(private val ctx: PassExecutionContext) {
 
     private fun ensureHeadersEmitted(
         codec: MediaCodec,
-        frameBytes: ByteArray,
+        outputBuffer: ByteBuffer,
+        info: MediaCodec.BufferInfo,
         isKey: Boolean,
         display: DisplayGeometry,
         encodeWidth: Int,
@@ -497,10 +519,18 @@ private class EncoderPassRunner(private val ctx: PassExecutionContext) {
         passState: DrainPassState
     ): Boolean {
         if (passState.sentHeader) return true
-        val fallbackCsd =
-            (if (isKey) H264NalHelper.extractSpsPps(frameBytes, 0, frameBytes.size) else null)
-                ?: passState.cachedCsd
-                ?: H264NalHelper.extractCsdFromFormat(codec.outputFormat)
+        val fallbackFromFrame = if (isKey) {
+            val bytes = readBytes(outputBuffer, info)
+            when (passState.codecType) {
+                Codec.H264 -> H264NalHelper.extractSpsPps(bytes, 0, bytes.size)
+                Codec.H265 -> HevcNalHelper.extractVpsSpsPps(bytes, 0, bytes.size)
+            }
+        } else {
+            null
+        }
+        val fallbackCsd = fallbackFromFrame
+            ?: passState.cachedCsd
+            ?: H264NalHelper.extractCsdFromFormat(codec.outputFormat)
         if (fallbackCsd != null) {
             passState.cachedCsd = fallbackCsd
             emitStreamHeaders(encodeWidth, encodeHeight, display, fallbackCsd, passState)
@@ -510,32 +540,41 @@ private class EncoderPassRunner(private val ctx: PassExecutionContext) {
 
     private fun enqueueEncodedFrame(
         codec: MediaCodec,
-        frameBytes: ByteArray,
+        outputBuffer: ByteBuffer,
         bufferInfo: MediaCodec.BufferInfo,
         isKey: Boolean,
         passState: DrainPassState
     ) {
         val csdToPrepend = if (isKey) {
             val cached = passState.cachedCsd
-            if (cached != null &&
-                !H264NalHelper.containsSpsAndPps(frameBytes, 0, frameBytes.size)
-            ) {
-                cached
-            } else {
-                null
+            val alreadyHasParamSets = when (passState.codecType) {
+                Codec.H264 -> H264NalHelper.containsSpsAndPps(
+                    outputBuffer,
+                    bufferInfo.offset,
+                    bufferInfo.size
+                )
+
+                Codec.H265 -> HevcNalHelper.containsVpsSpsPps(
+                    outputBuffer,
+                    bufferInfo.offset,
+                    bufferInfo.size
+                )
             }
+            if (cached != null && !alreadyHasParamSets) cached else null
         } else {
             null
         }
 
-        val totalLen = (csdToPrepend?.size ?: 0) + frameBytes.size
+        val totalLen = (csdToPrepend?.size ?: 0) + bufferInfo.size
         val slot = ctx.frameSink.acquireVideoSlot(totalLen)
         var writePos = ProtocolV2.FRAME_HEADER_SIZE
         if (csdToPrepend != null) {
             csdToPrepend.copyInto(slot.buffer, writePos)
             writePos += csdToPrepend.size
         }
-        frameBytes.copyInto(slot.buffer, writePos)
+        outputBuffer.position(bufferInfo.offset)
+        outputBuffer.limit(bufferInfo.offset + bufferInfo.size)
+        outputBuffer.get(slot.buffer, writePos, bufferInfo.size)
 
         val resetBit = if (passState.sendReset && !passState.sentFirstFrame && isKey) {
             FrameFlags.RESET
@@ -571,7 +610,7 @@ private class EncoderPassRunner(private val ctx: PassExecutionContext) {
     ) {
         ctx.frameSink.beginStreamGeneration(
             videoSize = VideoSize(encodeWidth, encodeHeight, display),
-            codecConfig = CodecConfig(Codec.H264, csd),
+            codecConfig = CodecConfig(passState.codecType, csd),
             isReset = passState.sendReset
         )
         passState.sentHeader = true
@@ -608,6 +647,7 @@ private class EncoderPassRunner(private val ctx: PassExecutionContext) {
     }
 
     private class DrainPassState(
+        val codecType: Codec,
         val sendReset: Boolean,
         var cachedCsd: ByteArray? = null,
         var sentHeader: Boolean = false,
@@ -687,30 +727,74 @@ private object EncoderCodecHelpers {
         }
     }
 
+    fun createAndConfigureWithFallback(
+        encodeWidth: Int,
+        encodeHeight: Int,
+        bitrate: Int,
+        frameRate: Int,
+        bitrateMode: BitrateMode,
+        requestedCodec: Codec,
+        preferredCodecName: String?,
+        logger: Logger
+    ): ConfiguredCodec {
+        if (requestedCodec == Codec.H265) {
+            try {
+                return createAndConfigure(
+                    encodeWidth = encodeWidth,
+                    encodeHeight = encodeHeight,
+                    bitrate = bitrate,
+                    frameRate = frameRate,
+                    bitrateMode = bitrateMode,
+                    codec = Codec.H265,
+                    preferredCodecName = preferredCodecName,
+                    logger = logger
+                )
+            } catch (e: MediaCodec.CodecException) {
+                logger.warn(TAG, "H.265 encoder configure failed; falling back to H.264", e)
+            } catch (e: IllegalArgumentException) {
+                logger.warn(TAG, "H.265 encoder rejected format; falling back to H.264", e)
+            } catch (e: IllegalStateException) {
+                logger.warn(TAG, "H.265 encoder illegal state; falling back to H.264", e)
+            }
+        }
+        return createAndConfigure(
+            encodeWidth = encodeWidth,
+            encodeHeight = encodeHeight,
+            bitrate = bitrate,
+            frameRate = frameRate,
+            bitrateMode = bitrateMode,
+            codec = Codec.H264,
+            preferredCodecName = if (requestedCodec == Codec.H264) preferredCodecName else null,
+            logger = logger
+        )
+    }
+
     fun createAndConfigure(
         encodeWidth: Int,
         encodeHeight: Int,
         bitrate: Int,
         frameRate: Int,
         bitrateMode: BitrateMode,
+        codec: Codec = Codec.H264,
+        preferredCodecName: String? = null,
         logger: Logger
     ): ConfiguredCodec {
-        val probe = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
-        val caps = queryCapabilities(probe, logger)
+        val probe = instantiateEncoder(codec, preferredCodecName)
+        val caps = queryCapabilities(probe, codec, logger)
         val candidates = EncoderFormatBuilder.buildCandidates(
             encodeWidth = encodeWidth,
             encodeHeight = encodeHeight,
             bitrateBps = bitrate,
             fps = frameRate,
             requestedMode = bitrateMode,
-            caps = caps
+            caps = caps,
+            codec = codec
         )
 
         var currentCodec: MediaCodec? = probe
         var lastError: RuntimeException? = null
         for (candidate in candidates) {
-            val target = currentCodec
-                ?: MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
+            val target = currentCodec ?: instantiateEncoder(codec, preferredCodecName)
             currentCodec = null
             try {
                 target.configure(candidate.format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
@@ -733,17 +817,38 @@ private object EncoderCodecHelpers {
             releaseQuietly(target, logger)
         }
 
-        throw lastError ?: IllegalStateException("Unable to configure H.264 encoder")
+        throw lastError ?: IllegalStateException("Unable to configure ${codec.name} encoder")
     }
 
-    private fun queryCapabilities(codec: MediaCodec, logger: Logger): CodecCapabilitiesSnapshot? =
+    private fun instantiateEncoder(codec: Codec, preferredCodecName: String?): MediaCodec {
+        if (!preferredCodecName.isNullOrBlank()) {
+            try {
+                return MediaCodec.createByCodecName(preferredCodecName)
+            } catch (_: IOException) {
+                // Fall back to MIME-type lookup.
+            } catch (_: IllegalArgumentException) {
+                // Fall back to MIME-type lookup.
+            }
+        }
+        val mime = when (codec) {
+            Codec.H264 -> MediaFormat.MIMETYPE_VIDEO_AVC
+            Codec.H265 -> MediaFormat.MIMETYPE_VIDEO_HEVC
+        }
+        return MediaCodec.createEncoderByType(mime)
+    }
+
+    private fun queryCapabilities(
+        codec: MediaCodec,
+        codecType: Codec,
+        logger: Logger
+    ): CodecCapabilitiesSnapshot? =
         try {
-            CodecCapabilitiesSnapshot.fromMediaCodecInfo(codec.codecInfo)
+            CodecCapabilitiesSnapshot.fromMediaCodecInfo(codec.codecInfo, codecType)
         } catch (e: IllegalStateException) {
             logger.warn(TAG, "Unable to query MediaCodecInfo capabilities", e)
             null
         } catch (e: IllegalArgumentException) {
-            logger.warn(TAG, "MediaCodecInfo lacks AVC capabilities", e)
+            logger.warn(TAG, "MediaCodecInfo lacks ${codecType.name} capabilities", e)
             null
         }
 

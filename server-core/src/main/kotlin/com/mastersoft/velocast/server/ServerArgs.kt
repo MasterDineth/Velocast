@@ -15,68 +15,89 @@ data class ServerArgs(
     val authMode: AuthMode = AuthMode.SESSION_SECRET,
     val logLevel: LogLevel = LogLevel.INFO,
     val bitrateMode: BitrateMode = BitrateMode.DEFAULT,
-    val sendBufferBytes: Int = TcpPeerSocket.DEFAULT_SEND_BUFFER_BYTES
+    val sendBufferBytes: Int = TcpPeerSocket.DEFAULT_SEND_BUFFER_BYTES,
+    val codecPreference: CodecPreference = CodecPreference.DEFAULT,
+    val adaptiveBitrate: Boolean = true
 ) {
+    private class Builder {
+        var port = ProtocolV2.DEFAULT_PORT
+        var bindAddress = IpLiterals.LOOPBACK_V4
+        var stateDir: Path? = null
+        var secretFromStdin = false
+        var authMode = AuthMode.SESSION_SECRET
+        var logLevel = LogLevel.INFO
+        var bitrateMode = BitrateMode.DEFAULT
+        var sendBufferBytes = TcpPeerSocket.DEFAULT_SEND_BUFFER_BYTES
+        var codecPreference = CodecPreference.DEFAULT
+        var adaptiveBitrate = true
+
+        fun build(): ServerArgs = ServerArgs(
+            port = port,
+            bindAddress = bindAddress,
+            stateDir = stateDir,
+            secretFromStdin = secretFromStdin,
+            authMode = authMode,
+            logLevel = logLevel,
+            bitrateMode = bitrateMode,
+            sendBufferBytes = sendBufferBytes,
+            codecPreference = codecPreference,
+            adaptiveBitrate = adaptiveBitrate
+        )
+    }
+
     companion object {
         private const val MAX_PORT = 65_535
 
         fun parse(args: Array<String>): ServerArgs {
-            var port = ProtocolV2.DEFAULT_PORT
-            var bindAddress = IpLiterals.LOOPBACK_V4
-            var stateDir: Path? = null
-            var secretFromStdin = false
-            var authMode = AuthMode.SESSION_SECRET
-            var logLevel = LogLevel.INFO
-            var bitrateMode = BitrateMode.DEFAULT
-            var sendBufferBytes = TcpPeerSocket.DEFAULT_SEND_BUFFER_BYTES
-
+            val builder = Builder()
             var index = 0
             while (index < args.size) {
-                when (val flag = args[index]) {
-                    "--port" -> port = parsePort(nextArgValue(args, index++, flag))
-
-                    "--bind" -> bindAddress = parseBind(nextArgValue(args, index++, flag))
-
-                    "--state-dir" -> {
-                        val raw = nextArgValue(args, index++, flag)
-                        require(raw.isNotBlank()) { "--state-dir must not be blank" }
-                        stateDir = Paths.get(raw)
-                    }
-
-                    "--secret-from-stdin" -> secretFromStdin = true
-
-                    "--auth-mode" -> authMode = parseAuthMode(nextArgValue(args, index++, flag))
-
-                    "--log-level" -> {
-                        val raw = nextArgValue(args, index++, flag)
-                        logLevel = LogLevel.parse(raw)
-                    }
-
-                    "--bitrate-mode" -> {
-                        val raw = nextArgValue(args, index++, flag)
-                        bitrateMode = BitrateMode.parse(raw)
-                    }
-
-                    "--send-buffer-bytes" -> {
-                        sendBufferBytes = parseSendBufferBytes(nextArgValue(args, index++, flag))
-                    }
-
-                    else -> throw IllegalArgumentException("Unknown argument: $flag")
-                }
-                index++
+                index += parseFlag(args, index, builder)
             }
-
-            return ServerArgs(
-                port = port,
-                bindAddress = bindAddress,
-                stateDir = stateDir,
-                secretFromStdin = secretFromStdin,
-                authMode = authMode,
-                logLevel = logLevel,
-                bitrateMode = bitrateMode,
-                sendBufferBytes = sendBufferBytes
-            )
+            return builder.build()
         }
+
+        private fun parseFlag(args: Array<String>, index: Int, builder: Builder): Int {
+            val flag = args[index]
+            return when (flag) {
+                "--secret-from-stdin" -> {
+                    builder.secretFromStdin = true
+                    1
+                }
+
+                else -> {
+                    applyValueFlag(flag, nextArgValue(args, index, flag), builder)
+                    2
+                }
+            }
+        }
+
+        private fun applyValueFlag(flag: String, value: String, builder: Builder) {
+            when (flag) {
+                "--port" -> builder.port = parsePort(value)
+                "--bind" -> builder.bindAddress = parseBind(value)
+                "--state-dir" -> builder.stateDir = parseStateDir(value)
+                "--auth-mode" -> builder.authMode = parseAuthMode(value)
+                "--log-level" -> builder.logLevel = LogLevel.parse(value)
+                "--bitrate-mode" -> builder.bitrateMode = BitrateMode.parse(value)
+                "--send-buffer-bytes" -> builder.sendBufferBytes = parseSendBufferBytes(value)
+                "--codec" -> builder.codecPreference = CodecPreference.parse(value)
+                "--abr" -> builder.adaptiveBitrate = parseAbrToggle(value)
+                else -> throw IllegalArgumentException("Unknown argument: $flag")
+            }
+        }
+
+        private fun parseStateDir(raw: String): Path {
+            require(raw.isNotBlank()) { "--state-dir must not be blank" }
+            return Paths.get(raw)
+        }
+
+        private fun parseAbrToggle(raw: String): Boolean =
+            when (raw.trim().lowercase(Locale.ROOT)) {
+                "on", "true", "1" -> true
+                "off", "false", "0" -> false
+                else -> throw IllegalArgumentException("Invalid --abr value: $raw")
+            }
 
         private fun parseAuthMode(raw: String): AuthMode =
             when (raw.trim().lowercase(Locale.ROOT)) {
