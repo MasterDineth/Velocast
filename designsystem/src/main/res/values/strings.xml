@@ -80,10 +80,10 @@
     <!-- Accessibility label for the confirm key on the PIN pad. -->
     <string name="vc_pin_confirm">Confirm PIN</string>
 
-    <!-- Compact HUD readout showing latency in milliseconds and bitrate in Mbps. -->
-    <string name="vc_hud_metrics">%1$d ms · %2$.1f Mbps</string>
-    <!-- Accessibility description for the compact latency and bitrate HUD chip. -->
-    <string name="vc_hud_description">Stream metrics: %1$d milliseconds, %2$.1f megabits per second</string>
+    <!-- Compact HUD readout showing FPS, bitrate in Mbps, and latency in milliseconds. -->
+    <string name="vc_hud_metrics">%1$d FPS · %2$.2f Mbps · %3$d ms</string>
+    <!-- Accessibility description for the compact FPS, bitrate, and latency HUD chip. -->
+    <string name="vc_hud_description">Stream metrics: %1$d frames per second, %2$.2f megabits per second, %3$d milliseconds</string>
 
     <!-- Toolbox action button label to send Android Back to the old phone. -->
     <string name="vc_toolbox_back">Back</string>
@@ -99,6 +99,8 @@
     <string name="vc_toolbox_keyboard">Keyboard</string>
     <!-- Toolbox action button label to capture a screenshot of the old phone. -->
     <string name="vc_toolbox_screenshot">Screenshot</string>
+    <!-- Toolbox action button label to disconnect from the old phone. -->
+    <string name="vc_toolbox_disconnect">Disconnect</string>
     <!-- Accessibility label for the floating mirror toolbox sheet. -->
     <string name="vc_toolbox_sheet_label">Remote phone controls</string>
 </resources>

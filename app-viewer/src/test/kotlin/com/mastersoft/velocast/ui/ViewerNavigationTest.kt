@@ -7,6 +7,7 @@ import androidx.compose.material3.windowsizeclass.WindowSizeClass
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
@@ -37,6 +38,7 @@ import com.mastersoft.velocast.ui.navigation.DevicesRoute
 import com.mastersoft.velocast.ui.navigation.OnboardingRoute
 import com.mastersoft.velocast.ui.navigation.ViewerAppDependencies
 import com.mastersoft.velocast.ui.navigation.ViewerNavHost
+import com.mastersoft.velocast.ui.navigation.ViewerRoute
 import com.mastersoft.velocast.ui.viewmodel.AdbViewerPairingGateway
 import java.io.File
 import kotlinx.coroutines.CompletableDeferred
@@ -280,11 +282,60 @@ class ViewerNavigationTest {
                 launchSource = ConnectionLaunchSource.QUICK_SETTINGS_TILE
             )
             composeRule.waitForIdle()
-            composeRule.onNodeWithText("Controls").assertIsDisplayed().performClick()
+            composeRule.onNodeWithContentDescription("Toggle mirror controls toolbox")
+                .assertIsDisplayed()
+                .performClick()
             composeRule.onNodeWithText("Disconnect").performClick()
             composeRule.waitForIdle()
 
             composeRule.onNodeWithText("Tile Pixel").assertIsDisplayed()
+        } finally {
+            secret.fill(0)
+            auth.close()
+        }
+    }
+
+    @Test
+    fun disconnectFromDirectViewerRouteReturnsToDevicesRoute() {
+        val store = InMemoryDeviceStore()
+        val device = sampleDevice(id = "dev-direct", displayName = "Direct Pixel")
+        store.upsert(device)
+        val sessionGateway = FakeViewerSessionGateway()
+        val deps = testDependencies(store = store, sessionGateway = sessionGateway)
+        val compactSize = WindowSizeClass.calculateFromSize(DpSize(412.dp, 915.dp))
+        val secret = SessionSecrets.generate()
+        val auth = HkdfAuthenticator(secret)
+        val endpoint = ServerEndpoint("127.0.0.1", ProtocolV2.DEFAULT_PORT, auth)
+
+        try {
+            sessionGateway.mutableCoordinatorState.value = CoordinatorState.Active(
+                device = device,
+                sessionState = SessionState.Streaming(
+                    endpoint = endpoint,
+                    negotiatedVersion = ProtocolV2.VERSION,
+                    negotiatedFeatures = Features.SECURE_CHANNEL
+                ),
+                launchSource = ConnectionLaunchSource.QUICK_SETTINGS_TILE
+            )
+
+            composeRule.setContent {
+                VeloCastTheme(reduceMotion = true) {
+                    ViewerNavHost(
+                        windowSizeClass = compactSize,
+                        dependencies = deps,
+                        startDestination = ViewerRoute(device.id)
+                    )
+                }
+            }
+
+            composeRule.waitForIdle()
+            composeRule.onNodeWithContentDescription("Toggle mirror controls toolbox")
+                .assertIsDisplayed()
+                .performClick()
+            composeRule.onNodeWithText("Disconnect").performClick()
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithText("Direct Pixel").assertIsDisplayed()
         } finally {
             secret.fill(0)
             auth.close()

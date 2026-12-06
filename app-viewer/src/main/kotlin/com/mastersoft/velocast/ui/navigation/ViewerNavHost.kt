@@ -319,9 +319,7 @@ private fun NavGraphBuilder.connectingAndViewerDestinations(
                     popUpTo<ConnectingRoute> { inclusive = true }
                 }
             },
-            onReturnToDevices = {
-                navController.popBackStack(DevicesRoute, inclusive = false)
-            },
+            onReturnToDevices = { returnToDevices(navController) },
             onNavigateToRescueGuide = { navController.navigate(RescueGuideRoute) },
             onNavigateToAddDevice = { option ->
                 navController.navigate(AddDeviceRoute(option.name))
@@ -344,9 +342,7 @@ private fun NavGraphBuilder.connectingAndViewerDestinations(
         )
         MirrorViewerScreen(
             viewModel = vm,
-            onReturnToDevices = {
-                navController.popBackStack(DevicesRoute, inclusive = false)
-            },
+            onReturnToDevices = { returnToDevices(navController) },
             onNavigateToRescueGuide = { navController.navigate(RescueGuideRoute) },
             onNavigateToSettings = { navigateTopLevel(navController, TopLevelTab.Settings) },
             onNavigateToAddDevice = { option ->
@@ -403,6 +399,16 @@ private fun NavGraphBuilder.utilityDestinations(
             },
             onNavigateToSettings = { navigateTopLevel(navController, TopLevelTab.Settings) }
         )
+    }
+}
+
+private fun returnToDevices(navController: NavHostController) {
+    val popped = navController.popBackStack<DevicesRoute>(inclusive = false)
+    if (!popped) {
+        navController.navigate(DevicesRoute) {
+            popUpTo(navController.graph.id) { inclusive = true }
+            launchSingleTop = true
+        }
     }
 }
 
