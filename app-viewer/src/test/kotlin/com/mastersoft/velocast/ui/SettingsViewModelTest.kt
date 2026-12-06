@@ -2,6 +2,7 @@
 
 package com.mastersoft.velocast.ui
 
+import com.mastersoft.velocast.HudBitrateUnit
 import com.mastersoft.velocast.StreamQualityPreset
 import com.mastersoft.velocast.client.InMemoryDeviceStore
 import com.mastersoft.velocast.client.InMemoryUnlockPinStore
@@ -73,12 +74,22 @@ class SettingsViewModelTest {
                 SettingsPreferenceAction.SetQualityPreset(StreamQualityPreset.BALANCED)
             )
             vm.onPreferenceAction(SettingsPreferenceAction.SetHudEnabled(true))
+            vm.onPreferenceAction(SettingsPreferenceAction.SetHudShowFps(false))
+            vm.onPreferenceAction(SettingsPreferenceAction.SetHudShowLatency(false))
+            vm.onPreferenceAction(SettingsPreferenceAction.SetHudShowBitrate(false))
+            vm.onPreferenceAction(
+                SettingsPreferenceAction.SetHudBitrateUnit(HudBitrateUnit.MB_PER_SEC)
+            )
             runCurrent()
 
             assertFalse(vm.uiState.value.autoConnectEnabled)
             assertFalse(vm.uiState.value.keepOldPhoneAwake)
             assertEquals(StreamQualityPreset.BALANCED, vm.uiState.value.qualityPreset)
             assertTrue(vm.uiState.value.hudEnabled)
+            assertFalse(vm.uiState.value.hudShowFps)
+            assertFalse(vm.uiState.value.hudShowLatency)
+            assertFalse(vm.uiState.value.hudShowBitrate)
+            assertEquals(HudBitrateUnit.MB_PER_SEC, vm.uiState.value.hudBitrateUnit)
         }
 
     @Test

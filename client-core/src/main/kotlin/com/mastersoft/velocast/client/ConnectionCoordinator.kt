@@ -1,8 +1,10 @@
 package com.mastersoft.velocast.client
 
+import java.io.IOException
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -12,6 +14,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /** Readiness status of a saved old phone (RQ-12). */
 enum class DeviceReadiness {
@@ -205,7 +208,7 @@ class ConnectionCoordinator(
             activeEngine = null
             activeDeviceId = null
             engine?.disconnect()
-            engine?.close()
+            closeEngineQuietly(engine)
             prevObserver?.join()
             mutableState.value = CoordinatorState.Idle
         }
@@ -254,8 +257,21 @@ class ConnectionCoordinator(
         activeEngine = null
         activeDeviceId = null
         prevEngine?.disconnect()
-        prevEngine?.close()
+        closeEngineQuietly(prevEngine)
         prevObserver?.join()
+    }
+
+    private suspend fun closeEngineQuietly(engine: SessionEngineHandle?) {
+        if (engine == null) return
+        withContext(Dispatchers.IO) {
+            try {
+                engine.close()
+            } catch (_: IOException) {
+                // Best-effort close during teardown.
+            } catch (_: RuntimeException) {
+                // Best-effort close during teardown.
+            }
+        }
     }
 
     private suspend fun observeAndReconnect(

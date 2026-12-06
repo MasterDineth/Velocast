@@ -4,6 +4,7 @@ package com.mastersoft.velocast.ui
 
 import android.view.Surface
 import androidx.compose.ui.unit.IntOffset
+import com.mastersoft.velocast.HudBitrateUnit
 import com.mastersoft.velocast.StreamQualityPreset
 import com.mastersoft.velocast.ViewerDiagnosticsSnapshot
 import com.mastersoft.velocast.client.CoordinatorState
@@ -125,6 +126,18 @@ class FakeViewerMirrorGateway(
     val mutableHudOpacity = MutableStateFlow(0.85f)
     override val hudOpacity: StateFlow<Float> = mutableHudOpacity
 
+    val mutableHudShowFps = MutableStateFlow(true)
+    override val hudShowFps: StateFlow<Boolean> = mutableHudShowFps
+
+    val mutableHudShowLatency = MutableStateFlow(true)
+    override val hudShowLatency: StateFlow<Boolean> = mutableHudShowLatency
+
+    val mutableHudShowBitrate = MutableStateFlow(true)
+    override val hudShowBitrate: StateFlow<Boolean> = mutableHudShowBitrate
+
+    val mutableHudBitrateUnit = MutableStateFlow(HudBitrateUnit.MBPS)
+    override val hudBitrateUnit: StateFlow<HudBitrateUnit> = mutableHudBitrateUnit
+
     val mutableToolboxOffset = MutableStateFlow(IntOffset.Zero)
     override val toolboxOffset: StateFlow<IntOffset> = mutableToolboxOffset
     override val touchPipeline: TouchPipeline? = null
@@ -203,6 +216,22 @@ class FakeViewerSettingsGateway(
 
     override fun setHudCorner(corner: HudCorner) {
         mutablePrefs.value = mutablePrefs.value.copy(hudCorner = corner)
+    }
+
+    override fun setHudShowFps(enabled: Boolean) {
+        mutablePrefs.value = mutablePrefs.value.copy(hudShowFps = enabled)
+    }
+
+    override fun setHudShowLatency(enabled: Boolean) {
+        mutablePrefs.value = mutablePrefs.value.copy(hudShowLatency = enabled)
+    }
+
+    override fun setHudShowBitrate(enabled: Boolean) {
+        mutablePrefs.value = mutablePrefs.value.copy(hudShowBitrate = enabled)
+    }
+
+    override fun setHudBitrateUnit(unit: HudBitrateUnit) {
+        mutablePrefs.value = mutablePrefs.value.copy(hudBitrateUnit = unit)
     }
 
     override fun setClipboardHostToViewerEnabled(enabled: Boolean) {

@@ -285,7 +285,7 @@ class ViewerNavigationTest {
             composeRule.onNodeWithContentDescription("Toggle mirror controls toolbox")
                 .assertIsDisplayed()
                 .performClick()
-            composeRule.onNodeWithText("Disconnect").performClick()
+            composeRule.onNodeWithContentDescription("Disconnect").performClick()
             composeRule.waitForIdle()
 
             composeRule.onNodeWithText("Tile Pixel").assertIsDisplayed()
@@ -332,7 +332,7 @@ class ViewerNavigationTest {
             composeRule.onNodeWithContentDescription("Toggle mirror controls toolbox")
                 .assertIsDisplayed()
                 .performClick()
-            composeRule.onNodeWithText("Disconnect").performClick()
+            composeRule.onNodeWithContentDescription("Disconnect").performClick()
             composeRule.waitForIdle()
 
             composeRule.onNodeWithText("Direct Pixel").assertIsDisplayed()

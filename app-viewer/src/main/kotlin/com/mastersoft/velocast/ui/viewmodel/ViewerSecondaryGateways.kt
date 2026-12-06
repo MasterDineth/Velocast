@@ -7,6 +7,7 @@ import android.view.Surface
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.unit.IntOffset
 import com.mastersoft.velocast.DiagnosticsExporter
+import com.mastersoft.velocast.HudBitrateUnit
 import com.mastersoft.velocast.MirrorPreferences
 import com.mastersoft.velocast.StreamQualityPreset
 import com.mastersoft.velocast.ViewerDiagnosticsSnapshot
@@ -43,6 +44,10 @@ data class ViewerSettingsPrefs(
     val qualityPreset: StreamQualityPreset = StreamQualityPreset.AUTO,
     val hudEnabled: Boolean = false,
     val hudCorner: HudCorner = HudCorner.TopEnd,
+    val hudShowFps: Boolean = true,
+    val hudShowLatency: Boolean = true,
+    val hudShowBitrate: Boolean = true,
+    val hudBitrateUnit: HudBitrateUnit = HudBitrateUnit.MBPS,
     val clipboardHostToViewerEnabled: Boolean = false
 )
 
@@ -62,6 +67,10 @@ interface ViewerMirrorGateway {
     val hudEnabled: StateFlow<Boolean>
     val hudCorner: StateFlow<HudCorner>
     val hudOpacity: StateFlow<Float>
+    val hudShowFps: StateFlow<Boolean>
+    val hudShowLatency: StateFlow<Boolean>
+    val hudShowBitrate: StateFlow<Boolean>
+    val hudBitrateUnit: StateFlow<HudBitrateUnit>
     val toolboxOffset: StateFlow<IntOffset>
     val touchPipeline: TouchPipeline?
     fun saveToolboxOffset(offset: IntOffset)
@@ -86,6 +95,10 @@ interface ViewerSettingsGateway {
     fun setQualityPreset(preset: StreamQualityPreset)
     fun setHudEnabled(enabled: Boolean)
     fun setHudCorner(corner: HudCorner)
+    fun setHudShowFps(enabled: Boolean)
+    fun setHudShowLatency(enabled: Boolean)
+    fun setHudShowBitrate(enabled: Boolean)
+    fun setHudBitrateUnit(unit: HudBitrateUnit)
     fun setClipboardHostToViewerEnabled(enabled: Boolean)
     suspend fun disconnectIfActive(deviceId: String)
 }
@@ -119,6 +132,10 @@ class CoordinatorMirrorGateway(
     private val mutableHudEnabled = MutableStateFlow(prefs.hudEnabled)
     private val mutableHudCorner = MutableStateFlow(prefs.hudCorner)
     private val mutableHudOpacity = MutableStateFlow(prefs.hudOpacity)
+    private val mutableHudShowFps = MutableStateFlow(prefs.hudShowFps)
+    private val mutableHudShowLatency = MutableStateFlow(prefs.hudShowLatency)
+    private val mutableHudShowBitrate = MutableStateFlow(prefs.hudShowBitrate)
+    private val mutableHudBitrateUnit = MutableStateFlow(prefs.hudBitrateUnit)
     private val mutableToolboxOffset = MutableStateFlow(
         IntOffset(prefs.toolboxOffsetX, prefs.toolboxOffsetY)
     )
@@ -135,6 +152,10 @@ class CoordinatorMirrorGateway(
     override val hudEnabled: StateFlow<Boolean> = mutableHudEnabled.asStateFlow()
     override val hudCorner: StateFlow<HudCorner> = mutableHudCorner.asStateFlow()
     override val hudOpacity: StateFlow<Float> = mutableHudOpacity.asStateFlow()
+    override val hudShowFps: StateFlow<Boolean> = mutableHudShowFps.asStateFlow()
+    override val hudShowLatency: StateFlow<Boolean> = mutableHudShowLatency.asStateFlow()
+    override val hudShowBitrate: StateFlow<Boolean> = mutableHudShowBitrate.asStateFlow()
+    override val hudBitrateUnit: StateFlow<HudBitrateUnit> = mutableHudBitrateUnit.asStateFlow()
     override val toolboxOffset: StateFlow<IntOffset> = mutableToolboxOffset.asStateFlow()
     override val touchPipeline: TouchPipeline?
         get() = activeSessionProvider()?.touchPipeline
@@ -143,6 +164,10 @@ class CoordinatorMirrorGateway(
         mutableHudEnabled.value = prefs.hudEnabled
         mutableHudCorner.value = prefs.hudCorner
         mutableHudOpacity.value = prefs.hudOpacity
+        mutableHudShowFps.value = prefs.hudShowFps
+        mutableHudShowLatency.value = prefs.hudShowLatency
+        mutableHudShowBitrate.value = prefs.hudShowBitrate
+        mutableHudBitrateUnit.value = prefs.hudBitrateUnit
     }
 
     override fun saveToolboxOffset(offset: IntOffset) {
@@ -197,7 +222,7 @@ class PreferencesViewerSettingsGateway(
     scope: CoroutineScope,
     private val onMirrorPrefsChanged: () -> Unit = {}
 ) : ViewerSettingsGateway {
-    private val mutablePrefs = MutableStateFlow(readPrefs())
+    private val mutablePrefs = MutableStateFlow(readViewerSettingsPrefs(prefs))
 
     override val preferencesFlow: StateFlow<ViewerSettingsPrefs> = mutablePrefs.asStateFlow()
 
@@ -214,29 +239,53 @@ class PreferencesViewerSettingsGateway(
 
     override fun setAutoConnectEnabled(enabled: Boolean) {
         sessionGateway.setAutoConnectEnabled(enabled)
-        refreshPrefs()
+        mutablePrefs.value = readViewerSettingsPrefs(prefs)
     }
 
     override fun setKeepOldPhoneAwake(enabled: Boolean) {
         prefs.keepScreenAwake = enabled
-        refreshPrefs()
+        mutablePrefs.value = readViewerSettingsPrefs(prefs)
     }
 
     override fun setQualityPreset(preset: StreamQualityPreset) {
         prefs.qualityPreset = preset
-        refreshPrefs()
+        mutablePrefs.value = readViewerSettingsPrefs(prefs)
     }
 
     override fun setHudEnabled(enabled: Boolean) {
         prefs.hudEnabled = enabled
         onMirrorPrefsChanged()
-        refreshPrefs()
+        mutablePrefs.value = readViewerSettingsPrefs(prefs)
     }
 
     override fun setHudCorner(corner: HudCorner) {
         prefs.hudCorner = corner
         onMirrorPrefsChanged()
-        refreshPrefs()
+        mutablePrefs.value = readViewerSettingsPrefs(prefs)
+    }
+
+    override fun setHudShowFps(enabled: Boolean) {
+        prefs.hudShowFps = enabled
+        onMirrorPrefsChanged()
+        mutablePrefs.value = readViewerSettingsPrefs(prefs)
+    }
+
+    override fun setHudShowLatency(enabled: Boolean) {
+        prefs.hudShowLatency = enabled
+        onMirrorPrefsChanged()
+        mutablePrefs.value = readViewerSettingsPrefs(prefs)
+    }
+
+    override fun setHudShowBitrate(enabled: Boolean) {
+        prefs.hudShowBitrate = enabled
+        onMirrorPrefsChanged()
+        mutablePrefs.value = readViewerSettingsPrefs(prefs)
+    }
+
+    override fun setHudBitrateUnit(unit: HudBitrateUnit) {
+        prefs.hudBitrateUnit = unit
+        onMirrorPrefsChanged()
+        mutablePrefs.value = readViewerSettingsPrefs(prefs)
     }
 
     override fun setClipboardHostToViewerEnabled(enabled: Boolean) {
@@ -244,7 +293,7 @@ class PreferencesViewerSettingsGateway(
         activeSessionProvider()?.clipboardSync?.updatePolicy(
             ClipboardSyncPolicy(viewerToHostOnPaste = true, hostToViewerEnabled = enabled)
         )
-        refreshPrefs()
+        mutablePrefs.value = readViewerSettingsPrefs(prefs)
     }
 
     override suspend fun disconnectIfActive(deviceId: String) {
@@ -253,20 +302,21 @@ class PreferencesViewerSettingsGateway(
             coordinator.disconnect()
         }
     }
+}
 
-    private fun refreshPrefs() {
-        mutablePrefs.value = readPrefs()
-    }
-
-    private fun readPrefs(): ViewerSettingsPrefs = ViewerSettingsPrefs(
+private fun readViewerSettingsPrefs(prefs: MirrorPreferences): ViewerSettingsPrefs =
+    ViewerSettingsPrefs(
         autoConnectEnabled = prefs.autoConnectEnabled,
         keepOldPhoneAwake = prefs.keepScreenAwake,
         qualityPreset = prefs.qualityPreset,
         hudEnabled = prefs.hudEnabled,
         hudCorner = prefs.hudCorner,
+        hudShowFps = prefs.hudShowFps,
+        hudShowLatency = prefs.hudShowLatency,
+        hudShowBitrate = prefs.hudShowBitrate,
+        hudBitrateUnit = prefs.hudBitrateUnit,
         clipboardHostToViewerEnabled = prefs.clipboardHostToViewerEnabled
     )
-}
 
 /** Production implementation of [ViewerDiagnosticsGateway]. */
 class TrackerViewerDiagnosticsGateway(

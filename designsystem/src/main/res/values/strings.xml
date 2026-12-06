@@ -84,6 +84,24 @@
     <string name="vc_hud_metrics">%1$d FPS · %2$.2f Mbps · %3$d ms</string>
     <!-- Accessibility description for the compact FPS, bitrate, and latency HUD chip. -->
     <string name="vc_hud_description">Stream metrics: %1$d frames per second, %2$.2f megabits per second, %3$d milliseconds</string>
+    <!-- Compact HUD readout fragment for frame rate. -->
+    <string name="vc_hud_fps_part">%1$d FPS</string>
+    <!-- Compact HUD readout fragment for bitrate in megabits per second. -->
+    <string name="vc_hud_bitrate_mbps_part">%1$.2f Mbps</string>
+    <!-- Compact HUD readout fragment for bitrate in megabytes per second. -->
+    <string name="vc_hud_bitrate_mbs_part">%1$.2f MB/s</string>
+    <!-- Compact HUD readout fragment for latency in milliseconds. -->
+    <string name="vc_hud_latency_part">%1$d ms</string>
+    <!-- Accessibility fragment for HUD frame rate. -->
+    <string name="vc_hud_fps_desc">%1$d frames per second</string>
+    <!-- Accessibility fragment for HUD bitrate in megabits per second. -->
+    <string name="vc_hud_bitrate_mbps_desc">%1$.2f megabits per second</string>
+    <!-- Accessibility fragment for HUD bitrate in megabytes per second. -->
+    <string name="vc_hud_bitrate_mbs_desc">%1$.2f megabytes per second</string>
+    <!-- Accessibility fragment for HUD latency in milliseconds. -->
+    <string name="vc_hud_latency_desc">%1$d milliseconds</string>
+    <!-- Accessibility description prefix for customizable HUD metrics. -->
+    <string name="vc_hud_description_parts">Stream metrics: %1$s</string>
 
     <!-- Toolbox action button label to send Android Back to the old phone. -->
     <string name="vc_toolbox_back">Back</string>

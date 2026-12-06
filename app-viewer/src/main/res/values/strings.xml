@@ -302,6 +302,7 @@
     <string name="action_disconnect">Disconnect</string>
     <!-- Button to return to the Devices screen from a fatal mirror error. -->
     <string name="viewer_action_return_devices">Back to devices</string>
+    <string name="viewer_action_dismiss">Dismiss</string>
     <!-- Keyboard and paste sheet title. -->
     <string name="viewer_keyboard_title">Type &amp; paste</string>
     <!-- Text field label inside the keyboard and paste sheet. -->
@@ -444,6 +445,13 @@
     <string name="settings_hud_corner_bottom_start">Bottom left</string>
     <!-- HUD corner option: Bottom right. -->
     <string name="settings_hud_corner_bottom_end">Bottom right</string>
+    <string name="settings_hud_show_fps_title">Show frame rate (FPS)</string>
+    <string name="settings_hud_show_latency_title">Show latency (ms)</string>
+    <string name="settings_hud_show_bitrate_title">Show bitrate</string>
+    <string name="settings_hud_bitrate_unit_title">Bitrate unit</string>
+    <string name="settings_hud_bitrate_unit_mbps">Mbps</string>
+    <string name="settings_hud_bitrate_unit_mbs">MB/s</string>
+    <string name="settings_telemetry_mbs_value">%1$.2f MB/s</string>
     <!-- Settings telemetry card header when a session is actively streaming. -->
     <string name="settings_telemetry_live_title">Live session</string>
     <!-- Settings telemetry card header when no session has run yet (FUN-12). -->

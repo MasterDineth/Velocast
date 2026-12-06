@@ -322,4 +322,32 @@ class ConnectionCoordinatorTest {
         assertTrue(lastSeen != clock.monotonicMillis())
         coordinator.disconnect()
     }
+
+    @Test
+    fun `disconnect closes engine on IO dispatcher and ignores close exceptions`() = runTest {
+        val store = InMemoryDeviceStore().apply { upsert(testDevice("dev-1")) }
+        var closeThreadName: String? = null
+        val throwingEngine = object : SessionEngineHandle by FakeSessionEngineHandle() {
+            override fun close() {
+                closeThreadName = Thread.currentThread().name
+                throw java.io.IOException("socket already closed")
+            }
+        }
+        val coordinator = ConnectionCoordinator(
+            deviceStore = store,
+            engineFactory = { _, _ -> throwingEngine },
+            scope = this
+        )
+
+        coordinator.connectDevice("dev-1")
+        runCurrent()
+        coordinator.disconnect()
+
+        assertEquals(CoordinatorState.Idle, coordinator.state.value)
+        assertNull(coordinator.activeEngine)
+        assertTrue(
+            "Expected close() on IO dispatcher, got $closeThreadName",
+            closeThreadName?.contains("DefaultDispatcher-worker") == true
+        )
+    }
 }
