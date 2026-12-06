@@ -3,9 +3,15 @@
 Update this file whenever you stop. The owner will say "Continue" and you resume from here.
 
 ## Current step
-S14 — Host app Compose UI: First run, Prepare checklist hub, Pairing helper, Status home, Advanced settings & legacy cleanup (`step/S14-host-ui`).
+S15 — Performance and adaptive bitrate (`step/S15-performance`).
 
 ## Done
+- S15 — Performance, adaptive bitrate, H.265 & benchmark suite (`:protocol`, `:server-core`, `:client-core`, `:app-viewer`, `:app-host`, `tools/bench`) (complete on `step/S15-performance`, closing `PERF-05`, `PERF-10`, `PERF-11`, `PERF-08` in-app validation, and `PERF-03` follow-up):
+  - **Optional hardware H.265 (`PERF-11`)**: Negotiated `Features.HEVC` only when both encoder (`CodecSupport`) and decoder (`HardwareCodecSupport`) report hardware backing with strict H.264 fallback, adding `HevcNalHelper`, `HevcSpsParser`, `ServerArgs` `--codec`, and unit tests (`HevcNegotiationAndNalTest`, `HevcDecoderAndSpsTest`).
+  - **Seamless FPS / scale retargeting (`PERF-05`)**: Added live IDR FPS updates and fast encoder hot-swap preserving `VirtualDisplay` (`CaptureSession.retarget` / `LiveEncoderCodec`) behind a `PixelCopy` frozen-last-frame overlay (`SurfaceFreezeOverlayController` in `MirrorSurfaceHost`); fixed API 37 `c2.qti.avc.decoder.low_latency` `MediaCodec.reset()` callback re-attachment and post-flush `start()` state handling in `VideoDecoder` + steady-state duplicate `CONFIG` suppression in `ScreenEncoder` (`EncoderLiveReconfigureTest`, `ClientMediaSessionTest`, `VideoDecoderTest`).
+  - **Adaptive bitrate (`PERF-10`)**: Added `AdaptiveBitrateController` and `PingRttTokenCodec` (fast `0.65x`/`0.80x` backoff on send-queue pressure, drops, or rising EWMA RTT; conservative `8%` upward steps bounded by viewer `CONFIG_STREAM` ceiling), verified with simulated traces (`AdaptiveBitrateControllerTest`, `PingRttTokenCodecTest`).
+  - **Zero-alloc hot path & Wi-Fi locks (`PERF-03`)**: Eliminated remaining per-frame scratch/packet/box allocations across `AeadFraming`, `SessionCipher`, circular-array `VideoFrameQueue`, pooled `VideoDecoder` queues, and `SessionMetrics` (`LazyMetricsStateFlow` gated via `flatMapLatest` when HUD is hidden), plus `WifiLowLatencyShim` / `ViewerWifiLowLatencyLock` (`PipelineZeroAllocTest`, `MirrorViewerViewModelTest`).
+  - **Benchmark harness & defaults (`PERF-08`, `RQ-16`)**: Built `tools/bench/run-bench.ps1`/`.sh`, `client-core/.../bench/`, debug `BenchmarkActivity`/`BenchmarkRunner`, and host `BenchmarkStimulusActivity`. Executed 10-cell x 60 s 5 GHz hardware matrix (`M2101K6G` -> `25019PNF3C`, `m2101k6g-to-25019pnf3c-summary.csv`) and 60 s low-end viewer profiling (`25019PNF3C` -> `M2101K6G`, `low-end-viewer-m2101k6g-summary.csv` + `dumpsys meminfo`), recorded chosen defaults (`CBR`, `AUTO 8M/1.0x/60fps`, `BALANCED 6M/0.75x/60fps`, `MAX 12M/1.0x/60fps`, H.265 auto-negotiated, `ABR=on`), updated `StreamQualityPreset.MAX` to `12 Mbps`, and documented tables, caveats, and the owner 240 fps camera guide in `docs/perf-report.md`.
 - S14 — Host app Compose UI (`:app-host`) (complete on `step/S14-host-ui`, closing `CQ-05` and `CQ-08`):
   - **Screens & navigation**: Added type-safe Compose Navigation (`HostRoutes.kt`, `HostNavHost.kt`, `HostAppDependencies.kt`, `HostNavigationContract.kt`) with adaptive `NavigationBar` (`Compact`) / `NavigationRail` (`Medium`/`Expanded`) and `ComponentActivity` `HostMainActivity` (`enableEdgeToEdge()`, `FLAG_SECURE`):
     - **First run** (`FirstRunViewModel`, `FirstRunScreen`): 3 skippable cards (`StepIndicator`) with a prominent warning that Prepare should be done while the screen still works, persisted via `HostPreferences`.
@@ -137,12 +143,13 @@ S14 — Host app Compose UI: First run, Prepare checklist hub, Pairing helper, S
   - Added unit tests (`TextInputMappingTest`, `ServerClipboardRoutingTest`, `ClipboardSyncControllerTest`, `ConnectionCoordinatorTest`, `ViewerLaunchWiringTest`) and device test plan `docs/input-connect-test-plan.md` (`M-S11B-01`..`M-S11B-05`, **Confirm on device**).
 
 ## Next
-- Proceed to S15 (Performance and adaptive bitrate).
+- Proceed to S16 (Tests, security checks and device lab).
 
 ## Open questions
 - None.
 
 ## Owner checks pending (needs a real phone)
+- Confirm on device (`S15`): run the external 240 fps slow-motion camera glass-to-glass latency check (`docs/perf-report.md` Section 7, verifying physical scan-out stays < 60 ms), execute a 2-hour continuous thermal and heap/PSS soak, and perform a live 1 s Wi-Fi toggle / USB OTG outage reconnect timing check (< 3 s).
 - Confirm on device (`S14`): execute `docs/host-ui-walkthrough.md` on a real phone (time a first-time Prepare with someone unfamiliar with the app to verify < 5 minutes, test notification deep links from `KeepAliveService` and `RegressionNotifier`, and run TalkBack + Accessibility Scanner on all 5 Host screens).
 - Confirm on device (`S13B`): execute sections 3–5 of `docs/viewer-ui-walkthrough.md` end-to-end against a real old phone (Connecting + 20 s timeout, Mirror viewer letterbox/immersive/HUD/Toolbox drag/Keyboard `TEXT` & Unicode paste/Screen-off & Locked banners/Reconnecting countdown/Pause-Resume, stream-resolution screenshot on API 26–28 & API 29–36, Settings Unlock helper `PinPad` + `Revoke` + `FUN-12` live telemetry, Diagnostics IP redaction, Rescue guide OTG walk-through, and TalkBack + Accessibility Scanner pass).
 - Confirm on device (`S13A`): execute `docs/viewer-ui-walkthrough.md` on a phone and tablet/foldable (fresh-install onboarding, QR/6-digit/USB pairing, Prepare check, Device details, `Expanded` list-detail, 200% font scale, TalkBack walkthrough, Accessibility Scanner, and API 36 edge-to-edge insets).

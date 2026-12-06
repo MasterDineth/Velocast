@@ -209,6 +209,8 @@ private object AndroidCodecFormatHelper {
 private class AndroidMediaCodecAdapter(codecType: Codec) : DecoderCodecAdapter {
     private val codec: MediaCodec = instantiateDecoder(codecType)
     private var callbackThread: HandlerThread? = null
+    private var callbackHandler: Handler? = null
+    private var codecCallback: MediaCodec.Callback? = null
 
     private companion object {
         fun instantiateDecoder(codecType: Codec): MediaCodec {
@@ -227,42 +229,42 @@ private class AndroidMediaCodecAdapter(codecType: Codec) : DecoderCodecAdapter {
     }
 
     override fun setCallback(callback: DecoderCodecCallback) {
-        val thread = HandlerThread("velocast-decoder-cb").apply { start() }
+        val thread = callbackThread ?: HandlerThread("velocast-decoder-cb").apply { start() }
         callbackThread = thread
-        val handler = Handler(thread.looper)
-        codec.setCallback(
-            object : MediaCodec.Callback() {
-                override fun onInputBufferAvailable(mc: MediaCodec, index: Int) {
-                    callback.onInputBufferAvailable(index)
-                }
+        val handler = callbackHandler ?: Handler(thread.looper)
+        callbackHandler = handler
+        val bridge = object : MediaCodec.Callback() {
+            override fun onInputBufferAvailable(mc: MediaCodec, index: Int) {
+                callback.onInputBufferAvailable(index)
+            }
 
-                override fun onOutputBufferAvailable(
-                    mc: MediaCodec,
-                    index: Int,
-                    info: MediaCodec.BufferInfo
-                ) {
-                    callback.onOutputBufferAvailable(
-                        index = index,
-                        presentationTimeUs = info.presentationTimeUs,
-                        flags = info.flags,
-                        size = info.size
-                    )
-                }
+            override fun onOutputBufferAvailable(
+                mc: MediaCodec,
+                index: Int,
+                info: MediaCodec.BufferInfo
+            ) {
+                callback.onOutputBufferAvailable(
+                    index = index,
+                    presentationTimeUs = info.presentationTimeUs,
+                    flags = info.flags,
+                    size = info.size
+                )
+            }
 
-                override fun onOutputFormatChanged(mc: MediaCodec, format: MediaFormat) {
-                    val w = AndroidCodecFormatHelper.resolveCroppedWidth(format)
-                    val h = AndroidCodecFormatHelper.resolveCroppedHeight(format)
-                    if (w > 0 && h > 0) {
-                        callback.onOutputFormatChanged(w, h)
-                    }
+            override fun onOutputFormatChanged(mc: MediaCodec, format: MediaFormat) {
+                val w = AndroidCodecFormatHelper.resolveCroppedWidth(format)
+                val h = AndroidCodecFormatHelper.resolveCroppedHeight(format)
+                if (w > 0 && h > 0) {
+                    callback.onOutputFormatChanged(w, h)
                 }
+            }
 
-                override fun onError(mc: MediaCodec, e: MediaCodec.CodecException) {
-                    callback.onError(CodecFailure.fromCodecException(e))
-                }
-            },
-            handler
-        )
+            override fun onError(mc: MediaCodec, e: MediaCodec.CodecException) {
+                callback.onError(CodecFailure.fromCodecException(e))
+            }
+        }
+        codecCallback = bridge
+        codec.setCallback(bridge, handler)
     }
 
     override fun configure(config: DecoderFormatConfig, surface: Surface) {
@@ -279,6 +281,7 @@ private class AndroidMediaCodecAdapter(codecType: Codec) : DecoderCodecAdapter {
 
     override fun flush() {
         try {
+            callbackHandler?.removeCallbacksAndMessages(null)
             codec.flush()
         } catch (e: MediaCodec.CodecException) {
             throw DecoderCodecException(CodecFailure.fromCodecException(e))
@@ -287,7 +290,14 @@ private class AndroidMediaCodecAdapter(codecType: Codec) : DecoderCodecAdapter {
 
     override fun reset() {
         try {
+            callbackHandler?.removeCallbacksAndMessages(null)
             codec.reset()
+            val bridge = codecCallback
+            val handler = callbackHandler
+            if (bridge != null && handler != null) {
+                // MediaCodec.reset() clears the callback; re-attach before configure().
+                codec.setCallback(bridge, handler)
+            }
         } catch (e: MediaCodec.CodecException) {
             throw DecoderCodecException(CodecFailure.fromCodecException(e))
         }
@@ -343,6 +353,9 @@ private class AndroidMediaCodecAdapter(codecType: Codec) : DecoderCodecAdapter {
         } catch (_: IllegalStateException) {
             // Best-effort release.
         } finally {
+            codecCallback = null
+            callbackHandler?.removeCallbacksAndMessages(null)
+            callbackHandler = null
             callbackThread?.quitSafely()
             callbackThread = null
         }
@@ -401,14 +414,7 @@ private class PendingDecoderOutput {
     var size: Int = 0
     var decodedAtUs: Long = 0L
 
-    fun bind(
-        generation: Int,
-        index: Int,
-        ptsUs: Long,
-        flags: Int,
-        size: Int,
-        decodedAtUs: Long
-    ) {
+    fun bind(generation: Int, index: Int, ptsUs: Long, flags: Int, size: Int, decodedAtUs: Long) {
         this.generation = generation
         this.index = index
         this.ptsUs = ptsUs
@@ -697,6 +703,7 @@ private class DecoderStateStore(
     var pendingVideoSizeHeight: Int? = null
     var latestConfig: CodecConfig? = null
     var consecutiveFailures = 0
+    var hasSubmittedVideoInGeneration = false
 
     fun isReadyForInput(payloadLength: Int): Boolean {
         val active = started && !stopped
@@ -750,11 +757,12 @@ private class DecoderCodecLifecycle(
         clearQueuesLocked()
         if (recreate) store.releaseActiveCodec()
 
-        val adapter = store.codec ?: codecFactory.createDecoder(store.configuredCodec).also { created ->
-            val codecId = store.activeCodecId.incrementAndGet()
-            created.setCallback(callbackFactory(codecId))
-            store.codec = created
-        }
+        val adapter =
+            store.codec ?: codecFactory.createDecoder(store.configuredCodec).also { created ->
+                val codecId = store.activeCodecId.incrementAndGet()
+                created.setCallback(callbackFactory(codecId))
+                store.codec = created
+            }
 
         val formatConfig = DecoderFormatConfig(
             width = width,
@@ -769,6 +777,7 @@ private class DecoderCodecLifecycle(
             adapter.start()
             store.configuredWidth = width
             store.configuredHeight = height
+            store.hasSubmittedVideoInGeneration = false
             store.mutableState.value = DecoderState.Running(width, height, gen)
         } catch (e: DecoderCodecException) {
             onFailure(e.failure, gen)
@@ -816,13 +825,24 @@ private class DecoderCodecLifecycle(
 
     fun flushForResetLocked(): Boolean = try {
         store.activeGeneration.incrementAndGet()
+        store.hasSubmittedVideoInGeneration = false
         clearQueuesLocked()
-        store.codec?.flush()
-        store.codec?.start()
+        store.codec?.let { codec ->
+            codec.flush()
+            // In API 37 async mode, flush() may auto-return codec directly to Running state.
+            try {
+                codec.start()
+            } catch (_: IllegalStateException) {
+                // Already Running after flush().
+            }
+        }
         enqueueCachedConfigLocked()
         true
     } catch (e: DecoderCodecException) {
         onFailure(e.failure, store.activeGeneration.get())
+        false
+    } catch (e: IllegalStateException) {
+        onFailure(CodecFailure(true, false, e.message ?: "flush", e), store.activeGeneration.get())
         false
     }
 }
@@ -869,6 +889,7 @@ private class DecoderRecoveryController(
                 targetSurface
             )
             activeCodec.start()
+            store.hasSubmittedVideoInGeneration = false
             store.mutableState.value =
                 DecoderState.Running(store.configuredWidth, store.configuredHeight, gen)
         } catch (e: DecoderCodecException) {
@@ -937,7 +958,12 @@ private class DecoderRecoveryController(
                 try {
                     store.resetCounter.incrementAndGet()
                     activeCodec.flush()
-                    activeCodec.start()
+                    try {
+                        activeCodec.start()
+                    } catch (_: IllegalStateException) {
+                        // Already Running after flush().
+                    }
+                    store.hasSubmittedVideoInGeneration = false
                     store.mutableState.value =
                         DecoderState.Running(store.configuredWidth, store.configuredHeight, gen)
                 } catch (e: DecoderCodecException) {
@@ -973,6 +999,25 @@ private class DecoderRecoveryController(
         )
     }
 }
+
+private fun requiresCodecRecreate(
+    store: DecoderStateStore,
+    codec: Codec,
+    newW: Int,
+    newH: Int
+): Boolean = store.codec == null ||
+    codec != store.configuredCodec ||
+    newW != store.configuredWidth ||
+    newH != store.configuredHeight
+
+private fun isDuplicateConfigBeforeVideo(
+    store: DecoderStateStore,
+    config: CodecConfig,
+    prevConfig: CodecConfig?
+): Boolean = !store.hasSubmittedVideoInGeneration &&
+    prevConfig != null &&
+    prevConfig.codec == config.codec &&
+    prevConfig.csd.contentEquals(config.csd)
 
 private class DecoderCore(
     codecFactory: DecoderCodecFactory,
@@ -1110,11 +1155,12 @@ private class DecoderCore(
         var targetH = 0
 
         store.lock.withLock {
+            val prevConfig = store.latestConfig
             store.latestConfig = config
             val dims = store.resolveConfigDimensions(parsed)
             targetW = dims.first
             targetH = dims.second
-            sizeChanged = applyConfigUpdateLocked(config, flags, targetW, targetH)
+            sizeChanged = applyConfigUpdateLocked(config, prevConfig, flags, targetW, targetH)
         }
         if (sizeChanged) {
             onVideoSizeChanged(targetW, targetH)
@@ -1127,13 +1173,15 @@ private class DecoderCore(
                 frame.release()
                 return
             }
-            if (frame.isReset && frame.isKeyframe && !lifecycle.flushForResetLocked()) {
+            val needsResetFlush =
+                frame.isReset && frame.isKeyframe && store.hasSubmittedVideoInGeneration
+            if (needsResetFlush && !lifecycle.flushForResetLocked()) {
                 frame.release()
                 return
             }
             val slotIdx = inputQueue.recordTimingStart(frame)
             val codecFlags = if (frame.isKeyframe) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0
-            inputQueue.enqueue(
+            val dropped = inputQueue.enqueue(
                 isConfig = false,
                 ptsUs = frame.ptsUs,
                 flags = codecFlags,
@@ -1143,6 +1191,8 @@ private class DecoderCore(
                 codec = store.codec,
                 generation = store.activeGeneration.get()
             ) { failure, gen -> recovery?.schedule(failure, gen) }
+            store.hasSubmittedVideoInGeneration = true
+            dropped
         }
         if (shouldNotifyDrop) {
             metrics?.recordQueueDrop()
@@ -1167,35 +1217,31 @@ private class DecoderCore(
 
     private fun applyConfigUpdateLocked(
         config: CodecConfig,
+        prevConfig: CodecConfig?,
         flags: Int,
         newW: Int,
         newH: Int
     ): Boolean {
-        var recreated = false
         val surface = store.activeSurface
-        if (store.started && !store.stopped && surface != null) {
-            val codecDiffers = config.codec != store.configuredCodec
-            val sizeDiffers =
-                store.codec == null || codecDiffers ||
-                    newW != store.configuredWidth ||
-                    newH != store.configuredHeight
-            if (sizeDiffers) {
-                store.configuredCodec = config.codec
-                store.recreateCounter.incrementAndGet()
-                lifecycle.configureAndStartLocked(newW, newH, surface, recreate = true)
-                recreated = true
-            } else if ((flags and FrameFlags.RESET) != 0) {
-                recovery?.resetOrRecreateLocked("CONFIG RESET flag")
-            }
-            if (store.codec != null) {
-                lifecycle.enqueueConfigBytesLocked(config.csd)
-            }
-        } else {
+        if (!store.started || store.stopped || surface == null) {
             store.configuredCodec = config.codec
             store.configuredWidth = newW
             store.configuredHeight = newH
+            return false
         }
-        return recreated
+        val sizeDiffers = requiresCodecRecreate(store, config.codec, newW, newH)
+        val duplicate = isDuplicateConfigBeforeVideo(store, config, prevConfig)
+        if (sizeDiffers) {
+            store.configuredCodec = config.codec
+            store.recreateCounter.incrementAndGet()
+            lifecycle.configureAndStartLocked(newW, newH, surface, recreate = true)
+        } else if ((flags and FrameFlags.RESET) != 0 && !duplicate) {
+            recovery?.resetOrRecreateLocked("CONFIG RESET flag")
+        }
+        if (store.codec != null && (sizeDiffers || !duplicate)) {
+            lifecycle.enqueueConfigBytesLocked(config.csd)
+        }
+        return sizeDiffers
     }
 
     private fun renderSingleOutput(output: PendingDecoderOutput) {

@@ -361,7 +361,7 @@ Recommendation: Add LICENSE (needed before sharing), docs/protocol.md, docs/trou
 
 ---
 
-## Findings traceability (`S00`–`S10`)
+## Findings traceability (`S00`–`S15`)
 
 | Finding | Status | Evidence / Where closed |
 | --- | --- | --- |
@@ -386,12 +386,15 @@ Recommendation: Add LICENSE (needed before sharing), docs/protocol.md, docs/trou
 | `FUN-13` | Closed (`S07A`) | Removed premature `SDK_INT >= 34` `ACCESS_LOCAL_NETWORK` runtime prompt and manifest entry while `targetSdk < 37`; centralized API 37+ policy in `:launcher-adb` `LocalNetworkPermissionGate` (`AdbQrPayloadAndPermissionTest`). |
 | `PERF-01` | Closed (`S03B`) | Bounded 3-frame latest-wins `FrameQueue`, priority control lane for `PONG`/`STATUS`/`ERROR`, `TCP_NODELAY`, and 64 KB `SO_SNDBUF` (`FrameQueueTest`, `SendPathStallAndPriorityTest`). |
 | `PERF-02` | Closed (`S04B`) | Capacity-6 `DROP_OLDEST` `VideoFrameQueue` with `< 50 ms` measured recovery after 1 s stall (`VideoDecoderInstrumentedTest`). |
-| `PERF-03` | Closed (`S03A`, `S04B`) | Zero-allocation touch arrays in `InputInjector` and `FrameBufferPool` / `ControlPacketPool` in `:client-core` (`TouchStateMachineTest`, `FrameBufferPoolAndZeroAllocTest`). |
+| `PERF-03` | Closed (`S03A`, `S04B`, `S15`) | Zero-allocation touch arrays in `InputInjector`, `FrameBufferPool` / `ControlPacketPool`, and `S15` hot-path elimination across `AeadFraming`, `SessionCipher`, circular-array `VideoFrameQueue`, pooled `VideoDecoder` metadata, and `LazyMetricsStateFlow` (`TouchStateMachineTest`, `FrameBufferPoolAndZeroAllocTest`, `PipelineZeroAllocTest`, 60 s `M2101K6G` viewer benchmark with `0` blocking GCs in [perf-report.md](perf-report.md)). |
 | `PERF-04` | Closed (`S03B`) | Explicit `CBR`/`VBR`, `KEY_MAX_B_FRAMES = 0`, constrained baseline profile, and sync-frame headers (`EncoderSettingsAndNalTest`). |
+| `PERF-05` | Closed (`S15`) | `ScreenEncoder` + `LiveEncoderCodec` live IDR FPS updates and `CaptureSession.retarget` encoder hot-swap preserving `VirtualDisplay`, viewer `SurfaceFreezeOverlayController` (`PixelCopy`), and API 37 `VideoDecoder` reset/flush callback fixes (`EncoderLiveReconfigureTest`, `ClientMediaSessionTest`, `VideoDecoderTest`). |
 | `PERF-06` | Closed (`S08A`, `S10`) | Removed the 2-second `su` / `/proc` polling loop from `HostMainActivity` and `DaemonController.isRunning`; `:launcher-root` uses a single persistent `libsu` root shell (`LibsuPersistentRootShell`) and queries server status via `:server-core` `LocalStatusSocketServer` (`velocast_server_status_<port>`) / `ShizukuServerStatusClient` without `/proc` scans (`ServerStatusProtocolTest`, `ServerStatusLineFormatterTest`, `RootLauncherTest`). |
 | `PERF-07` | Closed (`S04B`) | Asynchronous `MediaCodec.Callback` decoder with dedicated render thread (`VideoDecoderTest`). |
-| `PERF-08` | Plumbing closed (`S02`, `S03B`, `S04B`; camera benchmark in `S15`) | Monotonic `captureUs` + min-RTT `PING`/`PONG` clock offset + per-stage `SessionMetrics` (`SessionMetricsTest`). |
+| `PERF-08` | In-app benchmark closed (`S02`, `S03B`, `S04B`, `S15`); external 240 fps camera check **Confirm on device** | Monotonic `captureUs` + min-RTT `PING`/`PONG` clock offset + per-stage `SessionMetrics`, plus `tools/bench` & debug `BenchmarkRunner` 10-cell x 60 s hardware matrix and low-end viewer run (`SessionMetricsTest`, `BenchmarkMatrixAndCsvTest`, [perf-report.md](perf-report.md)). |
 | `PERF-09` | Closed (`S03B`) | Long GOP paired with on-demand `PARAMETER_KEY_REQUEST_SYNC_FRAME` (`EncoderSettingsAndNalTest`). |
+| `PERF-10` | Closed (`S15`) | Server `AdaptiveBitrateController` + `PingRttTokenCodec` lowering bitrate rapidly on queue depth/drops/rising EWMA RTT and raising conservatively within the viewer ceiling (`AdaptiveBitrateControllerTest`, `PingRttTokenCodecTest`). |
+| `PERF-11` | Closed (`S15`) | Optional hardware-backed H.265 negotiated via `Features.HEVC` (`CodecSupport`, `HardwareCodecSupport`, `HevcNalHelper`, `HevcSpsParser`) with H.264 fallback, benchmarked against H.264 in [perf-report.md](perf-report.md) (`HevcNegotiationAndNalTest`, `HevcDecoderAndSpsTest`). |
 | `CQ-02` | Closed (`S02`) | Shared pure-JVM `:protocol` module with golden vectors and 1M+ fuzz inputs (`GoldenVectorTest`, `FuzzTest`). |
 | `CQ-03` | Closed for `:server-core` (`S05A`, `S05B`); emulator/lab matrix in `S07`/`S16` | Hidden APIs isolated in `server-core/.../platform/` (`PlatformApiPolicy`, `FakeContext`, `DisplayPowerShim`, `ClipboardShim`, `VirtualDisplayBridge`, `BinderInjectorSink`, `RotationWatcherShim`), verified by `CapabilityProbe` and reported to the viewer via `STATUS` ([spike-shell-user.md](spike-shell-user.md)). |
 | `CQ-04` | Closed in `:server-core` & `:client-core` (`S03A`, `S04A`, `S04B`) | Single-owner `ServerSession` and coroutine-confined `SessionEngine` `StateFlow`. |

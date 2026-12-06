@@ -108,7 +108,10 @@ class EncoderLiveReconfigureTest {
             assertEquals(1, capture.startCount.get())
             assertEquals(1, capture.retargetCalls.get())
             assertEquals(0, capture.closeCount.get())
-            assertTrue("Expected fast hot-swap without 200ms sleep, got ${elapsedMs}ms", elapsedMs < 150)
+            assertTrue(
+                "Expected fast hot-swap without 200ms sleep, got ${elapsedMs}ms",
+                elapsedMs < 150
+            )
         } finally {
             harness.close()
         }

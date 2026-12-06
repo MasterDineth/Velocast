@@ -56,12 +56,7 @@ class AdaptiveBitrateController(
      * Evaluates current congestion signals at [nowMs]. Returns a new bitrate in bps only when an
      * adjustment should be applied to the encoder, or `null` to keep the current bitrate.
      */
-    fun evaluate(
-        nowMs: Long,
-        queueDepth: Int,
-        totalDroppedFrames: Long,
-        latestRttMs: Long?
-    ): Int? {
+    fun evaluate(nowMs: Long, queueDepth: Int, totalDroppedFrames: Long, latestRttMs: Long?): Int? {
         val droppedDelta = (totalDroppedFrames - lastObservedDroppedFrames).coerceAtLeast(0L)
         lastObservedDroppedFrames = totalDroppedFrames.coerceAtLeast(0L)
         updateRttStats(latestRttMs)
@@ -69,11 +64,14 @@ class AdaptiveBitrateController(
         val signal = classifyCongestion(queueDepth, droppedDelta)
         return when (signal) {
             CongestionLevel.SEVERE -> applyDecrease(nowMs, SEVERE_DROP_FACTOR)
+
             CongestionLevel.MODERATE -> applyDecrease(nowMs, MODERATE_DROP_FACTOR)
+
             CongestionLevel.HOLD -> {
                 healthySinceMs = UNSET_TIME
                 null
             }
+
             CongestionLevel.HEALTHY -> applyIncreaseIfReady(nowMs)
         }
     }
@@ -92,31 +90,37 @@ class AdaptiveBitrateController(
     }
 
     private fun classifyCongestion(queueDepth: Int, droppedDelta: Long): CongestionLevel {
-        val baseline = minRttMs ?: 0L
-        val ewma = smoothedRttMs
-        val prevEwma = prevSmoothedRttMs
-        val rttRising = ewma != null && prevEwma != null && ewma > prevEwma + RTT_RISE_DELTA_MS
-        val rttSevere = ewma != null &&
-            baseline > 0L &&
-            rttRising &&
-            ewma >= maxOf(baseline * RTT_SEVERE_MULT, baseline + RTT_SEVERE_MARGIN_MS)
-        val rttModerate = ewma != null &&
-            baseline > 0L &&
-            rttRising &&
-            ewma >= maxOf(baseline * RTT_MODERATE_MULT, baseline + RTT_MODERATE_MARGIN_MS)
-
+        val rttLevel = classifyRttCongestion()
         return when {
-            droppedDelta > 0L || queueDepth >= SEVERE_QUEUE_DEPTH || rttSevere ->
-                CongestionLevel.SEVERE
+            droppedDelta > 0L || queueDepth >= SEVERE_QUEUE_DEPTH ||
+                rttLevel == CongestionLevel.SEVERE -> CongestionLevel.SEVERE
 
-            queueDepth >= MODERATE_QUEUE_DEPTH || rttModerate ->
+            queueDepth >= MODERATE_QUEUE_DEPTH || rttLevel == CongestionLevel.MODERATE ->
                 CongestionLevel.MODERATE
 
-            queueDepth > 0 ->
-                CongestionLevel.HOLD
+            queueDepth > 0 -> CongestionLevel.HOLD
 
-            else ->
-                CongestionLevel.HEALTHY
+            else -> CongestionLevel.HEALTHY
+        }
+    }
+
+    private fun classifyRttCongestion(): CongestionLevel? {
+        val baseline = minRttMs ?: -1L
+        val ewma = smoothedRttMs
+        val prevEwma = prevSmoothedRttMs
+        return if (baseline <= 0L || ewma == null || prevEwma == null) {
+            null
+        } else if (ewma <= prevEwma + RTT_RISE_DELTA_MS) {
+            null
+        } else {
+            val baseD = baseline.toDouble()
+            val severeCutoff = maxOf(baseD * RTT_SEVERE_MULT, baseD + RTT_SEVERE_MARGIN_MS)
+            val moderateCutoff = maxOf(baseD * RTT_MODERATE_MULT, baseD + RTT_MODERATE_MARGIN_MS)
+            when {
+                ewma >= severeCutoff -> CongestionLevel.SEVERE
+                ewma >= moderateCutoff -> CongestionLevel.MODERATE
+                else -> null
+            }
         }
     }
 

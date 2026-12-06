@@ -49,7 +49,9 @@ class ClientMediaSession(
 
     private val keyframeSignal = Channel<Unit>(Channel.CONFLATED)
     private val keyframePacket = ControlPacket().apply { type = MessageType.KEYFRAME_REQ }
-    private val oneShotFrameListener = java.util.concurrent.atomic.AtomicReference<(() -> Unit)?>(null)
+    private val oneShotFrameListener = java.util.concurrent.atomic.AtomicReference<(() -> Unit)?>(
+        null
+    )
 
     private var decoderConsumerJob: Job? = null
     private var keyframeSenderJob: Job? = null
@@ -180,13 +182,13 @@ class ClientMediaSession(
         }
     }
 
-    fun attachSurface(surface: Surface) {
-        decoder.start(surface)
-        decoder.attachSurface(surface)
-    }
-
-    fun detachSurface() {
-        decoder.releaseSurface()
+    fun bindSurface(surface: Surface?) {
+        if (surface != null) {
+            decoder.start(surface)
+            decoder.attachSurface(surface)
+        } else {
+            decoder.releaseSurface()
+        }
     }
 
     fun connect() {
@@ -250,9 +252,11 @@ class ClientMediaSession(
         }
     }
 
-    fun setNextFrameRenderedListener(listener: (() -> Unit)?) {
-        oneShotFrameListener.set(listener)
-    }
+    var nextFrameRenderedListener: (() -> Unit)?
+        get() = oneShotFrameListener.get()
+        set(value) {
+            oneShotFrameListener.set(value)
+        }
 
     suspend fun reconfigureStream(config: StreamConfig) {
         if (sessionEngine.state.value !is SessionState.Streaming) return

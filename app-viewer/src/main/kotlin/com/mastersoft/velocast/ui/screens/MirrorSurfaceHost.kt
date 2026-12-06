@@ -316,7 +316,8 @@ private class SurfaceFreezeOverlayController {
         val w = surfaceView.width
         val h = surfaceView.height
         val surface = surfaceView.holder.surface
-        if (w <= 0 || h <= 0 || surface == null || !surface.isValid) return
+        val hasSurface = surface != null && surface.isValid
+        if (w <= 0 || h <= 0 || !hasSurface) return
 
         val bitmap = obtainBitmap(w, h)
         activeFreezeView = freezeView
@@ -354,9 +355,8 @@ private class SurfaceFreezeOverlayController {
 
     private fun obtainBitmap(width: Int, height: Int): Bitmap {
         val existing = cachedBitmap
-        if (existing != null && !existing.isRecycled &&
-            existing.width == width && existing.height == height
-        ) {
+        val reusable = existing != null && !existing.isRecycled
+        if (reusable && existing.width == width && existing.height == height) {
             return existing
         }
         existing?.recycle()

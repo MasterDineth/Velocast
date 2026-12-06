@@ -27,3 +27,10 @@ bitrate, resolution scale, FPS, and codec (`H264`/`H265`) for 60 s per cell (con
   the host server (`--secret-from-stdin`) and to the viewer's app-private `files/bench_secret.hex`
   via `run-as`. `BenchmarkActivity` reads, zeroizes, and deletes the file before connecting.
 - Secrets are never passed via `Intent` extras, command-line arguments, or log output.
+
+## Output Location & Transport Notes
+- The viewer writes per-group `summary.csv`, `frames.csv`, `gc.json`, and `done.json` to
+  `getExternalFilesDir("bench")` (falling back to app-private `files/bench` if shared storage is
+  unavailable).
+- `run-bench.ps1` and `run-bench.sh` auto-detect the phone's `wlan0` Wi-Fi IPv4 address (before
+  VPN `tun*` / cellular `rmnet*` interfaces) so traffic runs directly over LAN Wi-Fi.

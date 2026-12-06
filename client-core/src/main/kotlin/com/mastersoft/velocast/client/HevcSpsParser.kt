@@ -12,10 +12,14 @@ private object HevcAnnexBScanner {
     private const val EMULATION_BYTE = 0x03
 
     fun extractSpsRbsp(data: ByteArray, start: Int, end: Int): ByteArray? {
-        val slice = findSpsSlice(data, start, end) ?: return null
-        if (slice.second - slice.first <= NAL_HEADER_BYTES) return null
-        val rbsp = unescapeRbsp(data, slice.first + NAL_HEADER_BYTES, slice.second)
-        return rbsp.takeIf { it.isNotEmpty() }
+        val slice = findSpsSlice(data, start, end)
+        return if (slice != null && slice.second - slice.first > NAL_HEADER_BYTES) {
+            unescapeRbsp(data, slice.first + NAL_HEADER_BYTES, slice.second).takeIf {
+                it.isNotEmpty()
+            }
+        } else {
+            null
+        }
     }
 
     private fun findSpsSlice(data: ByteArray, start: Int, end: Int): Pair<Int, Int>? {

@@ -8,11 +8,13 @@ import org.junit.Test
 
 class AdaptiveBitrateControllerTest {
     @Test
-    fun `drops bitrate rapidly on queue pressure and drops then recovers slowly bounded by ceiling`() {
+    fun `drops bitrate rapidly on pressure then recovers slowly within ceiling`() {
         val abr = AdaptiveBitrateController(initialCeilingBps = 12_000_000)
 
         // Baseline healthy ticks stay at ceiling.
-        assertNull(abr.evaluate(nowMs = 0L, queueDepth = 0, totalDroppedFrames = 0L, latestRttMs = 15L))
+        assertNull(
+            abr.evaluate(nowMs = 0L, queueDepth = 0, totalDroppedFrames = 0L, latestRttMs = 15L)
+        )
         assertNull(
             abr.evaluate(nowMs = 200L, queueDepth = 0, totalDroppedFrames = 0L, latestRttMs = 16L)
         )
@@ -69,10 +71,17 @@ class AdaptiveBitrateControllerTest {
     fun `rising RTT trend lowers bitrate before queue overflows and respects floor and ceiling`() {
         val abr = AdaptiveBitrateController(initialCeilingBps = 8_000_000)
         // Baseline 12ms RTT.
-        assertNull(abr.evaluate(nowMs = 0L, queueDepth = 0, totalDroppedFrames = 0L, latestRttMs = 12L))
+        assertNull(
+            abr.evaluate(nowMs = 0L, queueDepth = 0, totalDroppedFrames = 0L, latestRttMs = 12L)
+        )
         // RTT inflates sharply even with queueDepth=1 -> rising EWMA triggers moderate cut.
         abr.evaluate(nowMs = 300L, queueDepth = 1, totalDroppedFrames = 0L, latestRttMs = 75L)
-        val cut = abr.evaluate(nowMs = 600L, queueDepth = 1, totalDroppedFrames = 0L, latestRttMs = 120L)
+        val cut = abr.evaluate(
+            nowMs = 600L,
+            queueDepth = 1,
+            totalDroppedFrames = 0L,
+            latestRttMs = 120L
+        )
         assertTrue(cut != null && cut < 8_000_000)
 
         // Lowering viewer ceiling immediately clamps currentBps below old rate.
@@ -84,7 +93,12 @@ class AdaptiveBitrateControllerTest {
         var t = 1_000L
         repeat(12) {
             t += 300L
-            abr.evaluate(nowMs = t, queueDepth = 3, totalDroppedFrames = it.toLong() + 1, latestRttMs = 200L)
+            abr.evaluate(
+                nowMs = t,
+                queueDepth = 3,
+                totalDroppedFrames = it.toLong() + 1,
+                latestRttMs = 200L
+            )
         }
         assertEquals(ProtocolV2.MIN_BITRATE_BPS, abr.currentBps)
     }
@@ -94,7 +108,9 @@ class AdaptiveBitrateControllerTest {
         val abr = AdaptiveBitrateController(initialCeilingBps = 10_000_000)
         val queueTrace = intArrayOf(0, 0, 1, 2, 3, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0)
         val dropTrace = longArrayOf(0, 0, 0, 0, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2)
-        val rttTrace = longArrayOf(14, 15, 18, 28, 52, 48, 24, 16, 15, 14, 14, 14, 14, 14, 14, 42, 16, 15, 14, 14)
+        val rttTrace = longArrayOf(
+            14, 15, 18, 28, 52, 48, 24, 16, 15, 14, 14, 14, 14, 14, 14, 42, 16, 15, 14, 14
+        )
 
         var now = 0L
         var minSeen = Int.MAX_VALUE
@@ -111,7 +127,10 @@ class AdaptiveBitrateControllerTest {
             maxSeen = maxOf(maxSeen, abr.currentBps)
             assertTrue(abr.currentBps in ProtocolV2.MIN_BITRATE_BPS..10_000_000)
         }
-        assertTrue("Expected ABR to react to congestion (<10 Mbps), min=$minSeen", minSeen < 10_000_000)
+        assertTrue(
+            "Expected ABR to react to congestion (<10 Mbps), min=$minSeen",
+            minSeen < 10_000_000
+        )
         assertEquals(10_000_000, maxSeen)
     }
 }

@@ -131,11 +131,7 @@ class HevcDecoderAndSpsTest {
         }
     }
 
-    private fun buildSyntheticHevcSps(
-        width: Int,
-        height: Int,
-        cropBottom: Int = 0
-    ): ByteArray {
+    private fun buildSyntheticHevcSps(width: Int, height: Int, cropBottom: Int = 0): ByteArray {
         val bits = BitWriter()
         bits.writeBits(0, 4) // sps_video_parameter_set_id
         bits.writeBits(0, 3) // sps_max_sub_layers_minus1

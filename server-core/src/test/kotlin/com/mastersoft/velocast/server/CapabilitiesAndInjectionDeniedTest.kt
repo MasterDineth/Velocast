@@ -262,6 +262,7 @@ class CapabilitiesAndInjectionDeniedTest {
             override fun createMediaPipeline(
                 display: DisplayGeometry,
                 sink: SessionFrameSink,
+                negotiatedFeatures: Int,
                 onGeometryChanged: (DisplayGeometry) -> Unit
             ) = FakeMediaPipeline(AtomicInteger(), AtomicInteger())
         }

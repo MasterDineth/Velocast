@@ -34,7 +34,10 @@ data class BenchmarkCellConfig(
         private const val IDX_DURATION = 5
 
         /** Parses `MODE:BITRATE_BPS:SCALE:FPS:CODEC[:DURATION_SEC]`. */
-        fun parseSpec(spec: String, defaultDurationSec: Int = DEFAULT_DURATION_SEC): BenchmarkCellConfig {
+        fun parseSpec(
+            spec: String,
+            defaultDurationSec: Int = DEFAULT_DURATION_SEC
+        ): BenchmarkCellConfig {
             val parts = spec.trim().split(':')
             require(parts.size >= MIN_PARTS) { "Invalid cell spec '$spec'" }
             val mode = BenchmarkBitrateMode.valueOf(parts[IDX_MODE].uppercase(Locale.US))
@@ -87,99 +90,116 @@ object BenchmarkMatrices {
     private const val FPS_30 = 30
     private const val FPS_60 = 60
 
-    fun standardMatrix(durationSec: Int = BenchmarkCellConfig.DEFAULT_DURATION_SEC): List<BenchmarkCellConfig> =
-        listOf(
-            BenchmarkCellConfig(
-                id = "cbr_h264_8m_1.0x_60fps",
-                bitrateMode = BenchmarkBitrateMode.CBR,
-                bitrateBps = BITRATE_8M,
-                scale = SCALE_FULL,
-                fps = FPS_60,
-                codec = Codec.H264,
-                durationSec = durationSec
-            ),
-            BenchmarkCellConfig(
-                id = "vbr_h264_8m_1.0x_60fps",
-                bitrateMode = BenchmarkBitrateMode.VBR,
-                bitrateBps = BITRATE_8M,
-                scale = SCALE_FULL,
-                fps = FPS_60,
-                codec = Codec.H264,
-                durationSec = durationSec
-            ),
-            BenchmarkCellConfig(
-                id = "cbr_h264_4m_1.0x_60fps",
-                bitrateMode = BenchmarkBitrateMode.CBR,
-                bitrateBps = BITRATE_4M,
-                scale = SCALE_FULL,
-                fps = FPS_60,
-                codec = Codec.H264,
-                durationSec = durationSec
-            ),
-            BenchmarkCellConfig(
-                id = "cbr_h264_12m_1.0x_60fps",
-                bitrateMode = BenchmarkBitrateMode.CBR,
-                bitrateBps = BITRATE_12M,
-                scale = SCALE_FULL,
-                fps = FPS_60,
-                codec = Codec.H264,
-                durationSec = durationSec
-            ),
-            BenchmarkCellConfig(
-                id = "cbr_h264_16m_1.0x_60fps",
-                bitrateMode = BenchmarkBitrateMode.CBR,
-                bitrateBps = BITRATE_16M,
-                scale = SCALE_FULL,
-                fps = FPS_60,
-                codec = Codec.H264,
-                durationSec = durationSec
-            ),
-            BenchmarkCellConfig(
-                id = "cbr_h264_8m_0.75x_60fps",
-                bitrateMode = BenchmarkBitrateMode.CBR,
-                bitrateBps = BITRATE_8M,
-                scale = SCALE_THREE_QUARTER,
-                fps = FPS_60,
-                codec = Codec.H264,
-                durationSec = durationSec
-            ),
-            BenchmarkCellConfig(
-                id = "cbr_h264_6m_0.75x_30fps",
-                bitrateMode = BenchmarkBitrateMode.CBR,
-                bitrateBps = BITRATE_6M,
-                scale = SCALE_THREE_QUARTER,
-                fps = FPS_30,
-                codec = Codec.H264,
-                durationSec = durationSec
-            ),
-            BenchmarkCellConfig(
-                id = "cbr_h264_4m_0.5x_30fps",
-                bitrateMode = BenchmarkBitrateMode.CBR,
-                bitrateBps = BITRATE_4M,
-                scale = SCALE_HALF,
-                fps = FPS_30,
-                codec = Codec.H264,
-                durationSec = durationSec
-            ),
-            BenchmarkCellConfig(
-                id = "cbr_h265_8m_1.0x_60fps",
-                bitrateMode = BenchmarkBitrateMode.CBR,
-                bitrateBps = BITRATE_8M,
-                scale = SCALE_FULL,
-                fps = FPS_60,
-                codec = Codec.H265,
-                durationSec = durationSec
-            ),
-            BenchmarkCellConfig(
-                id = "cbr_h265_6m_1.0x_60fps",
-                bitrateMode = BenchmarkBitrateMode.CBR,
-                bitrateBps = BITRATE_6M,
-                scale = SCALE_FULL,
-                fps = FPS_60,
-                codec = Codec.H265,
-                durationSec = durationSec
-            )
+    fun standardMatrix(
+        durationSec: Int = BenchmarkCellConfig.DEFAULT_DURATION_SEC
+    ): List<BenchmarkCellConfig> = h264NativeCells(durationSec) + scaledAndHevcCells(durationSec)
+
+    private fun h264NativeCells(durationSec: Int): List<BenchmarkCellConfig> = listOf(
+        cell(
+            "cbr_h264_8m_1.0x_60fps",
+            BenchmarkBitrateMode.CBR,
+            BITRATE_8M,
+            SCALE_FULL,
+            FPS_60,
+            Codec.H264,
+            durationSec
+        ),
+        cell(
+            "vbr_h264_8m_1.0x_60fps",
+            BenchmarkBitrateMode.VBR,
+            BITRATE_8M,
+            SCALE_FULL,
+            FPS_60,
+            Codec.H264,
+            durationSec
+        ),
+        cell(
+            "cbr_h264_4m_1.0x_60fps",
+            BenchmarkBitrateMode.CBR,
+            BITRATE_4M,
+            SCALE_FULL,
+            FPS_60,
+            Codec.H264,
+            durationSec
+        ),
+        cell(
+            "cbr_h264_12m_1.0x_60fps",
+            BenchmarkBitrateMode.CBR,
+            BITRATE_12M,
+            SCALE_FULL,
+            FPS_60,
+            Codec.H264,
+            durationSec
+        ),
+        cell(
+            "cbr_h264_16m_1.0x_60fps",
+            BenchmarkBitrateMode.CBR,
+            BITRATE_16M,
+            SCALE_FULL,
+            FPS_60,
+            Codec.H264,
+            durationSec
         )
+    )
+
+    private fun scaledAndHevcCells(durationSec: Int): List<BenchmarkCellConfig> = listOf(
+        cell(
+            "cbr_h264_8m_0.75x_60fps",
+            BenchmarkBitrateMode.CBR,
+            BITRATE_8M,
+            SCALE_THREE_QUARTER,
+            FPS_60,
+            Codec.H264,
+            durationSec
+        ),
+        cell(
+            "cbr_h264_6m_0.75x_30fps",
+            BenchmarkBitrateMode.CBR,
+            BITRATE_6M,
+            SCALE_THREE_QUARTER,
+            FPS_30,
+            Codec.H264,
+            durationSec
+        ),
+        cell(
+            "cbr_h264_4m_0.5x_30fps",
+            BenchmarkBitrateMode.CBR,
+            BITRATE_4M,
+            SCALE_HALF,
+            FPS_30,
+            Codec.H264,
+            durationSec
+        ),
+        cell(
+            "cbr_h265_8m_1.0x_60fps",
+            BenchmarkBitrateMode.CBR,
+            BITRATE_8M,
+            SCALE_FULL,
+            FPS_60,
+            Codec.H265,
+            durationSec
+        ),
+        cell(
+            "cbr_h265_6m_1.0x_60fps",
+            BenchmarkBitrateMode.CBR,
+            BITRATE_6M,
+            SCALE_FULL,
+            FPS_60,
+            Codec.H265,
+            durationSec
+        )
+    )
+
+    @Suppress("LongParameterList")
+    private fun cell(
+        id: String,
+        mode: BenchmarkBitrateMode,
+        bitrateBps: Int,
+        scale: Float,
+        fps: Int,
+        codec: Codec,
+        durationSec: Int
+    ) = BenchmarkCellConfig(id, mode, bitrateBps, scale, fps, codec, durationSec)
 }
 
 /** Battery temperature and `PowerManager` thermal status sample captured periodically. */

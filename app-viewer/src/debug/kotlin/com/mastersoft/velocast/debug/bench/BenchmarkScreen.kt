@@ -115,14 +115,17 @@ private fun StatusSection(uiState: BenchmarkUiState) {
     val statusText = when {
         uiState.errorMessage != null ->
             stringResource(R.string.bench_status_error, uiState.errorMessage)
+
         uiState.isRunning -> stringResource(
             R.string.bench_status_running,
             uiState.activeCellIndex,
             uiState.totalCells,
             uiState.activeCellId
         )
+
         uiState.summaries.isNotEmpty() ->
             stringResource(R.string.bench_status_done, uiState.summaries.size)
+
         else -> stringResource(R.string.bench_status_idle)
     }
     Text(text = statusText, style = MaterialTheme.typography.bodyMedium)
@@ -143,7 +146,10 @@ private fun ConfigInputs(
     onDurationChanged: (String) -> Unit,
     onSecretChanged: (String) -> Unit
 ) {
-    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs), modifier = Modifier.fillMaxWidth()) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+        modifier = Modifier.fillMaxWidth()
+    ) {
         OutlinedTextField(
             value = uiState.host,
             onValueChange = onHostChanged,

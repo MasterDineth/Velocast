@@ -441,6 +441,7 @@ class FakeSessionEnvironment(
     override fun createMediaPipeline(
         display: DisplayGeometry,
         sink: SessionFrameSink,
+        negotiatedFeatures: Int,
         onGeometryChanged: (DisplayGeometry) -> Unit
     ): MediaPipeline {
         pipelineCreations.incrementAndGet()

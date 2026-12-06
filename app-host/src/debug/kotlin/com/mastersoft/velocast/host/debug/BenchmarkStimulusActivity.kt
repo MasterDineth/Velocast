@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
+import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.View
@@ -20,8 +21,10 @@ class BenchmarkStimulusActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        setShowWhenLocked(true)
-        setTurnScreenOn(true)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            setShowWhenLocked(true)
+            setTurnScreenOn(true)
+        }
         setContentView(StimulusCanvasView(this))
     }
 }
@@ -119,7 +122,7 @@ private class StimulusCanvasView(context: Context) : View(context) {
 
         val secs = nowMs / MILLIS_PER_SEC
         val msPart = nowMs % MILLIS_PER_SEC
-        val clockText = "${secs}.${msPart.toString().padStart(MS_DIGITS, '0')} s"
+        val clockText = "$secs.${msPart.toString().padStart(MS_DIGITS, '0')} s"
         canvas.drawText(clockText, w * CENTER_FRACTION, centerY, clockPaint)
         canvas.drawText(
             "ms=$nowMs  f=$frameCount",

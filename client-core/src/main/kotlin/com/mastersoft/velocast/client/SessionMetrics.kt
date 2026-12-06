@@ -319,6 +319,51 @@ class SessionMetrics(
             flow.markDirtyAndMaybePublish(due)
         }
 
+        @Suppress("LongParameterList")
+        fun updateRenderedStatsLocked(
+            seq: Int,
+            ptsUs: Long,
+            captureUs: Long,
+            receiveQueueUs: Long,
+            decodeUs: Long,
+            renderUs: Long,
+            captureToReceiveUs: Long,
+            endToEndUs: Long,
+            offsetValue: Long,
+            renderedAtMs: Long,
+            shouldLogFrame: Boolean
+        ): Boolean {
+            var logFrame = shouldLogFrame
+            receiveQueueWindow.add(receiveQueueUs)
+            decodeWindow.add(decodeUs)
+            renderWindow.add(renderUs)
+            if (endToEndUs >= 0L) {
+                endToEndWindow.add(endToEndUs)
+                val elapsedOk = lastHighLatencyLogMs == Long.MIN_VALUE ||
+                    renderedAtMs - lastHighLatencyLogMs >= HIGH_LATENCY_LOG_INTERVAL_MS
+                if (endToEndUs > HIGH_LATENCY_LOG_US && elapsedOk) {
+                    lastHighLatencyLogMs = renderedAtMs
+                    logFrame = true
+                }
+            }
+            fpsWindow.record(renderedAtMs)
+            val isFirstFrame = renderedFrames == 0L
+            renderedFrames++
+            hasLatestFrame = true
+            latestSeq = seq
+            latestPtsUs = ptsUs
+            latestCaptureUs = captureUs
+            latestReceiveQueueUs = receiveQueueUs
+            latestDecodeUs = decodeUs
+            latestRenderUs = renderUs
+            latestCaptureToReceiveUs = captureToReceiveUs
+            latestEndToEndUs = endToEndUs
+            latestClockOffsetUs = offsetValue
+            latestRenderedAtMs = renderedAtMs
+            publishLocked(renderedAtMs, force = isFirstFrame)
+            return logFrame
+        }
+
         private fun buildSnapshotLocked(): SessionMetricsSnapshot {
             val frame = if (hasLatestFrame) {
                 FrameStageTimings(
@@ -436,50 +481,28 @@ class SessionMetrics(
         var captureToReceiveUs = -1L
         var endToEndUs = -1L
         var offsetValue = Long.MIN_VALUE
-
         var shouldLogFrame = seq % LOG_EVERY_N_FRAMES == 0
+
         lock.withLock {
             val offset = metrics.bestClockOffsetUs
             if (metrics.hasClockSync && captureUs > 0L) {
                 captureToReceiveUs = (receivedAtUs - (captureUs - offset)).coerceAtLeast(0L)
                 endToEndUs = (renderedAtUs - (captureUs - offset)).coerceAtLeast(0L)
             }
-            if (metrics.hasClockSync) {
-                offsetValue = offset
-            }
-
-            metrics.receiveQueueWindow.add(receiveQueueUs)
-            metrics.decodeWindow.add(decodeUs)
-            metrics.renderWindow.add(renderUs)
-            if (endToEndUs >= 0L) {
-                metrics.endToEndWindow.add(endToEndUs)
-                if (endToEndUs > HIGH_LATENCY_LOG_US &&
-                    (
-                        metrics.lastHighLatencyLogMs == Long.MIN_VALUE ||
-                            renderedAtMs - metrics.lastHighLatencyLogMs >=
-                            HIGH_LATENCY_LOG_INTERVAL_MS
-                        )
-                ) {
-                    metrics.lastHighLatencyLogMs = renderedAtMs
-                    shouldLogFrame = true
-                }
-            }
-            metrics.fpsWindow.record(renderedAtMs)
-            val isFirstFrame = metrics.renderedFrames == 0L
-            metrics.renderedFrames++
-
-            metrics.hasLatestFrame = true
-            metrics.latestSeq = seq
-            metrics.latestPtsUs = ptsUs
-            metrics.latestCaptureUs = captureUs
-            metrics.latestReceiveQueueUs = receiveQueueUs
-            metrics.latestDecodeUs = decodeUs
-            metrics.latestRenderUs = renderUs
-            metrics.latestCaptureToReceiveUs = captureToReceiveUs
-            metrics.latestEndToEndUs = endToEndUs
-            metrics.latestClockOffsetUs = offsetValue
-            metrics.latestRenderedAtMs = renderedAtMs
-            metrics.publishLocked(renderedAtMs, force = isFirstFrame)
+            if (metrics.hasClockSync) offsetValue = offset
+            shouldLogFrame = metrics.updateRenderedStatsLocked(
+                seq = seq,
+                ptsUs = ptsUs,
+                captureUs = captureUs,
+                receiveQueueUs = receiveQueueUs,
+                decodeUs = decodeUs,
+                renderUs = renderUs,
+                captureToReceiveUs = captureToReceiveUs,
+                endToEndUs = endToEndUs,
+                offsetValue = offsetValue,
+                renderedAtMs = renderedAtMs,
+                shouldLogFrame = shouldLogFrame
+            )
         }
 
         frameTimingCallback?.onFrameRendered(

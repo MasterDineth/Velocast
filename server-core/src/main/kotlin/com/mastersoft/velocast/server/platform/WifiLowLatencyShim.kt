@@ -26,14 +26,14 @@ internal class WifiLowLatencyShim(
     fun acquire(): Boolean {
         synchronized(lock) {
             if (activeWifiManager != null) return true
-            val manager = resolveWifiManager() ?: return false
+            val manager = resolveWifiManager()
             val mode = if (sdkInt >= Build.VERSION_CODES.Q) {
                 WifiManager.WIFI_MODE_FULL_LOW_LATENCY
             } else {
                 @Suppress("DEPRECATION")
                 WifiManager.WIFI_MODE_FULL_HIGH_PERF
             }
-            val acquired = tryInvokeAcquire(manager, mode)
+            val acquired = manager != null && tryInvokeAcquire(manager, mode)
             if (acquired) {
                 activeWifiManager = manager
                 logger.info(TAG, "Acquired server Wi-Fi low-latency lock (mode=$mode)")
@@ -73,7 +73,8 @@ internal class WifiLowLatencyShim(
             if (result) return true
         }
         val fourArg = findAcquireMethod(methods, FOUR_ARGS)
-        return fourArg != null && invokeSafely(fourArg, manager, arrayOf(token, mode, LOCK_TAG, null))
+        return fourArg != null &&
+            invokeSafely(fourArg, manager, arrayOf(token, mode, LOCK_TAG, null))
     }
 
     private fun findAcquireMethod(methods: Array<Method>, argCount: Int): Method? =

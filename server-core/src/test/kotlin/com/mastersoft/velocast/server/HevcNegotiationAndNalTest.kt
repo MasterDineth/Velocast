@@ -16,44 +16,8 @@ import org.junit.Test
 class HevcNegotiationAndNalTest {
     @Test
     fun `server advertises and selects H265 only when both ends support hardware HEVC`() {
-        val hwHevcAndAvc = EncoderCodecCatalog {
-            listOf(
-                EncoderCodecDescriptor(
-                    name = "c2.android.hevc.encoder",
-                    codec = Codec.H265,
-                    isHardwareAccelerated = false,
-                    supportsSurfaceInput = true
-                ),
-                EncoderCodecDescriptor(
-                    name = "c2.qti.hevc.encoder",
-                    codec = Codec.H265,
-                    isHardwareAccelerated = true,
-                    supportsSurfaceInput = true
-                ),
-                EncoderCodecDescriptor(
-                    name = "c2.qti.avc.encoder",
-                    codec = Codec.H264,
-                    isHardwareAccelerated = true,
-                    supportsSurfaceInput = true
-                )
-            )
-        }
-        val swOnlyHevc = EncoderCodecCatalog {
-            listOf(
-                EncoderCodecDescriptor(
-                    name = "c2.android.hevc.encoder",
-                    codec = Codec.H265,
-                    isHardwareAccelerated = false,
-                    supportsSurfaceInput = true
-                ),
-                EncoderCodecDescriptor(
-                    name = "c2.qti.avc.encoder",
-                    codec = Codec.H264,
-                    isHardwareAccelerated = true,
-                    supportsSurfaceInput = true
-                )
-            )
-        }
+        val hwHevcAndAvc = dualHardwareCatalog()
+        val swOnlyHevc = swOnlyHevcCatalog()
 
         assertTrue(ServerCodecSelector.supportsHardwareHevc(hwHevcAndAvc, CodecPreference.AUTO))
         assertFalse(
@@ -61,7 +25,6 @@ class HevcNegotiationAndNalTest {
         )
         assertFalse(ServerCodecSelector.supportsHardwareHevc(swOnlyHevc, CodecPreference.AUTO))
 
-        // Both sides support HEVC -> chooses hardware H.265 encoder.
         val bothHw = ServerCodecSelector.selectCodec(
             negotiatedFeatures = Features.SECURE_CHANNEL or Features.HEVC,
             preference = CodecPreference.AUTO,
@@ -70,7 +33,6 @@ class HevcNegotiationAndNalTest {
         assertEquals(Codec.H265, bothHw.codec)
         assertEquals("c2.qti.hevc.encoder", bothHw.codecName)
 
-        // Client did not set HEVC -> stays on H.264.
         val clientNoHevc = ServerCodecSelector.selectCodec(
             negotiatedFeatures = Features.SECURE_CHANNEL,
             preference = CodecPreference.AUTO,
@@ -79,7 +41,6 @@ class HevcNegotiationAndNalTest {
         assertEquals(Codec.H264, clientNoHevc.codec)
         assertEquals("c2.qti.avc.encoder", clientNoHevc.codecName)
 
-        // Server forced to H264 -> stays on H.264 even if client wants HEVC.
         val forcedH264 = ServerCodecSelector.selectCodec(
             negotiatedFeatures = Features.SECURE_CHANNEL or Features.HEVC,
             preference = CodecPreference.H264_ONLY,
@@ -87,13 +48,27 @@ class HevcNegotiationAndNalTest {
         )
         assertEquals(Codec.H264, forcedH264.codec)
 
-        // Software-only HEVC -> never selects H.265.
         val serverSwHevc = ServerCodecSelector.selectCodec(
             negotiatedFeatures = Features.SECURE_CHANNEL or Features.HEVC,
             preference = CodecPreference.PREFER_H265,
             catalog = swOnlyHevc
         )
         assertEquals(Codec.H264, serverSwHevc.codec)
+    }
+
+    private fun dualHardwareCatalog() = EncoderCodecCatalog {
+        listOf(
+            EncoderCodecDescriptor("c2.android.hevc.encoder", Codec.H265, false, true),
+            EncoderCodecDescriptor("c2.qti.hevc.encoder", Codec.H265, true, true),
+            EncoderCodecDescriptor("c2.qti.avc.encoder", Codec.H264, true, true)
+        )
+    }
+
+    private fun swOnlyHevcCatalog() = EncoderCodecCatalog {
+        listOf(
+            EncoderCodecDescriptor("c2.android.hevc.encoder", Codec.H265, false, true),
+            EncoderCodecDescriptor("c2.qti.avc.encoder", Codec.H264, true, true)
+        )
     }
 
     @Test

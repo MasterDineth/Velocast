@@ -35,13 +35,12 @@ internal class BenchmarkViewModel(application: Application) : AndroidViewModel(a
     private val mutableState = MutableStateFlow(BenchmarkUiState())
     val uiState: StateFlow<BenchmarkUiState> = mutableState.asStateFlow()
 
-    @Volatile
-    private var attachedSurface: Surface? = null
+    private val surfaceFlow = MutableStateFlow<Surface?>(null)
     private var activeJob: Job? = null
     private var autoStarted = false
 
     fun onSurfaceAvailable(surface: Surface?) {
-        attachedSurface = surface
+        surfaceFlow.value = surface?.takeIf { it.isValid }
     }
 
     fun updateHost(value: String) = mutableState.update { it.copy(host = value) }
@@ -125,7 +124,7 @@ internal class BenchmarkViewModel(application: Application) : AndroidViewModel(a
             try {
                 val (dir, results) = runner.run(
                     request = request,
-                    surfaceProvider = { attachedSurface },
+                    surfaceFlow = surfaceFlow,
                     onProgress = { progress ->
                         mutableState.update {
                             it.copy(

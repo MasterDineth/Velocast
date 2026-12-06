@@ -27,40 +27,65 @@ $RemoteJar = '/data/local/tmp/velocast-server.jar'
 $RemoteServerLog = '/data/local/tmp/velocast-bench-server.log'
 
 function Invoke-Adb {
-    param([string]$Serial, [string[]]$Args)
-    $out = & adb -s $Serial @Args
-    if ($LASTEXITCODE -ne 0) {
-        throw "adb -s $Serial $($Args -join ' ') failed with exit $LASTEXITCODE"
+    param([string]$Serial, [string[]]$AdbArgs)
+    $prev = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $out = & adb -s $Serial @AdbArgs 2>&1
+        $code = $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $prev
+    }
+    if ($code -ne 0) {
+        throw "adb -s $Serial $($AdbArgs -join ' ') failed with exit ${code}: $($out -join ' ')"
     }
     return $out
 }
 
+function Invoke-AdbQuiet {
+    param([string]$Serial, [string[]]$AdbArgs)
+    $prev = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $out = & adb -s $Serial @AdbArgs 2>&1
+        return @{ ExitCode = $LASTEXITCODE; Output = ($out -join "`n") }
+    } finally {
+        $ErrorActionPreference = $prev
+    }
+}
+
 function Start-AdbStdin {
     param([string]$Serial, [string]$ShellCmd, [string]$StdinText, [switch]$Background)
-    $psi = New-Object System.Diagnostics.ProcessStartInfo
-    $psi.FileName = 'adb'
-    $psi.Arguments = "-s $Serial shell `"$ShellCmd`""
-    $psi.UseShellExecute = $false
-    $psi.RedirectStandardInput = $true
-    $psi.RedirectStandardOutput = $true
-    $psi.RedirectStandardError = $true
-    $psi.CreateNoWindow = $true
-    $proc = New-Object System.Diagnostics.Process
-    $proc.StartInfo = $psi
-    [void]$proc.Start()
-    $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
-    $bytes = $utf8NoBom.GetBytes($StdinText)
-    $proc.StandardInput.BaseStream.Write($bytes, 0, $bytes.Length)
-    $proc.StandardInput.Flush()
-    $proc.StandardInput.Close()
-    if (-not $Background) {
-        $proc.WaitForExit()
-        if ($proc.ExitCode -ne 0) {
-            $err = $proc.StandardError.ReadToEnd()
-            throw "adb stdin command failed ($($proc.ExitCode)): $err"
+    $escapedCmd = $ShellCmd.Replace('"', '\"')
+    $origEncoding = [Console]::InputEncoding
+    [Console]::InputEncoding = [System.Text.Encoding]::ASCII
+    try {
+        $psi = New-Object System.Diagnostics.ProcessStartInfo
+        $psi.FileName = 'adb'
+        $psi.Arguments = "-s $Serial shell -T `"$escapedCmd`""
+        $psi.UseShellExecute = $false
+        $psi.RedirectStandardInput = $true
+        $psi.RedirectStandardOutput = $true
+        $psi.RedirectStandardError = $true
+        $psi.CreateNoWindow = $true
+        $proc = New-Object System.Diagnostics.Process
+        $proc.StartInfo = $psi
+        [void]$proc.Start()
+        $bytes = [System.Text.Encoding]::ASCII.GetBytes($StdinText)
+        $proc.StandardInput.BaseStream.Write($bytes, 0, $bytes.Length)
+        $proc.StandardInput.BaseStream.Flush()
+        $proc.StandardInput.Close()
+        if (-not $Background) {
+            $proc.WaitForExit()
+            if ($proc.ExitCode -ne 0) {
+                $err = $proc.StandardError.ReadToEnd()
+                throw "adb stdin command failed ($($proc.ExitCode)): $err"
+            }
         }
+        return $proc
+    } finally {
+        [Console]::InputEncoding = $origEncoding
     }
-    return $proc
 }
 
 function New-SecretHex {
@@ -72,12 +97,12 @@ function New-SecretHex {
 
 function Resolve-DeviceIp {
     param([string]$Serial)
-    $route = (Invoke-Adb $Serial @('shell', 'ip', 'route', 'get', '1.1.1.1')) -join ' '
-    if ($route -match 'src\s+([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+)') {
+    $wlan = (Invoke-AdbQuiet $Serial @('shell', 'ip', '-o', '-4', 'addr', 'show', 'wlan0')).Output
+    if ($wlan -match 'inet\s+([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+)') {
         return $Matches[1]
     }
-    $wlan = (Invoke-Adb $Serial @('shell', 'ip', '-o', '-4', 'addr', 'show', 'wlan0')) -join ' '
-    if ($wlan -match 'inet\s+([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+)') {
+    $route = (Invoke-Adb $Serial @('shell', 'ip', 'route', 'get', '1.1.1.1')) -join ' '
+    if ($route -match 'src\s+([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+)') {
         return $Matches[1]
     }
     throw "Could not determine Wi-Fi IPv4 address for $Serial; pass -HostIp explicitly."
@@ -100,8 +125,8 @@ function Get-DefaultStandardCells {
 }
 
 function Stop-RemoteServer {
-    & adb -s $HostSerial shell "pkill -f 'com.mastersoft.velocast.server.Main' >/dev/null 2>&1 || true" *> $null
-    & adb -s $ViewerSerial shell "run-as com.mastersoft.velocast rm -f files/bench_secret.hex >/dev/null 2>&1 || true" *> $null
+    [void](Invoke-AdbQuiet $HostSerial @('shell', "pkill -f 'com.mastersoft.velocast.server.Main' >/dev/null 2>&1 || true"))
+    [void](Invoke-AdbQuiet $ViewerSerial @('shell', "run-as com.mastersoft.velocast rm -f files/bench_secret.hex >/dev/null 2>&1 || true"))
 }
 
 if (-not $SkipBuild) {
@@ -149,9 +174,9 @@ Write-Host "==> Pushing $LocalJar to $HostSerial..."
 Invoke-Adb $HostSerial @('push', $LocalJar, $RemoteJar) | Out-Null
 
 # Keep host awake and display test stimulus pattern if debug app-host is installed.
-& adb -s $HostSerial shell 'input keyevent KEYCODE_WAKEUP' *> $null
-& adb -s $HostSerial shell 'am start -W -S -n com.mastersoft.velocast.host/.debug.BenchmarkStimulusActivity' *> $null
-& adb -s $ViewerSerial shell 'input keyevent KEYCODE_WAKEUP' *> $null
+[void](Invoke-AdbQuiet $HostSerial @('shell', 'input keyevent KEYCODE_WAKEUP'))
+[void](Invoke-AdbQuiet $HostSerial @('shell', 'am start -W -S -n com.mastersoft.velocast.host/.debug.BenchmarkStimulusActivity'))
+[void](Invoke-AdbQuiet $ViewerSerial @('shell', 'input keyevent KEYCODE_WAKEUP'))
 
 $mergedSummaryPath = Join-Path $ResultsDir "$OutputPrefix-summary.csv"
 $mergedFramesPath = Join-Path $ResultsDir "$OutputPrefix-frames.csv"
@@ -173,19 +198,19 @@ try {
 
         Stop-RemoteServer
         $secretHex = New-SecretHex
-        Start-AdbStdin -Serial $ViewerSerial -ShellCmd 'run-as com.mastersoft.velocast sh -c "cat > files/bench_secret.hex"' -StdinText "$secretHex`n" | Out-Null
+        Start-AdbStdin -Serial $ViewerSerial -ShellCmd "run-as com.mastersoft.velocast sh -c 'mkdir -p files && cat > files/bench_secret.hex'" -StdinText "$secretHex`n" | Out-Null
         $serverCmd = "CLASSPATH=$RemoteJar app_process /system/bin com.mastersoft.velocast.server.Main --port $Port --bind 0.0.0.0 --secret-from-stdin --bitrate-mode $mode --codec $codecArg --abr off --log-level INFO > $RemoteServerLog 2>&1"
         $serverProc = Start-AdbStdin -Serial $HostSerial -ShellCmd $serverCmd -StdinText "$secretHex`n" -Background
         $secretHex = ''
 
         Start-Sleep -Seconds 2
         if ($serverProc.HasExited) {
-            $srvLog = (& adb -s $HostSerial shell "cat $RemoteServerLog 2>/dev/null || true") -join "`n"
+            $srvLog = (Invoke-AdbQuiet $HostSerial @('shell', "cat $RemoteServerLog 2>/dev/null || true")).Output
             throw "Server exited prematurely (code $($serverProc.ExitCode)):`n$srvLog"
         }
 
         $viewerExtDir = "/sdcard/Android/data/com.mastersoft.velocast/files/bench/$groupRunId"
-        & adb -s $ViewerSerial shell "rm -rf '$viewerExtDir'" *> $null
+        [void](Invoke-AdbQuiet $ViewerSerial @('shell', "rm -rf '$viewerExtDir'"))
         Invoke-Adb $ViewerSerial @(
             'shell', 'am', 'start', '-W', '-S',
             '-n', 'com.mastersoft.velocast/.debug.bench.BenchmarkActivity',
@@ -202,13 +227,13 @@ try {
         $doneJsonRaw = $null
         while ([DateTime]::UtcNow -lt $deadline) {
             Start-Sleep -Seconds 5
-            $probe = & adb -s $ViewerSerial shell "cat '$viewerExtDir/done.json' 2>/dev/null" 2>$null
-            if ($LASTEXITCODE -eq 0 -and ($probe -join '').Trim().StartsWith('{')) {
-                $doneJsonRaw = ($probe -join "`n").Trim()
+            $probe = Invoke-AdbQuiet $ViewerSerial @('shell', "cat '$viewerExtDir/done.json' 2>/dev/null")
+            if ($probe.ExitCode -eq 0 -and $probe.Output.Trim().StartsWith('{')) {
+                $doneJsonRaw = $probe.Output.Trim()
                 break
             }
             if ($serverProc.HasExited) {
-                $srvLog = (& adb -s $HostSerial shell "cat $RemoteServerLog 2>/dev/null || true") -join "`n"
+                $srvLog = (Invoke-AdbQuiet $HostSerial @('shell', "cat $RemoteServerLog 2>/dev/null || true")).Output
                 throw "Server exited during benchmark:`n$srvLog"
             }
         }
@@ -224,7 +249,7 @@ try {
         New-Item -ItemType Directory -Force -Path $groupRawDir | Out-Null
         Invoke-Adb $ViewerSerial @('pull', "$viewerExtDir/summary.csv", (Join-Path $groupRawDir 'summary.csv')) | Out-Null
         Invoke-Adb $ViewerSerial @('pull', "$viewerExtDir/frames.csv", (Join-Path $groupRawDir 'frames.csv')) | Out-Null
-        & adb -s $ViewerSerial pull "$viewerExtDir/gc.json" (Join-Path $groupRawDir 'gc.json') *> $null
+        [void](Invoke-AdbQuiet $ViewerSerial @('pull', "$viewerExtDir/gc.json", (Join-Path $groupRawDir 'gc.json')))
 
         $sumLines = Get-Content (Join-Path $groupRawDir 'summary.csv')
         if ($sumLines.Count -gt 0) {
@@ -248,7 +273,7 @@ try {
         }
 
         Stop-RemoteServer
-        & adb -s $ViewerSerial shell "rm -rf '$viewerExtDir'" *> $null
+        [void](Invoke-AdbQuiet $ViewerSerial @('shell', "rm -rf '$viewerExtDir'"))
     }
 } finally {
     Stop-RemoteServer

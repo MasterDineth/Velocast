@@ -26,7 +26,9 @@ class BenchmarkMatrixAndCsvTest {
         assertTrue(cells.any { it.scale == 0.75f && it.fps == 60 })
         assertTrue(cells.any { it.fps == 30 })
 
-        val parsed = BenchmarkCellConfig.parseList("CBR:8000000:1.0:60:H264,VBR:6000000:0.75:30:H265:15")
+        val parsed = BenchmarkCellConfig.parseList(
+            "CBR:8000000:1.0:60:H264,VBR:6000000:0.75:30:H265:15"
+        )
         assertEquals(2, parsed.size)
         assertEquals(60, parsed[0].durationSec)
         assertEquals(Codec.H265, parsed[1].codec)
@@ -34,7 +36,7 @@ class BenchmarkMatrixAndCsvTest {
     }
 
     @Test
-    fun `frame logger records zero-alloc frames, percentiles, thermal peak, and keyframe latency`() {
+    fun `frame logger records zero-alloc frames, percentiles, thermals, and kf latency`() {
         var depth = 1
         var drops = 2L
         val logger = BenchmarkFrameLogger(
@@ -42,85 +44,18 @@ class BenchmarkMatrixAndCsvTest {
             queueDepthProvider = { depth },
             droppedFramesProvider = { drops }
         )
-        logger.updateTelemetry(
-            ThermalAndBatterySample(
-                timestampMs = 1_000L,
-                batteryTempDeciC = 345,
-                thermalStatus = 1,
-                thermalStatusName = "LIGHT"
-            )
-        )
-
-        // Warmup JIT
-        for (i in 1..20) {
-            logger.onFrameRendered(
-                seq = i,
-                ptsUs = i * 16_666L,
-                captureUs = 1_000L,
-                receivedAtUs = 2_000L,
-                dequeuedForDecodeUs = 3_000L,
-                decodedAtUs = 6_000L,
-                renderedAtUs = 7_000L,
-                receiveQueueUs = 1_000L,
-                decodeUs = 3_000L,
-                renderUs = 1_000L,
-                captureToReceiveUs = 10_000L,
-                endToEndUs = 20_000L + i * 100L,
-                clockOffsetUs = 0L,
-                isKeyframe = false
-            )
-        }
+        logger.updateTelemetry(ThermalAndBatterySample(1_000L, 345, 1, "LIGHT"))
+        for (i in 1..20) recordFakeFrame(logger, seq = i, endToEndUs = 20_000L + i * 100L)
 
         val before = allocatedBytes()
-        for (i in 21..220) {
-            logger.onFrameRendered(
-                seq = i,
-                ptsUs = i * 16_666L,
-                captureUs = 1_000L,
-                receivedAtUs = 2_000L,
-                dequeuedForDecodeUs = 3_000L,
-                decodedAtUs = 6_000L,
-                renderedAtUs = 7_000L,
-                receiveQueueUs = 1_000L,
-                decodeUs = 3_000L,
-                renderUs = 1_000L,
-                captureToReceiveUs = 10_000L,
-                endToEndUs = 30_000L,
-                clockOffsetUs = 0L,
-                isKeyframe = false
-            )
-        }
-        val bytesPerFrame = ((allocatedBytes() - before).coerceAtLeast(0L)) / 200L
-        assertEquals(0L, bytesPerFrame)
+        for (i in 21..220) recordFakeFrame(logger, seq = i, endToEndUs = 30_000L)
+        assertEquals(0L, ((allocatedBytes() - before).coerceAtLeast(0L)) / 200L)
 
-        // Probe keyframe latency and higher thermal status.
         depth = 3
         drops = 4L
-        logger.updateTelemetry(
-            ThermalAndBatterySample(
-                timestampMs = 5_000L,
-                batteryTempDeciC = 382,
-                thermalStatus = 2,
-                thermalStatusName = "MODERATE"
-            )
-        )
+        logger.updateTelemetry(ThermalAndBatterySample(5_000L, 382, 2, "MODERATE"))
         logger.onKeyframeRequested(requestedAtUs = 100_000L)
-        logger.onFrameRendered(
-            seq = 221,
-            ptsUs = 221 * 16_666L,
-            captureUs = 1_000L,
-            receivedAtUs = 2_000L,
-            dequeuedForDecodeUs = 3_000L,
-            decodedAtUs = 6_000L,
-            renderedAtUs = 145_000L,
-            receiveQueueUs = 1_200L,
-            decodeUs = 3_200L,
-            renderUs = 1_000L,
-            captureToReceiveUs = 10_000L,
-            endToEndUs = 45_000L,
-            clockOffsetUs = 0L,
-            isKeyframe = true
-        )
+        recordFakeFrame(logger, seq = 221, endToEndUs = 45_000L, renderedAtUs = 145_000L, kf = true)
 
         val cell = BenchmarkMatrices.standardMatrix(durationSec = 10).first()
         val summary = logger.summarize(
@@ -131,7 +66,39 @@ class BenchmarkMatrixAndCsvTest {
             gcStart = GcAllocationStats(10, 10_000, 5, 4_000, 2, 10, 0, 0),
             gcEnd = GcAllocationStats(20, 10_000, 10, 8_000, 2, 10, 0, 0)
         )
+        assertSummaryAndExports(summary, logger, cell.id)
+    }
 
+    private fun recordFakeFrame(
+        logger: BenchmarkFrameLogger,
+        seq: Int,
+        endToEndUs: Long,
+        renderedAtUs: Long = 7_000L,
+        kf: Boolean = false
+    ) {
+        logger.onFrameRendered(
+            seq = seq,
+            ptsUs = seq * 16_666L,
+            captureUs = 1_000L,
+            receivedAtUs = 2_000L,
+            dequeuedForDecodeUs = 3_000L,
+            decodedAtUs = 6_000L,
+            renderedAtUs = renderedAtUs,
+            receiveQueueUs = 1_000L,
+            decodeUs = 3_000L,
+            renderUs = 1_000L,
+            captureToReceiveUs = 10_000L,
+            endToEndUs = endToEndUs,
+            clockOffsetUs = 0L,
+            isKeyframe = kf
+        )
+    }
+
+    private fun assertSummaryAndExports(
+        summary: BenchmarkCellSummary,
+        logger: BenchmarkFrameLogger,
+        cellId: String
+    ) {
         assertEquals(221, summary.renderedFrames)
         assertEquals(3, summary.maxQueueDepth)
         assertEquals(2L, summary.droppedFrames)
@@ -143,19 +110,17 @@ class BenchmarkMatrixAndCsvTest {
         assertEquals(0L, summary.gcCountDelta)
         assertEquals(0L, summary.blockingGcCountDelta)
 
-        val framesCsv = buildString {
-            BenchmarkExporter.writeFramesCsv(logger, cell.id, this, includeHeader = true)
-        }
-        val frameLines = framesCsv.trim().lines()
+        val frameLines = buildString {
+            BenchmarkExporter.writeFramesCsv(logger, cellId, this, includeHeader = true)
+        }.trim().lines()
         assertEquals(222, frameLines.size)
         assertEquals(BenchmarkExporter.FRAMES_CSV_HEADER, frameLines.first())
 
-        val summaryCsv = buildString {
+        val summaryLines = buildString {
             BenchmarkExporter.writeSummaryCsv(listOf(summary), this)
-        }
-        val summaryLines = summaryCsv.trim().lines()
+        }.trim().lines()
         assertEquals(2, summaryLines.size)
-        assertTrue(summaryLines[1].contains(cell.id))
+        assertTrue(summaryLines[1].contains(cellId))
 
         val md = BenchmarkExporter.formatMarkdownTable(listOf(summary))
         assertTrue(md.contains("| cbr_h264_8m_1.0x_60fps |"))

@@ -427,7 +427,7 @@
     <!-- Quality option: Max. -->
     <string name="settings_quality_max_label">Max</string>
     <!-- Quality option supporting text for Max. -->
-    <string name="settings_quality_max_desc">Native resolution at 16 Mbps for sharpest text.</string>
+    <string name="settings_quality_max_desc">Native resolution at 12 Mbps for sharpest text.</string>
     <!-- Settings section heading for mirror overlay & HUD. -->
     <string name="settings_overlay_section">Mirror overlay</string>
     <!-- Settings toggle title for optional HUD. -->

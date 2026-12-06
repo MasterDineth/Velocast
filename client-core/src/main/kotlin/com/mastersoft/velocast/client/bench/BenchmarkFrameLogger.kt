@@ -141,39 +141,20 @@ class BenchmarkFrameLogger(
     ): BenchmarkCellSummary = lock.withLock {
         val count = frameCount
         val durationSecF = (actualDurationMs / MILLIS_PER_SEC_F).coerceAtLeast(MIN_DURATION_SEC_F)
-        val achievedFps = count / durationSecF
         val endTel = latestTelemetry
         val startTel = startTelemetry ?: endTel
-        val peakTempDeci = if (peakTempDeciC != Int.MIN_VALUE) peakTempDeciC else endTel.batteryTempDeciC
-        val droppedDelta = if (initialDrops >= 0L) (latestDrops - initialDrops).coerceAtLeast(0L) else 0L
-        val validE2e = LongArray(count)
-        var validE2eCount = 0
-        for (i in 0 until count) {
-            if (e2eUs[i] >= 0L) {
-                validE2e[validE2eCount++] = e2eUs[i]
-            }
-        }
-        val gcDelta = if (gcStart != null && gcEnd != null) {
-            (gcEnd.gcCount - gcStart.gcCount).coerceAtLeast(0L)
-        } else {
-            0L
-        }
-        val blockingDelta = if (gcStart != null && gcEnd != null) {
-            (gcEnd.blockingGcCount - gcStart.blockingGcCount).coerceAtLeast(0L)
-        } else {
-            0L
-        }
-        val allocPerFrame = if (gcStart != null && gcEnd != null && count > 0) {
-            (gcEnd.allocBytes - gcStart.allocBytes).coerceAtLeast(0L) / count.toLong()
-        } else {
-            0L
-        }
+        val peakTempDeci =
+            if (peakTempDeciC != Int.MIN_VALUE) peakTempDeciC else endTel.batteryTempDeciC
+        val droppedDelta =
+            if (initialDrops >= 0L) (latestDrops - initialDrops).coerceAtLeast(0L) else 0L
+        val (validE2e, validE2eCount) = collectValidE2eLocked(count)
+        val (gcDelta, blockingDelta, allocPerFrame) = computeGcSummary(gcStart, gcEnd, count)
 
         BenchmarkCellSummary(
             config = config,
             actualDurationMs = actualDurationMs,
             renderedFrames = count,
-            achievedFps = achievedFps,
+            achievedFps = count / durationSecF,
             throughputMbps = throughputMbps,
             medianQueueUs = percentile(queueUs, count, P50) ?: 0L,
             p95QueueUs = percentile(queueUs, count, P95) ?: 0L,
@@ -198,6 +179,33 @@ class BenchmarkFrameLogger(
             blockingGcCountDelta = blockingDelta,
             allocBytesPerFrame = allocPerFrame
         )
+    }
+
+    private fun collectValidE2eLocked(count: Int): Pair<LongArray, Int> {
+        val validE2e = LongArray(count)
+        var validCount = 0
+        for (i in 0 until count) {
+            if (e2eUs[i] >= 0L) {
+                validE2e[validCount++] = e2eUs[i]
+            }
+        }
+        return validE2e to validCount
+    }
+
+    private fun computeGcSummary(
+        gcStart: GcAllocationStats?,
+        gcEnd: GcAllocationStats?,
+        count: Int
+    ): Triple<Long, Long, Long> {
+        if (gcStart == null || gcEnd == null) return Triple(0L, 0L, 0L)
+        val gcDelta = (gcEnd.gcCount - gcStart.gcCount).coerceAtLeast(0L)
+        val blockingDelta = (gcEnd.blockingGcCount - gcStart.blockingGcCount).coerceAtLeast(0L)
+        val allocPerFrame = if (count > 0) {
+            (gcEnd.allocBytes - gcStart.allocBytes).coerceAtLeast(0L) / count.toLong()
+        } else {
+            0L
+        }
+        return Triple(gcDelta, blockingDelta, allocPerFrame)
     }
 
     internal inline fun forEachRecordedFrame(block: (index: Int) -> Unit) {

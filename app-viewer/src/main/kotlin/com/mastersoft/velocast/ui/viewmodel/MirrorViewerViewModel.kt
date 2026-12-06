@@ -198,7 +198,10 @@ class MirrorViewerViewModel(
 
             ToolboxAction.Recents -> mirrorGateway.sendDeviceAction(DeviceAction.RECENTS)
 
-            ToolboxAction.Wake -> wakeOldPhone()
+            ToolboxAction.Wake -> wakeRemoteDevice(
+                mirrorGateway,
+                mutableState.value.isDisplayPowerOn
+            )
 
             ToolboxAction.ScreenOff -> {
                 val cmd = if (mutableState.value.isDisplayPowerOn) {
@@ -259,7 +262,10 @@ class MirrorViewerViewModel(
 
     fun onSessionAction(action: MirrorSessionAction) {
         when (action) {
-            MirrorSessionAction.Wake -> wakeOldPhone()
+            MirrorSessionAction.Wake -> wakeRemoteDevice(
+                mirrorGateway,
+                mutableState.value.isDisplayPowerOn
+            )
 
             MirrorSessionAction.OpenKeyboard -> mutableState.update {
                 it.copy(isKeyboardSheetOpen = true, isToolboxExpanded = false)
@@ -272,7 +278,7 @@ class MirrorViewerViewModel(
 
             MirrorSessionAction.Resume -> viewModelScope.launch { mirrorGateway.setPaused(false) }
 
-            MirrorSessionAction.Disconnect -> disconnectAndExit()
+            MirrorSessionAction.Disconnect -> disconnectSession()
 
             MirrorSessionAction.ToggleToolbox -> mutableState.update {
                 it.copy(isToolboxExpanded = !it.isToolboxExpanded)
@@ -298,9 +304,12 @@ class MirrorViewerViewModel(
 
             ErrorFixAction.Retry -> mirrorGateway.retryNow()
 
-            ErrorFixAction.WakeDevice -> wakeOldPhone()
+            ErrorFixAction.WakeDevice -> wakeRemoteDevice(
+                mirrorGateway,
+                mutableState.value.isDisplayPowerOn
+            )
 
-            ErrorFixAction.GiveUp -> disconnectAndExit()
+            ErrorFixAction.GiveUp -> disconnectSession()
         }
     }
 
@@ -330,14 +339,7 @@ class MirrorViewerViewModel(
         }
     }
 
-    private fun wakeOldPhone() {
-        mirrorGateway.sendDeviceAction(DeviceAction.WAKE)
-        if (!mutableState.value.isDisplayPowerOn) {
-            mirrorGateway.sendDeviceAction(DeviceAction.DISPLAY_POWER_ON)
-        }
-    }
-
-    private fun disconnectAndExit() {
+    private fun disconnectSession() {
         stateMapper.cancelCountdown()
         viewModelScope.launch {
             mirrorGateway.disconnect()
@@ -345,6 +347,15 @@ class MirrorViewerViewModel(
         }
     }
 }
+
+private fun wakeRemoteDevice(mirrorGateway: ViewerMirrorGateway, isDisplayPowerOn: Boolean) {
+    mirrorGateway.sendDeviceAction(DeviceAction.WAKE)
+    if (!isDisplayPowerOn) {
+        mirrorGateway.sendDeviceAction(DeviceAction.DISPLAY_POWER_ON)
+    }
+}
+
+private data class HudOverlayMetrics(val latencyMs: Int, val bitrateMbps: Float, val fps: Int)
 
 private data class MirrorCombinedInput(
     val coordinatorState: CoordinatorState,
@@ -397,6 +408,7 @@ private class MirrorViewerStateMapper(
         val streaming = session as? SessionState.Streaming
         val reconnecting = session as? SessionState.Reconnecting
         val failed = session as? SessionState.Failed
+        val hud = resolveHudMetrics(input, streaming, current.hudLatencyMs)
         return current.copy(
             deviceName = deviceName,
             streamWidth = latestVideoSize?.streamWidth ?: current.streamWidth,
@@ -413,19 +425,26 @@ private class MirrorViewerStateMapper(
             hudVisible = input.hudEnabled,
             hudCorner = input.hudCorner,
             hudOpacity = input.hudOpacity,
-            hudLatencyMs = if (input.hudEnabled) {
-                resolveLatencyMs(input.metrics, streaming, current.hudLatencyMs)
-            } else {
-                0
-            },
-            hudBitrateMbps = if (input.hudEnabled && streaming != null) {
-                input.metrics.throughputMbps
-            } else {
-                0f
-            },
-            hudFps = if (input.hudEnabled) input.metrics.fps.roundToInt() else 0,
+            hudLatencyMs = hud.latencyMs,
+            hudBitrateMbps = hud.bitrateMbps,
+            hudFps = hud.fps,
             nonFatalError = streaming?.nonFatalError?.let { ViewerErrorMapper.map(it) },
             fatalError = failed?.error?.let { ViewerErrorMapper.map(it) }
+        )
+    }
+
+    private fun resolveHudMetrics(
+        input: MirrorCombinedInput,
+        streaming: SessionState.Streaming?,
+        fallbackLatencyMs: Int
+    ): HudOverlayMetrics {
+        if (!input.hudEnabled) {
+            return HudOverlayMetrics(latencyMs = 0, bitrateMbps = 0f, fps = 0)
+        }
+        return HudOverlayMetrics(
+            latencyMs = resolveLatencyMs(input.metrics, streaming, fallbackLatencyMs),
+            bitrateMbps = if (streaming != null) input.metrics.throughputMbps else 0f,
+            fps = input.metrics.fps.roundToInt()
         )
     }
 

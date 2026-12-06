@@ -208,33 +208,40 @@ class VideoFrameQueue(
     }
 
     private suspend fun receiveNextSlow(): ReceivedFrame? {
-        while (true) {
-            var shouldReturnNull = false
+        var delivered: ReceivedFrame? = null
+        var finished = false
+        while (!finished) {
+            var closingQueue = false
             var hasBufferedFrame = false
             stateLock.withLock {
-                if (ringCount > 0) {
-                    hasBufferedFrame = true
-                } else if (closing.get()) {
-                    shouldReturnNull = true
-                } else {
-                    waitingConsumers++
+                when {
+                    ringCount > 0 -> hasBufferedFrame = true
+                    closing.get() -> closingQueue = true
+                    else -> waitingConsumers++
                 }
             }
-            if (shouldReturnNull) return null
-            if (!hasBufferedFrame) {
-                val signal = try {
-                    wakeup.receiveCatching()
-                } finally {
-                    stateLock.withLock {
-                        waitingConsumers = (waitingConsumers - 1).coerceAtLeast(0)
-                    }
+            when {
+                closingQueue -> finished = true
+
+                hasBufferedFrame -> {
+                    delivered = tryPollDecodableFrame()
+                    finished = delivered != null
                 }
-                tryPollDecodableFrame()?.let { return it }
-                if (signal.isClosed) return null
-            } else {
-                tryPollDecodableFrame()?.let { return it }
+
+                else -> {
+                    val signal = try {
+                        wakeup.receiveCatching()
+                    } finally {
+                        stateLock.withLock {
+                            waitingConsumers = (waitingConsumers - 1).coerceAtLeast(0)
+                        }
+                    }
+                    delivered = tryPollDecodableFrame()
+                    finished = delivered != null || signal.isClosed
+                }
             }
         }
+        return delivered
     }
 
     private fun popHeadLocked(): ReceivedFrame? {

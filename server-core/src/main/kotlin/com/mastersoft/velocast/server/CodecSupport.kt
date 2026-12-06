@@ -90,14 +90,16 @@ object AndroidEncoderCodecCatalog : EncoderCodecCatalog {
         )
     }
 
-    private fun readCapsQuietly(info: MediaCodecInfo, mime: String): MediaCodecInfo.CodecCapabilities? =
-        try {
-            info.getCapabilitiesForType(mime)
-        } catch (_: IllegalArgumentException) {
-            null
-        } catch (_: IllegalStateException) {
-            null
-        }
+    private fun readCapsQuietly(
+        info: MediaCodecInfo,
+        mime: String
+    ): MediaCodecInfo.CodecCapabilities? = try {
+        info.getCapabilitiesForType(mime)
+    } catch (_: IllegalArgumentException) {
+        null
+    } catch (_: IllegalStateException) {
+        null
+    }
 
     internal fun isHardwareName(name: String): Boolean {
         val lower = name.lowercase(Locale.ROOT)

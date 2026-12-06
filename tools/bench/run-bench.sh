@@ -33,7 +33,10 @@ if [[ "$SKIP_BUILD" -eq 0 ]]; then
 fi
 
 if [[ -z "$HOST_IP" ]]; then
-  HOST_IP="$(adb -s "$HOST_SERIAL" shell ip route get 1.1.1.1 | awk '{for(i=1;i<=NF;i++) if($i=="src") print $(i+1); exit}')"
+  HOST_IP="$(adb -s "$HOST_SERIAL" shell ip -o -4 addr show wlan0 | awk '{for(i=1;i<=NF;i++) if($i=="inet") {sub(/\/.*/,"",$(i+1)); print $(i+1); exit}}')"
+  if [[ -z "$HOST_IP" ]]; then
+    HOST_IP="$(adb -s "$HOST_SERIAL" shell ip route get 1.1.1.1 | awk '{for(i=1;i<=NF;i++) if($i=="src") print $(i+1); exit}')"
+  fi
 fi
 
 adb -s "$HOST_SERIAL" push "$REPO_ROOT/server-core/build/outputs/dex/velocast-server.jar" /data/local/tmp/velocast-server.jar >/dev/null
@@ -54,8 +57,8 @@ run_group() {
   secret="$(openssl rand -hex 32)"
 
   cleanup
-  printf '%s\n' "$secret" | adb -s "$VIEWER_SERIAL" shell "run-as com.mastersoft.velocast sh -c 'cat > files/bench_secret.hex'"
-  (printf '%s\n' "$secret" | adb -s "$HOST_SERIAL" shell "CLASSPATH=/data/local/tmp/velocast-server.jar app_process /system/bin com.mastersoft.velocast.server.Main --port $PORT --bind 0.0.0.0 --secret-from-stdin --bitrate-mode $mode --codec ${codec,,} --abr off > /data/local/tmp/velocast-bench-server.log 2>&1") &
+  printf '%s\n' "$secret" | adb -s "$VIEWER_SERIAL" shell -T "run-as com.mastersoft.velocast sh -c 'mkdir -p files && cat > files/bench_secret.hex'"
+  (printf '%s\n' "$secret" | adb -s "$HOST_SERIAL" shell -T "CLASSPATH=/data/local/tmp/velocast-server.jar app_process /system/bin com.mastersoft.velocast.server.Main --port $PORT --bind 0.0.0.0 --secret-from-stdin --bitrate-mode $mode --codec ${codec,,} --abr off > /data/local/tmp/velocast-bench-server.log 2>&1") &
   secret=""
   sleep 2
 

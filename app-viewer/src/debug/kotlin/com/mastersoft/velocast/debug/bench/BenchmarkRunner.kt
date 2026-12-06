@@ -30,6 +30,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -59,7 +60,7 @@ internal class BenchmarkRunner(private val context: Context) {
 
     suspend fun run(
         request: BenchmarkRunRequest,
-        surfaceProvider: () -> Surface?,
+        surfaceFlow: StateFlow<Surface?>,
         onProgress: (BenchmarkProgress) -> Unit
     ): Pair<File, List<BenchmarkCellSummary>> = withContext(Dispatchers.IO) {
         val outputDir = prepareOutputDir(request.runId)
@@ -76,7 +77,7 @@ internal class BenchmarkRunner(private val context: Context) {
             executeMatrix(
                 request = request,
                 secretBytes = secretBytes,
-                surfaceProvider = surfaceProvider,
+                surfaceFlow = surfaceFlow,
                 outputDir = outputDir,
                 framesFile = framesFile,
                 summaryFile = summaryFile,
@@ -85,7 +86,9 @@ internal class BenchmarkRunner(private val context: Context) {
                 gcRecords = gcRecords,
                 onProgress = onProgress
             )
-            gcFile.writeText(gcRecords.joinToString(prefix = "[\n", postfix = "\n]", separator = ",\n"))
+            gcFile.writeText(
+                gcRecords.joinToString(prefix = "[\n", postfix = "\n]", separator = ",\n")
+            )
             doneFile.writeText("""{"status":"ok","cells":${summaries.size}}""")
             outputDir to summaries.toList()
         } catch (e: CancellationException) {
@@ -106,7 +109,7 @@ internal class BenchmarkRunner(private val context: Context) {
     private suspend fun executeMatrix(
         request: BenchmarkRunRequest,
         secretBytes: ByteArray,
-        surfaceProvider: () -> Surface?,
+        surfaceFlow: StateFlow<Surface?>,
         outputDir: File,
         framesFile: File,
         summaryFile: File,
@@ -136,7 +139,7 @@ internal class BenchmarkRunner(private val context: Context) {
                         port = request.port,
                         secretBytes = secretBytes,
                         firstCell = cell,
-                        surfaceProvider = surfaceProvider
+                        surfaceFlow = surfaceFlow
                     )
                     activeScope = started.first
                     activeSession = started.second
@@ -156,7 +159,9 @@ internal class BenchmarkRunner(private val context: Context) {
                 )
                 summaries.add(cellResult.first)
                 gcRecords.add(cellResult.second)
-                summaryFile.writeText(buildString { BenchmarkExporter.writeSummaryCsv(summaries, this) })
+                summaryFile.writeText(
+                    buildString { BenchmarkExporter.writeSummaryCsv(summaries, this) }
+                )
                 mdFile.writeText(BenchmarkExporter.formatMarkdownTable(summaries))
             }
         } finally {
@@ -169,8 +174,11 @@ internal class BenchmarkRunner(private val context: Context) {
         port: Int,
         secretBytes: ByteArray,
         firstCell: BenchmarkCellConfig,
-        surfaceProvider: () -> Surface?
+        surfaceFlow: StateFlow<Surface?>
     ): Triple<CoroutineScope, ClientMediaSession, HkdfAuthenticator> {
+        val readySurface = withTimeoutOrNull(SURFACE_READY_TIMEOUT_MS) {
+            surfaceFlow.first { candidate -> candidate != null && candidate.isValid }
+        } ?: error("Viewer SurfaceView did not become ready within timeout")
         val auth = HkdfAuthenticator(secretBytes)
         val endpoint = ServerEndpoint(host = host, port = port, authenticator = auth)
         val launcher = object : ServerLauncher {
@@ -183,12 +191,13 @@ internal class BenchmarkRunner(private val context: Context) {
             ClientCodecPreference.H264_ONLY
         }
         val config = SessionConfig(
+            heartbeatIntervalMs = BENCH_HEARTBEAT_MS,
             wantedFeatures = SessionConfig.defaultWantedFeatures(pref),
             initialStreamConfig = StreamConfig(firstCell.bitrateBps, firstCell.fps, firstCell.scale)
         )
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val session = ClientMediaSession(serverLauncher = launcher, scope = scope, config = config)
-        surfaceProvider()?.let { session.attachSurface(it) }
+        session.bindSurface(readySurface)
         session.connect()
         val finalState = withTimeoutOrNull(CONNECT_TIMEOUT_MS) {
             session.state.first { state ->
@@ -236,7 +245,8 @@ internal class BenchmarkRunner(private val context: Context) {
         session.metrics.keyframeRequestCallback = null
 
         val gcEnd = telemetry.readGcStats()
-        val endSkipped = (session.metrics.state.value.skippedNonKeyframes - startSkipped).coerceAtLeast(0L)
+        val endSkipped =
+            (session.metrics.state.value.skippedNonKeyframes - startSkipped).coerceAtLeast(0L)
         val avgMbps = if (throughputSamples.isNotEmpty()) {
             throughputSamples.sum() / throughputSamples.size.toFloat()
         } else {
@@ -310,11 +320,12 @@ internal class BenchmarkRunner(private val context: Context) {
         val bytesDelta = (end.allocBytes - start.allocBytes).coerceAtLeast(0L)
         val objDelta = (end.allocCount - start.allocCount).coerceAtLeast(0L)
         val gcTimeDelta = (end.gcTimeMs - start.gcTimeMs).coerceAtLeast(0L)
+        val jsonFmt = "  {\"cell_id\":\"%s\",\"rendered_frames\":%d,\"alloc_bytes_delta\":%d," +
+            "\"alloc_objects_delta\":%d,\"alloc_bytes_per_frame\":%d,\"gc_count_delta\":%d," +
+            "\"gc_time_ms_delta\":%d,\"blocking_gc_delta\":%d}"
         return String.format(
             Locale.US,
-            """  {"cell_id":"%s","rendered_frames":%d,"alloc_bytes_delta":%d,"alloc_objects_delta":%d,""" +
-                """"alloc_bytes_per_frame":%d,"gc_count_delta":%d,"gc_time_ms_delta":%d,""" +
-                """"blocking_gc_delta":%d}""",
+            jsonFmt,
             cellId,
             summary.renderedFrames,
             bytesDelta,
@@ -333,8 +344,10 @@ internal class BenchmarkRunner(private val context: Context) {
 
     companion object {
         private const val SECRET_FILE_NAME = "bench_secret.hex"
+        private const val SURFACE_READY_TIMEOUT_MS = 5_000L
         private const val CONNECT_TIMEOUT_MS = 12_000L
-        private const val SETTLE_WARMUP_MS = 2_000L
+        private const val BENCH_HEARTBEAT_MS = 1_000L
+        private const val SETTLE_WARMUP_MS = 2_500L
         private const val ONE_SECOND_MS = 1_000L
         private const val KEYFRAME_PROBE_INTERVAL_SEC = 10
         private const val FRAME_HEADROOM_SEC = 15

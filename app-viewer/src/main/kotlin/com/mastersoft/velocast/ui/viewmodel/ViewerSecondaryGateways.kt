@@ -142,10 +142,10 @@ class CoordinatorMirrorGateway(
         get() = activeSessionProvider()?.touchPipeline
 
     override fun registerNextFrameRenderedCallback(onNextFrame: () -> Unit) {
-        activeSessionProvider()?.setNextFrameRenderedListener(onNextFrame)
+        activeSessionProvider()?.nextFrameRenderedListener = onNextFrame
     }
 
-    fun syncPreferencesFromPrefs() {
+    val syncPreferencesFromPrefs: () -> Unit = {
         mutableHudEnabled.value = prefs.hudEnabled
         mutableHudCorner.value = prefs.hudCorner
         mutableHudOpacity.value = prefs.hudOpacity
@@ -158,8 +158,7 @@ class CoordinatorMirrorGateway(
     }
 
     override fun bindSurface(surface: Surface?) {
-        val session = activeSessionProvider() ?: return
-        if (surface != null) session.attachSurface(surface) else session.detachSurface()
+        activeSessionProvider()?.bindSurface(surface)
     }
 
     override suspend fun setPaused(paused: Boolean) {

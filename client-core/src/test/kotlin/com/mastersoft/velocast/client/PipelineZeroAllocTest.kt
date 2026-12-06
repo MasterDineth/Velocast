@@ -39,10 +39,8 @@ class PipelineZeroAllocTest {
         }
     }
 
-    private class ReusableByteArrayIn(
-        data: ByteArray,
-        end: Int
-    ) : ByteArrayInputStream(data, 0, end) {
+    private class ReusableByteArrayIn(data: ByteArray, end: Int) :
+        ByteArrayInputStream(data, 0, end) {
         fun rewind(length: Int) {
             this.pos = 0
             this.mark = 0
@@ -63,128 +61,39 @@ class PipelineZeroAllocTest {
             val txPayload = ByteArray(payloadSize) { (it and 0x7F).toByte() }
             val pool = FrameBufferPool(capacity = 8, initialBufferBytes = payloadSize)
             val queue = VideoFrameQueue(capacity = 6)
-            val metrics = SessionMetrics(
-                clock = object : SessionClock {
-                    private var tickUs = 1_000_000L
-                    override fun monotonicMicros(): Long = tickUs++
-                    override fun monotonicMillis(): Long = monotonicMicros() / 1_000L
-                }
-            )
-            metrics.recordPong(t0Us = 1_000L, t1Us = 3_000L, serverUs = 2_000L)
+            val metrics = createTestMetrics()
 
             var callbackFrames = 0
             var lastE2e = -1L
             metrics.frameTimingCallback = FrameTimingCallback {
-                    _, _, _, _, _, _, _, _, _, _, _, e2e, _, _ ->
+                    _,
+                    _,
+                    _,
+                    _,
+                    _,
+                    _,
+                    _,
+                    _,
+                    _,
+                    _,
+                    _,
+                    e2e,
+                    _,
+                    _
+                ->
                 callbackFrames++
                 lastE2e = e2e
             }
 
-            // Stage 1: Framing + FrameBufferPool (non-suspending)
             val frames = 200
-            for (i in 1..40 + frames) {
-                val seq = (i % 59) + 1
-                wireOut.clearFast()
-                writeHeader.type = MessageType.VIDEO
-                writeHeader.flags = 0
-                writeHeader.seq = seq
-                writeHeader.ptsUs = seq * 16_666L
-                writeHeader.captureUs = 500_000L + seq * 16_666L
-                writer.write(writeHeader, txPayload, 0, payloadSize)
-                wireIn.rewind(wireOut.length())
-                assertTrue(reader.readHeader(readHeader))
-                val pooledFrame = pool.acquireVideoFrame(readHeader.length)
-                reader.readPayload(readHeader, pooledFrame.payload, 0)
-                pooledFrame.updateHeader(
-                    readHeader.type,
-                    readHeader.flags,
-                    readHeader.seq,
-                    readHeader.ptsUs,
-                    readHeader.captureUs,
-                    1_000_000L
-                )
-                pooledFrame.release()
-            }
-            val tFramingStart = currentThreadAllocatedBytes()
-            for (i in 1..frames) {
-                val seq = (i % 59) + 1
-                wireOut.clearFast()
-                writeHeader.type = MessageType.VIDEO
-                writeHeader.flags = 0
-                writeHeader.seq = seq
-                writeHeader.ptsUs = seq * 16_666L
-                writeHeader.captureUs = 500_000L + seq * 16_666L
-                writer.write(writeHeader, txPayload, 0, payloadSize)
-                wireIn.rewind(wireOut.length())
-                assertTrue(reader.readHeader(readHeader))
-                val pooledFrame = pool.acquireVideoFrame(readHeader.length)
-                reader.readPayload(readHeader, pooledFrame.payload, 0)
-                pooledFrame.updateHeader(
-                    readHeader.type,
-                    readHeader.flags,
-                    readHeader.seq,
-                    readHeader.ptsUs,
-                    readHeader.captureUs,
-                    1_000_000L
-                )
-                pooledFrame.release()
-            }
-            val framingAllocPerFrame =
-                ((currentThreadAllocatedBytes() - tFramingStart).coerceAtLeast(0L)) / frames
-
-            // Stage 2: SessionMetrics hot path with uncollected `state`
-            for (i in 1..40) {
-                val seq = (i % 59) + 1
-                metrics.recordVideoFrameReceived(payloadSize)
-                metrics.recordFrameRendered(
-                    seq,
-                    seq * 16_666L,
-                    980_000L,
-                    1_000_000L,
-                    1_001_000L,
-                    1_003_000L,
-                    1_004_000L,
-                    false
-                )
-            }
-            val tMetricsStart = currentThreadAllocatedBytes()
-            for (i in 1..frames) {
-                val seq = (i % 59) + 1
-                metrics.recordVideoFrameReceived(payloadSize)
-                metrics.recordFrameRendered(
-                    seq,
-                    seq * 16_666L,
-                    980_000L,
-                    1_000_000L,
-                    1_001_000L,
-                    1_003_000L,
-                    1_004_000L,
-                    false
-                )
-            }
-            val metricsAllocPerFrame =
-                ((currentThreadAllocatedBytes() - tMetricsStart).coerceAtLeast(0L)) / frames
-
-            // Stage 3: VideoFrameQueue enqueue + receiveNext
-            for (i in 1..40) {
-                val f = pool.acquireVideoFrame(256)
-                assertTrue(queue.enqueue(f))
-                val delivered = queue.receiveNext()
-                assertNotNull(delivered)
-                delivered!!.release()
-            }
-            val tQueueStart = currentThreadAllocatedBytes()
-            for (i in 1..frames) {
-                val f = pool.acquireVideoFrame(256)
-                assertTrue(queue.enqueue(f))
-                val delivered = queue.receiveNext()
-                assertNotNull(delivered)
-                delivered!!.release()
-            }
-            val queueAllocPerFrame =
-                ((currentThreadAllocatedBytes() - tQueueStart).coerceAtLeast(0L)) / frames
-
+            val framingAllocPerFrame = measureFramingAllocPerFrame(
+                frames, payloadSize, wireOut, wireIn, writer, reader,
+                writeHeader, readHeader, txPayload, pool
+            )
+            val metricsAllocPerFrame = measureMetricsAllocPerFrame(frames, payloadSize, metrics)
+            val queueAllocPerFrame = measureQueueAllocPerFrame(frames, pool, queue)
             queue.close()
+
             assertEquals(0L, pool.fallbackAllocations)
             assertEquals(40 + frames, callbackFrames)
             assertTrue(lastE2e >= 0L)
@@ -197,6 +106,104 @@ class PipelineZeroAllocTest {
             )
             assertEquals((40 + frames).toLong(), metrics.state.value.renderedFrames)
         }
+
+    private fun createTestMetrics(): SessionMetrics {
+        val metrics = SessionMetrics(
+            clock = object : SessionClock {
+                private var tickUs = 1_000_000L
+                override fun monotonicMicros(): Long = tickUs++
+                override fun monotonicMillis(): Long = monotonicMicros() / 1_000L
+            }
+        )
+        metrics.recordPong(t0Us = 1_000L, t1Us = 3_000L, serverUs = 2_000L)
+        return metrics
+    }
+
+    @Suppress("LongParameterList")
+    private fun measureFramingAllocPerFrame(
+        frames: Int,
+        payloadSize: Int,
+        wireOut: ReusableByteArrayOut,
+        wireIn: ReusableByteArrayIn,
+        writer: FrameWriter,
+        reader: FrameReader,
+        writeHeader: FrameHeader,
+        readHeader: FrameHeader,
+        txPayload: ByteArray,
+        pool: FrameBufferPool
+    ): Long {
+        fun pump(i: Int) {
+            val seq = (i % 59) + 1
+            wireOut.clearFast()
+            writeHeader.type = MessageType.VIDEO
+            writeHeader.flags = 0
+            writeHeader.seq = seq
+            writeHeader.ptsUs = seq * 16_666L
+            writeHeader.captureUs = 500_000L + seq * 16_666L
+            writer.write(writeHeader, txPayload, 0, payloadSize)
+            wireIn.rewind(wireOut.length())
+            assertTrue(reader.readHeader(readHeader))
+            val pooledFrame = pool.acquireVideoFrame(readHeader.length)
+            reader.readPayload(readHeader, pooledFrame.payload, 0)
+            pooledFrame.updateHeader(
+                readHeader.type,
+                readHeader.flags,
+                readHeader.seq,
+                readHeader.ptsUs,
+                readHeader.captureUs,
+                1_000_000L
+            )
+            pooledFrame.release()
+        }
+        for (i in 1..40) pump(i)
+        val start = currentThreadAllocatedBytes()
+        for (i in 1..frames) pump(i)
+        return ((currentThreadAllocatedBytes() - start).coerceAtLeast(0L)) / frames
+    }
+
+    private fun measureMetricsAllocPerFrame(
+        frames: Int,
+        payloadSize: Int,
+        metrics: SessionMetrics
+    ): Long {
+        fun pump(i: Int) {
+            val seq = (i % 59) + 1
+            metrics.recordVideoFrameReceived(payloadSize)
+            metrics.recordFrameRendered(
+                seq,
+                seq * 16_666L,
+                980_000L,
+                1_000_000L,
+                1_001_000L,
+                1_003_000L,
+                1_004_000L,
+                false
+            )
+        }
+        for (i in 1..40) pump(i)
+        val start = currentThreadAllocatedBytes()
+        for (i in 1..frames) pump(i)
+        return ((currentThreadAllocatedBytes() - start).coerceAtLeast(0L)) / frames
+    }
+
+    private suspend fun measureQueueAllocPerFrame(
+        frames: Int,
+        pool: FrameBufferPool,
+        queue: VideoFrameQueue
+    ): Long {
+        var start = 0L
+        for (i in 1..40 + frames) {
+            if (i == 41) {
+                start = currentThreadAllocatedBytes()
+            }
+            val f = pool.acquireVideoFrame(256)
+            assertTrue(queue.enqueue(f))
+            val delivered = queue.receiveNext()
+            assertNotNull(delivered)
+            delivered!!.release()
+        }
+        return ((currentThreadAllocatedBytes() - start).coerceAtLeast(0L)) / frames
+    }
 
     @Test
     fun `aead framing adds zero overhead beyond jce cipher init for 16 KiB video frames`() {

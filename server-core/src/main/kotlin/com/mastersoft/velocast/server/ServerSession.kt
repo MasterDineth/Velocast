@@ -565,16 +565,7 @@ private class SessionCommandDispatcher(
 
             MessageType.ACTION -> dispatchAction(injector, rescue)
 
-            MessageType.PING -> {
-                frameSink.enqueuePriority(Pong(packet.param, clock.monotonicMicros()))
-                PingRttTokenCodec.decodeRttMsOrNull(packet.param)?.let { rttMs ->
-                    pipeline.onClientRttSample(rttMs)
-                }
-                rescue.pollAndReportRescueStatus()
-                if (pollClipboardOnPing) {
-                    clipboardSync.onHostClipboardPossiblyChanged(clipboard, frameSink)
-                }
-            }
+            MessageType.PING -> dispatchPing(pipeline, rescue, clipboard)
 
             MessageType.BYE -> {
                 logger.info(TAG, "Session $sessionId received BYE (code=${packet.param})")
@@ -590,6 +581,21 @@ private class SessionCommandDispatcher(
             }
         }
         return true
+    }
+
+    private fun dispatchPing(
+        pipeline: MediaPipeline,
+        rescue: SessionRescueCoordinator,
+        clipboard: ClipboardBackend?
+    ) {
+        frameSink.enqueuePriority(Pong(packet.param, clock.monotonicMicros()))
+        PingRttTokenCodec.decodeRttMsOrNull(packet.param)?.let { rttMs ->
+            pipeline.onClientRttSample(rttMs)
+        }
+        rescue.pollAndReportRescueStatus()
+        if (pollClipboardOnPing) {
+            clipboardSync.onHostClipboardPossiblyChanged(clipboard, frameSink)
+        }
     }
 
     private fun dispatchKey(injector: InputInjector, rescue: SessionRescueCoordinator) {

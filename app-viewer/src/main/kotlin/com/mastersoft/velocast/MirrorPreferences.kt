@@ -7,7 +7,7 @@ import com.mastersoft.velocast.designsystem.components.HudCorner
 
 private const val BITRATE_AUTO = 8_000_000
 private const val BITRATE_BALANCED = 6_000_000
-private const val BITRATE_MAX = 16_000_000
+private const val BITRATE_MAX = 12_000_000
 private const val FPS_60 = 60
 private const val SCALE_FULL = 1.0f
 private const val SCALE_BALANCED = 0.75f

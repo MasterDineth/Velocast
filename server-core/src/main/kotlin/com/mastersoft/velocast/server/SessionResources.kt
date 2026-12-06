@@ -42,15 +42,9 @@ interface SessionEnvironment {
     fun createMediaPipeline(
         display: DisplayGeometry,
         sink: SessionFrameSink,
+        negotiatedFeatures: Int = 0,
         onGeometryChanged: (DisplayGeometry) -> Unit = {}
     ): MediaPipeline
-
-    fun createMediaPipeline(
-        display: DisplayGeometry,
-        sink: SessionFrameSink,
-        negotiatedFeatures: Int,
-        onGeometryChanged: (DisplayGeometry) -> Unit = {}
-    ): MediaPipeline = createMediaPipeline(display, sink, onGeometryChanged)
 
     fun createStateController(): DeviceStateController? = null
 
@@ -141,12 +135,6 @@ class AndroidSessionEnvironment(
         clock = clock,
         logger = logger
     )
-
-    override fun createMediaPipeline(
-        display: DisplayGeometry,
-        sink: SessionFrameSink,
-        onGeometryChanged: (DisplayGeometry) -> Unit
-    ): MediaPipeline = createMediaPipeline(display, sink, 0, onGeometryChanged)
 
     override fun createMediaPipeline(
         display: DisplayGeometry,
