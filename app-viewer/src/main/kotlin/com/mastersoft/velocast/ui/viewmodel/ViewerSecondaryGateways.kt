@@ -34,6 +34,7 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 /** Preferences slice observed by `SettingsViewModel` (`S13B`). */
 @Immutable
@@ -64,6 +65,7 @@ interface ViewerMirrorGateway {
     val hudOpacity: StateFlow<Float>
     val toolboxOffset: StateFlow<IntOffset>
     val touchPipeline: TouchPipeline?
+    fun registerNextFrameRenderedCallback(onNextFrame: () -> Unit) = Unit
     fun saveToolboxOffset(offset: IntOffset)
     fun bindSurface(surface: Surface?)
     suspend fun setPaused(paused: Boolean)
@@ -139,6 +141,10 @@ class CoordinatorMirrorGateway(
     override val touchPipeline: TouchPipeline?
         get() = activeSessionProvider()?.touchPipeline
 
+    override fun registerNextFrameRenderedCallback(onNextFrame: () -> Unit) {
+        activeSessionProvider()?.setNextFrameRenderedListener(onNextFrame)
+    }
+
     fun syncPreferencesFromPrefs() {
         mutableHudEnabled.value = prefs.hudEnabled
         mutableHudCorner.value = prefs.hudCorner
@@ -194,7 +200,7 @@ class PreferencesViewerSettingsGateway(
     private val activeSessionProvider: () -> ClientMediaSession?,
     override val unlockPinStore: UnlockPinStore,
     diagnosticsTracker: ViewerDiagnosticsTracker,
-    scope: CoroutineScope,
+    private val scope: CoroutineScope,
     private val onMirrorPrefsChanged: () -> Unit = {}
 ) : ViewerSettingsGateway {
     private val mutablePrefs = MutableStateFlow(readPrefs())
@@ -224,6 +230,9 @@ class PreferencesViewerSettingsGateway(
 
     override fun setQualityPreset(preset: StreamQualityPreset) {
         prefs.qualityPreset = preset
+        scope.launch {
+            activeSessionProvider()?.reconfigureStream(preset.toStreamConfig())
+        }
         refreshPrefs()
     }
 

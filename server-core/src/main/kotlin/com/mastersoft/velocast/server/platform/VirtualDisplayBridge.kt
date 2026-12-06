@@ -18,6 +18,16 @@ import java.util.concurrent.Executor
 import org.lsposed.hiddenapibypass.HiddenApiBypass
 
 /**
+ * Active mirror capture session returned by [VirtualDisplayBridge.startMirroring] (`PERF-05`).
+ *
+ * Allows resizing and retargeting the underlying `VirtualDisplay` to a new encoder input [Surface]
+ * without tearing down and recreating the system virtual display.
+ */
+interface CaptureSession : Closeable {
+    fun retarget(surface: Surface, width: Int, height: Int): Boolean = false
+}
+
+/**
  * Abstraction over Android display query and mirror virtual-display creation so display-bridge
  * error handling can be verified cleanly in JVM unit tests.
  */
@@ -30,6 +40,13 @@ interface DisplayBridgeBackend {
         height: Int,
         surface: Surface
     ): AutoCloseable
+
+    fun retargetVirtualDisplay(
+        handle: AutoCloseable,
+        surface: Surface,
+        width: Int,
+        height: Int
+    ): Boolean = false
 }
 
 /**
@@ -39,7 +56,7 @@ interface DisplayBridgeBackend {
 class VirtualDisplayBridge(
     private val logger: Logger,
     private val backend: DisplayBridgeBackend = ReflectionDisplayBridgeBackend(logger)
-) : Closeable {
+) : CaptureSession {
     constructor(
         logger: Logger,
         platformContext: PlatformContext,
@@ -62,6 +79,15 @@ class VirtualDisplayBridge(
             surface = targetSurface
         )
         logger.info(TAG, "Mirroring active via DisplayManager (${videoWidth}x$videoHeight)")
+    }
+
+    override fun retarget(surface: Surface, width: Int, height: Int): Boolean {
+        val current = activeDisplay ?: return false
+        val ok = backend.retargetVirtualDisplay(current, surface, width, height)
+        if (ok) {
+            logger.info(TAG, "Retargeted VirtualDisplay to ${width}x$height without teardown")
+        }
+        return ok
     }
 
     override fun close() {
@@ -160,7 +186,33 @@ internal class ReflectionDisplayBridgeBackend(
             "DisplayManager.createVirtualDisplay unsupported on API $sdkInt",
             lastError
         )
-        return AutoCloseable { vd.release() }
+        return VirtualDisplayHandle(vd)
+    }
+
+    override fun retargetVirtualDisplay(
+        handle: AutoCloseable,
+        surface: Surface,
+        width: Int,
+        height: Int
+    ): Boolean {
+        val vd = (handle as? VirtualDisplayHandle)?.vd ?: return false
+        return try {
+            vd.resize(width, height, MIRROR_DENSITY_DPI)
+            vd.surface = surface
+            true
+        } catch (e: IllegalStateException) {
+            logger.warn(TAG, "VirtualDisplay resize/setSurface failed; falling back", e)
+            false
+        } catch (e: SecurityException) {
+            logger.warn(TAG, "VirtualDisplay resize/setSurface denied; falling back", e)
+            false
+        }
+    }
+
+    private class VirtualDisplayHandle(val vd: VirtualDisplay) : AutoCloseable {
+        override fun close() {
+            vd.release()
+        }
     }
 
     private fun invokeStrategy(
@@ -194,6 +246,7 @@ internal class ReflectionDisplayBridgeBackend(
 
     private companion object {
         const val TAG = "VirtualDisplayBridge"
+        const val MIRROR_DENSITY_DPI = 1
     }
 }
 

@@ -66,4 +66,35 @@ class ClientMediaSessionTest {
         sessionScope.cancel()
         runCurrent()
     }
+
+    @Test
+    fun `reconfigureStream writes ConfigStream while streaming`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val sessionScope = TestScope(dispatcher)
+        val launcher = FakeServerLauncher(emitPhases = false)
+        val transport = FakeStreamTransport()
+        val session = ClientMediaSession(
+            serverLauncher = launcher,
+            scope = sessionScope,
+            clock = TestSchedulerClock(testScheduler),
+            transport = transport
+        )
+
+        session.connect()
+        runCurrent()
+        assertTrue(session.state.value is SessionState.Streaming)
+
+        session.reconfigureStream(StreamConfig(bitrateBps = 6_000_000, fps = 30, scale = 0.75f))
+        runCurrent()
+
+        val configs = transport.sentCommands.filterIsInstance<ControlCommand.ConfigStream>()
+        assertEquals(1, configs.size)
+        assertEquals(6_000_000, configs.single().bitrateBps)
+        assertEquals(30f, configs.single().fps, 0.001f)
+        assertEquals(0.75f, configs.single().scale, 0.001f)
+
+        session.close()
+        sessionScope.cancel()
+        runCurrent()
+    }
 }

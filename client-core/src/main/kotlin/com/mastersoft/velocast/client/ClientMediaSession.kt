@@ -49,6 +49,7 @@ class ClientMediaSession(
 
     private val keyframeSignal = Channel<Unit>(Channel.CONFLATED)
     private val keyframePacket = ControlPacket().apply { type = MessageType.KEYFRAME_REQ }
+    private val oneShotFrameListener = java.util.concurrent.atomic.AtomicReference<(() -> Unit)?>(null)
 
     private var decoderConsumerJob: Job? = null
     private var keyframeSenderJob: Job? = null
@@ -69,7 +70,10 @@ class ClientMediaSession(
             viewportMapper.updateStreamDimensions(width, height)
             onVideoSizeChanged(width, height)
         },
-        onFrameRendered = onFrameRendered,
+        onFrameRendered = {
+            oneShotFrameListener.getAndSet(null)?.invoke()
+            onFrameRendered()
+        },
         onFatalError = { error ->
             scope.launch { sessionEngine.failWith(error) }
         }
@@ -243,6 +247,21 @@ class ClientMediaSession(
             } catch (_: IOException) {
                 // Handled by session liveness monitor.
             }
+        }
+    }
+
+    fun setNextFrameRenderedListener(listener: (() -> Unit)?) {
+        oneShotFrameListener.set(listener)
+    }
+
+    suspend fun reconfigureStream(config: StreamConfig) {
+        if (sessionEngine.state.value !is SessionState.Streaming) return
+        try {
+            transport.writeControl(
+                ControlCommand.ConfigStream(config.bitrateBps, config.fps.toFloat(), config.scale)
+            )
+        } catch (_: IOException) {
+            // Handled by session liveness monitor.
         }
     }
 

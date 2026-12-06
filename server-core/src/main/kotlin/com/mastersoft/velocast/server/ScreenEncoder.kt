@@ -1,8 +1,6 @@
 package com.mastersoft.velocast.server
 
 import android.media.MediaCodec
-import android.media.MediaFormat
-import android.os.Bundle
 import android.view.Surface
 import com.mastersoft.velocast.protocol.Codec
 import com.mastersoft.velocast.protocol.CodecConfig
@@ -13,13 +11,13 @@ import com.mastersoft.velocast.protocol.Status
 import com.mastersoft.velocast.protocol.StatusKind
 import com.mastersoft.velocast.protocol.Validators
 import com.mastersoft.velocast.protocol.VideoSize
+import com.mastersoft.velocast.server.platform.CaptureSession
 import com.mastersoft.velocast.server.platform.FakeContext
 import com.mastersoft.velocast.server.platform.PlatformContext
 import com.mastersoft.velocast.server.platform.VirtualDisplayBridge
 import java.io.Closeable
 import java.io.IOException
 import java.nio.ByteBuffer
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
@@ -75,9 +73,9 @@ data class StreamOptions(
 }
 
 /**
- * Hardware H.264/AVC and optional H.265/HEVC encoder pipeline backed by `MediaCodec`,
+ * Hardware H.264/AVC and optional H.265/HEVC encoder pipeline backed by [LiveEncoderCodec],
  * [CaptureBackend], and non-blocking [SessionFrameSink] (FUN-01, FUN-02, PERF-01, PERF-04,
- * PERF-08, PERF-09, PERF-11).
+ * PERF-05, PERF-08, PERF-09, PERF-11).
  */
 class ScreenEncoder(
     initialDisplay: DisplayGeometry,
@@ -86,6 +84,7 @@ class ScreenEncoder(
     private val logger: Logger,
     options: StreamOptions = StreamOptions(),
     private val captureBackend: CaptureBackend = VirtualDisplayCaptureBackend(logger),
+    private val encoderFactory: EncoderSessionFactory = AndroidEncoderSessionFactory,
     private val onGeometryChanged: (DisplayGeometry) -> Unit = {}
 ) : MediaPipeline {
     private val stateLock = ReentrantLock()
@@ -104,9 +103,13 @@ class ScreenEncoder(
     private var paused = false
     private var reconfigureRequested = false
     private var pendingRotation = false
+    private var pendingIdrChange: PendingIdrChange? = null
     private val pendingSyncFrame = AtomicBoolean(false)
     private val lastCaptureUs = AtomicLong(0L)
-    private var activeCodec: MediaCodec? = null
+    private var activeCodec: LiveEncoderCodec? = null
+    private var activeEncodeWidth = 0
+    private var activeEncodeHeight = 0
+    private var reusableCapture: Closeable? = null
     private var workerThread: Thread? = null
 
     private val rotationStateMachine = RotationStateMachine(
@@ -151,7 +154,7 @@ class ScreenEncoder(
     override fun requestKeyframe() {
         pendingSyncFrame.set(true)
         val codec = stateLock.withLock { activeCodec } ?: return
-        EncoderCodecHelpers.requestSyncFrameQuietly(codec, logger)
+        codec.requestSyncFrame()
     }
 
     override fun reconfigure(bitrateBps: Int, fps: Int, scale: Float) {
@@ -159,46 +162,21 @@ class ScreenEncoder(
         Validators.fps(fps.toFloat())
         Validators.scale(scale)
 
-        val codecToUpdate: MediaCodec? = stateLock.withLock {
-            val fpsChanged = fps != this.fps
-            val scaleChanged = kotlin.math.abs(scale - this.resolutionScale) > SCALE_EPSILON
-            val bitrateChanged = bitrateBps != this.bitrateBps
-
-            this.bitrateBps = bitrateBps
-            this.fps = fps
-            this.resolutionScale = scale
-
-            if (!fpsChanged && !scaleChanged && bitrateChanged) {
-                activeCodec
-            } else {
-                if (fpsChanged || scaleChanged) {
-                    reconfigureRequested = true
-                    stateChanged.signalAll()
-                }
-                null
-            }
-        }
-
-        if (codecToUpdate != null && tryUpdateBitrate(codecToUpdate, bitrateBps)) {
-            frameSink.enqueuePriority(Status(StatusKind.BITRATE, bitrateBps))
-            return
-        }
-        stateLock.withLock {
-            if (fps != this.fps || kotlin.math.abs(scale - this.resolutionScale) > SCALE_EPSILON) {
-                reconfigureRequested = true
-                stateChanged.signalAll()
-            }
-        }
+        val action = planReconfigureLocked(bitrateBps, fps, scale)
+        executeReconfigureAction(action)
     }
 
     override fun close() {
         val threadToJoin: Thread?
+        val leftoverCapture: Closeable?
         stateLock.withLock {
             if (stopped) return
             stopped = true
             threadToJoin = workerThread
+            leftoverCapture = reusableCapture.also { reusableCapture = null }
             stateChanged.signalAll()
         }
+        EncoderGeometryHelpers.closeQuietly(leftoverCapture, logger)
         if (threadToJoin != null && threadToJoin !== Thread.currentThread()) {
             try {
                 threadToJoin.join()
@@ -209,64 +187,120 @@ class ScreenEncoder(
         }
     }
 
-    private fun tryUpdateBitrate(codec: MediaCodec, targetBps: Int): Boolean = try {
-        val params = Bundle().apply {
-            putInt(MediaCodec.PARAMETER_KEY_VIDEO_BITRATE, targetBps)
-        }
-        codec.setParameters(params)
-        logger.info(TAG, "Updated bitrate dynamically to $targetBps bps")
-        true
-    } catch (e: IllegalStateException) {
-        logger.warn(TAG, "Dynamic bitrate unsupported; scheduling reconfigure", e)
+    private fun planReconfigureLocked(bitrateBps: Int, fps: Int, scale: Float): ReconfigurePlan =
         stateLock.withLock {
+            val fpsChanged = fps != this.fps
+            val targetW =
+                EncoderGeometryHelpers.alignTo16((displayGeometry.width * scale).roundToInt())
+            val targetH =
+                EncoderGeometryHelpers.alignTo16((displayGeometry.height * scale).roundToInt())
+            val sizeChanged = activeEncodeWidth > 0 &&
+                (targetW != activeEncodeWidth || targetH != activeEncodeHeight)
+            val scaleChanged = kotlin.math.abs(scale - this.resolutionScale) > SCALE_EPSILON
+            val bitrateChanged = bitrateBps != this.bitrateBps
+
+            this.bitrateBps = bitrateBps
+            this.fps = fps
+            this.resolutionScale = scale
+
+            val codec = activeCodec
+            when {
+                codec == null -> ReconfigurePlan.NoOp
+
+                !fpsChanged && !scaleChanged && !sizeChanged ->
+                    if (bitrateChanged) {
+                        ReconfigurePlan.BitrateOnly(codec, bitrateBps)
+                    } else {
+                        ReconfigurePlan.NoOp
+                    }
+
+                !sizeChanged || codec.supportsDynamicScaleAtIdr -> {
+                    pendingIdrChange = PendingIdrChange(
+                        bitrateBps = bitrateBps,
+                        fps = fps,
+                        scale = scale,
+                        width = targetW,
+                        height = targetH,
+                        sizeChanged = sizeChanged
+                    )
+                    ReconfigurePlan.ApplyAtIdr(codec)
+                }
+
+                else -> {
+                    pendingIdrChange = null
+                    reconfigureRequested = true
+                    stateChanged.signalAll()
+                    ReconfigurePlan.HotSwap
+                }
+            }
+        }
+
+    private fun executeReconfigureAction(plan: ReconfigurePlan) {
+        when (plan) {
+            ReconfigurePlan.NoOp -> Unit
+
+            is ReconfigurePlan.BitrateOnly -> {
+                if (plan.codec.tryUpdateBitrate(plan.bitrateBps)) {
+                    frameSink.enqueuePriority(Status(StatusKind.BITRATE, plan.bitrateBps))
+                } else {
+                    scheduleHotSwap()
+                }
+            }
+
+            is ReconfigurePlan.ApplyAtIdr -> {
+                pendingSyncFrame.set(true)
+                plan.codec.requestSyncFrame()
+            }
+
+            ReconfigurePlan.HotSwap -> Unit
+        }
+    }
+
+    private fun scheduleHotSwap() {
+        stateLock.withLock {
+            pendingIdrChange = null
             reconfigureRequested = true
             stateChanged.signalAll()
         }
-        false
     }
 
     private fun runLoop() {
         var isReset = false
         var keepRunning = true
-        while (keepRunning &&
-            EncoderStateHelpers.waitUntilActiveOrStopped(
-                stateLock,
-                stateChanged,
-                { stopped },
-                { paused },
-                logger
-            )
-        ) {
-            val config = stateLock.withLock {
-                EncoderConfig(
-                    display = displayGeometry,
-                    bitrateBps = bitrateBps,
-                    fps = fps,
-                    scale = resolutionScale,
-                    codec = activeCodecChoice,
-                    preferredCodecName = preferredCodecName
+        try {
+            while (keepRunning &&
+                EncoderStateHelpers.waitUntilActiveOrStopped(
+                    stateLock,
+                    stateChanged,
+                    { stopped },
+                    { paused },
+                    logger
                 )
-            }
-            keepRunning = executePassSafely(config, isReset)
-            if (keepRunning) {
-                val (wasReconfigure, wasRotation) = stateLock.withLock {
-                    val req = reconfigureRequested
-                    val rot = pendingRotation
-                    reconfigureRequested = false
-                    pendingRotation = false
-                    Pair(req, rot)
-                }
-                isReset = true
-                if (wasReconfigure && !wasRotation) {
-                    EncoderStateHelpers.sleepSettlePause(
-                        stateLock,
-                        stateChanged,
-                        { stopped },
-                        { paused },
-                        logger
+            ) {
+                val config = stateLock.withLock {
+                    EncoderConfig(
+                        display = displayGeometry,
+                        bitrateBps = bitrateBps,
+                        fps = fps,
+                        scale = resolutionScale,
+                        codec = activeCodecChoice,
+                        preferredCodecName = preferredCodecName
                     )
                 }
+                keepRunning = executePassSafely(config, isReset)
+                if (keepRunning) {
+                    stateLock.withLock {
+                        reconfigureRequested = false
+                        pendingRotation = false
+                    }
+                    isReset = true
+                }
             }
+        } finally {
+            val leftover = stateLock.withLock {
+                reusableCapture.also { reusableCapture = null }
+            }
+            EncoderGeometryHelpers.closeQuietly(leftover, logger)
         }
     }
 
@@ -276,6 +310,7 @@ class ScreenEncoder(
             clock = clock,
             logger = logger,
             captureBackend = captureBackend,
+            encoderFactory = encoderFactory,
             bitrateMode = bitrateMode,
             rotationStateMachine = rotationStateMachine,
             pendingSyncFrame = pendingSyncFrame,
@@ -283,10 +318,33 @@ class ScreenEncoder(
             onGeometryChanged = onGeometryChanged,
             shouldContinue = {
                 stateLock.withLock {
-                    !stopped && !paused && !reconfigureRequested &&
-                        !pendingRotation
+                    !stopped && !paused && !reconfigureRequested && !pendingRotation
                 }
             },
+            shouldPreserveCapture = {
+                stateLock.withLock {
+                    !stopped && !paused && !pendingRotation && reconfigureRequested
+                }
+            },
+            takeReusableCapture = {
+                stateLock.withLock { reusableCapture.also { reusableCapture = null } }
+            },
+            stashReusableCapture = { capture ->
+                val toClose = stateLock.withLock {
+                    if (stopped || paused || pendingRotation || !reconfigureRequested) {
+                        capture
+                    } else {
+                        val prev = reusableCapture
+                        reusableCapture = capture
+                        prev
+                    }
+                }
+                EncoderGeometryHelpers.closeQuietly(toClose, logger)
+            },
+            consumePendingIdrChange = {
+                stateLock.withLock { pendingIdrChange.also { pendingIdrChange = null } }
+            },
+            requestHotSwap = { scheduleHotSwap() },
             onDisplayUpdated = { live ->
                 stateLock.withLock {
                     val prev = displayGeometry
@@ -301,7 +359,13 @@ class ScreenEncoder(
                 }
                 onGeometryChanged(rotated)
             },
-            onActiveCodecChanged = { codec -> stateLock.withLock { activeCodec = codec } }
+            onActiveCodecChanged = { codec, w, h ->
+                stateLock.withLock {
+                    activeCodec = codec
+                    activeEncodeWidth = w
+                    activeEncodeHeight = h
+                }
+            }
         )
         EncoderPassRunner(passContext).runSingleCodecPass(config, sendReset)
         true
@@ -326,6 +390,22 @@ class ScreenEncoder(
     }
 }
 
+private sealed interface ReconfigurePlan {
+    data object NoOp : ReconfigurePlan
+    data class BitrateOnly(val codec: LiveEncoderCodec, val bitrateBps: Int) : ReconfigurePlan
+    data class ApplyAtIdr(val codec: LiveEncoderCodec) : ReconfigurePlan
+    data object HotSwap : ReconfigurePlan
+}
+
+private data class PendingIdrChange(
+    val bitrateBps: Int,
+    val fps: Int,
+    val scale: Float,
+    val width: Int,
+    val height: Int,
+    val sizeChanged: Boolean
+)
+
 private data class EncoderConfig(
     val display: DisplayGeometry,
     val bitrateBps: Int,
@@ -340,22 +420,28 @@ private class PassExecutionContext(
     val clock: ServerClock,
     val logger: Logger,
     val captureBackend: CaptureBackend,
+    val encoderFactory: EncoderSessionFactory,
     val bitrateMode: BitrateMode,
     val rotationStateMachine: RotationStateMachine,
     val pendingSyncFrame: AtomicBoolean,
     val lastCaptureUs: AtomicLong,
     val onGeometryChanged: (DisplayGeometry) -> Unit,
     val shouldContinue: () -> Boolean,
+    val shouldPreserveCapture: () -> Boolean,
+    val takeReusableCapture: () -> Closeable?,
+    val stashReusableCapture: (Closeable?) -> Unit,
+    val consumePendingIdrChange: () -> PendingIdrChange?,
+    val requestHotSwap: () -> Unit,
     val onDisplayUpdated: (DisplayGeometry) -> DisplayGeometry,
     val onRotationDetected: (DisplayGeometry) -> Unit,
-    val onActiveCodecChanged: (MediaCodec?) -> Unit
+    val onActiveCodecChanged: (LiveEncoderCodec?, Int, Int) -> Unit
 )
 
 private class EncoderPassRunner(private val ctx: PassExecutionContext) {
     fun runSingleCodecPass(config: EncoderConfig, sendReset: Boolean) {
-        var codec: MediaCodec? = null
+        var codec: LiveEncoderCodec? = null
         var inputSurface: Surface? = null
-        var captureHandle: Closeable? = null
+        var captureHandle: Closeable? = ctx.takeReusableCapture()
 
         try {
             val liveDisplay = ctx.captureBackend.queryDisplayGeometry()
@@ -366,156 +452,194 @@ private class EncoderPassRunner(private val ctx: PassExecutionContext) {
             }
 
             val encodeWidth =
-                EncoderCodecHelpers.alignTo16((liveDisplay.width * config.scale).roundToInt())
+                EncoderGeometryHelpers.alignTo16((liveDisplay.width * config.scale).roundToInt())
             val encodeHeight =
-                EncoderCodecHelpers.alignTo16((liveDisplay.height * config.scale).roundToInt())
+                EncoderGeometryHelpers.alignTo16((liveDisplay.height * config.scale).roundToInt())
 
-            val configured = EncoderCodecHelpers.createAndConfigureWithFallback(
+            codec = ctx.encoderFactory.createAndConfigure(
                 encodeWidth = encodeWidth,
                 encodeHeight = encodeHeight,
-                bitrate = config.bitrateBps,
-                frameRate = config.fps,
+                bitrateBps = config.bitrateBps,
+                fps = config.fps,
                 bitrateMode = ctx.bitrateMode,
                 requestedCodec = config.codec,
                 preferredCodecName = config.preferredCodecName,
                 logger = ctx.logger
             )
-            val activeCodecType = configured.settings.codec
-            codec = configured.codec
             inputSurface = codec.createInputSurface()
-            captureHandle = ctx.captureBackend.startCapture(inputSurface, encodeWidth, encodeHeight)
+            captureHandle = acquireOrRetargetCapture(
+                existing = captureHandle,
+                surface = inputSurface,
+                width = encodeWidth,
+                height = encodeHeight
+            )
             codec.start()
-            ctx.onActiveCodecChanged(codec)
+            ctx.onActiveCodecChanged(codec, encodeWidth, encodeHeight)
             if (ctx.pendingSyncFrame.getAndSet(false)) {
-                EncoderCodecHelpers.requestSyncFrameQuietly(codec, ctx.logger)
+                codec.requestSyncFrame()
             }
 
-            ctx.frameSink.enqueuePriority(
-                Status(
-                    StatusKind.BITRATE,
-                    configured.settings.bitrateBps,
-                    configured.settings.toStatusDetail()
-                )
-            )
-            ctx.frameSink.enqueuePriority(Status(StatusKind.FPS, configured.settings.fps))
-            ctx.logger.info(
-                TAG,
-                "Started ${activeCodecType.name} encoder ${encodeWidth}x$encodeHeight @ " +
-                    "${config.fps}fps, ${config.bitrateBps} bps (${configured.settings.toStatusDetail()})"
-            )
-            drainLoop(codec, activeCodecType, liveDisplay, encodeWidth, encodeHeight, sendReset)
+            enqueueInitialStatus(codec.settings)
+            drainLoop(codec, liveDisplay, encodeWidth, encodeHeight, config.fps, sendReset)
         } finally {
-            ctx.onActiveCodecChanged(null)
-            closeCaptureQuietly(captureHandle)
-            EncoderCodecHelpers.releaseResources(codec, inputSurface, ctx.logger)
+            ctx.onActiveCodecChanged(null, 0, 0)
+            if (ctx.shouldPreserveCapture()) {
+                ctx.stashReusableCapture(captureHandle)
+            } else {
+                EncoderGeometryHelpers.closeQuietly(captureHandle, ctx.logger)
+            }
+            codec?.stopAndRelease(inputSurface)
         }
     }
 
+    private fun acquireOrRetargetCapture(
+        existing: Closeable?,
+        surface: Surface,
+        width: Int,
+        height: Int
+    ): Closeable {
+        if (existing is CaptureSession && existing.retarget(surface, width, height)) {
+            return existing
+        }
+        EncoderGeometryHelpers.closeQuietly(existing, ctx.logger)
+        return ctx.captureBackend.startCapture(surface, width, height)
+    }
+
+    private fun enqueueInitialStatus(settings: SelectedEncoderSettings) {
+        ctx.frameSink.enqueuePriority(
+            Status(StatusKind.BITRATE, settings.bitrateBps, settings.toStatusDetail())
+        )
+        ctx.frameSink.enqueuePriority(Status(StatusKind.FPS, settings.fps))
+    }
+
     private fun drainLoop(
-        codec: MediaCodec,
-        codecType: Codec,
+        codec: LiveEncoderCodec,
         display: DisplayGeometry,
         encodeWidth: Int,
         encodeHeight: Int,
+        initialFps: Int,
         sendReset: Boolean
     ) {
-        val bufferInfo = MediaCodec.BufferInfo()
-        val passState = DrainPassState(codecType = codecType, sendReset = sendReset)
+        val bufferInfo = EncoderBufferInfo()
+        val passState = DrainPassState(
+            codecType = codec.settings.codec,
+            encodeWidth = encodeWidth,
+            encodeHeight = encodeHeight,
+            activeFps = initialFps,
+            sendReset = sendReset
+        )
 
         while (ctx.shouldContinue()) {
             val rotated = ctx.rotationStateMachine.pollIfDue()
             if (rotated != null) {
-                ctx.logger.info(
-                    TAG,
-                    "Display geometry changed " +
-                        "${display.width}x${display.height}@${display.rotation} " +
-                        "-> ${rotated.width}x${rotated.height}@${rotated.rotation}"
-                )
                 ctx.onRotationDetected(rotated)
                 break
             }
 
-            val outputIndex = codec.dequeueOutputBuffer(bufferInfo, DEQUEUE_TIMEOUT_US)
+            val outputIndex = codec.dequeueOutput(bufferInfo, DEQUEUE_TIMEOUT_US)
             if (outputIndex >= 0) {
-                processOutputBuffer(
-                    codec,
-                    outputIndex,
-                    bufferInfo,
-                    display,
-                    encodeWidth,
-                    encodeHeight,
-                    passState
-                )
-                codec.releaseOutputBuffer(outputIndex, false)
+                processOutputBuffer(codec, outputIndex, bufferInfo, display, passState)
+                codec.releaseOutputBuffer(outputIndex)
             } else if (outputIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
-                handleOutputFormatChanged(codec, display, encodeWidth, encodeHeight, passState)
+                handleOutputFormatChanged(codec, display, passState)
             }
         }
     }
 
     private fun handleOutputFormatChanged(
-        codec: MediaCodec,
+        codec: LiveEncoderCodec,
         display: DisplayGeometry,
-        encodeWidth: Int,
-        encodeHeight: Int,
         passState: DrainPassState
     ) {
-        val format = codec.outputFormat
-        ctx.logger.debug(TAG, "Encoder output format changed: $format")
-        val csd = H264NalHelper.extractCsdFromFormat(format)
-        if (csd != null) {
-            passState.cachedCsd = csd
-            if (!passState.sentHeader) {
-                emitStreamHeaders(encodeWidth, encodeHeight, display, csd, passState)
-            }
+        val csd = codec.extractCsdFromOutputFormat() ?: return
+        passState.cachedCsd = csd
+        if (!passState.sentHeader) {
+            emitStreamHeaders(display, csd, passState, passState.sendReset)
         }
     }
 
     private fun processOutputBuffer(
-        codec: MediaCodec,
+        codec: LiveEncoderCodec,
         outputIndex: Int,
-        bufferInfo: MediaCodec.BufferInfo,
+        bufferInfo: EncoderBufferInfo,
         display: DisplayGeometry,
-        encodeWidth: Int,
-        encodeHeight: Int,
         passState: DrainPassState
     ) {
-        val outputBuffer = codec.getOutputBuffer(outputIndex)
-        if (outputBuffer != null && bufferInfo.size > 0) {
-            val isConfig = (bufferInfo.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0
-            val isKey = (bufferInfo.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME) != 0
-            if (isConfig) {
-                val bytes = readBytes(outputBuffer, bufferInfo)
-                passState.cachedCsd = bytes
-                emitStreamHeaders(encodeWidth, encodeHeight, display, bytes, passState)
-            } else if (ensureHeadersEmitted(
-                    codec,
-                    outputBuffer,
-                    bufferInfo,
-                    isKey,
-                    display,
-                    encodeWidth,
-                    encodeHeight,
-                    passState
-                )
-            ) {
-                if (!passState.sentFirstFrame && !isKey) {
-                    EncoderCodecHelpers.requestSyncFrameQuietly(codec, ctx.logger)
-                } else {
-                    enqueueEncodedFrame(codec, outputBuffer, bufferInfo, isKey, passState)
-                }
+        val outputBuffer = codec.getOutputBuffer(outputIndex) ?: return
+        if (bufferInfo.size <= 0) return
+
+        val isConfig = (bufferInfo.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0
+        val isKey = (bufferInfo.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME) != 0
+        if (isConfig) {
+            val bytes = readBytes(outputBuffer, bufferInfo)
+            passState.cachedCsd = bytes
+            emitStreamHeaders(display, bytes, passState, passState.sendReset)
+            return
+        }
+
+        if (isKey && !applyPendingIdrReconfigure(codec, display, passState)) {
+            return
+        }
+
+        if (ensureHeadersEmitted(codec, outputBuffer, bufferInfo, isKey, display, passState)) {
+            if (!passState.sentFirstFrame && !isKey) {
+                codec.requestSyncFrame()
+            } else if (!shouldDropForFpsPace(bufferInfo, isKey, passState)) {
+                enqueueEncodedFrame(codec, outputBuffer, bufferInfo, isKey, passState)
             }
         }
     }
 
+    private fun applyPendingIdrReconfigure(
+        codec: LiveEncoderCodec,
+        display: DisplayGeometry,
+        passState: DrainPassState
+    ): Boolean {
+        val pending = ctx.consumePendingIdrChange() ?: return true
+        val applied = codec.tryApplyAtIdr(
+            width = pending.width,
+            height = pending.height,
+            fps = pending.fps,
+            bitrateBps = pending.bitrateBps,
+            sizeChanged = pending.sizeChanged
+        )
+        if (!applied) {
+            ctx.requestHotSwap()
+            return false
+        }
+        passState.activeFps = pending.fps
+        if (pending.sizeChanged) {
+            passState.encodeWidth = pending.width
+            passState.encodeHeight = pending.height
+            val csd = codec.extractCsdFromOutputFormat() ?: passState.cachedCsd
+            if (csd != null) {
+                passState.cachedCsd = csd
+                emitStreamHeaders(display, csd, passState, isReset = false)
+            }
+        }
+        ctx.frameSink.enqueuePriority(Status(StatusKind.BITRATE, pending.bitrateBps))
+        ctx.frameSink.enqueuePriority(Status(StatusKind.FPS, pending.fps))
+        return true
+    }
+
+    private fun shouldDropForFpsPace(
+        info: EncoderBufferInfo,
+        isKey: Boolean,
+        passState: DrainPassState
+    ): Boolean {
+        if (isKey || passState.lastEnqueuedPtsUs < 0L || passState.activeFps >= MAX_UNPACED_FPS) {
+            return false
+        }
+        val minIntervalUs = (MICROS_PER_SEC / passState.activeFps) * FPS_PACE_NUM / FPS_PACE_DEN
+        return (info.presentationTimeUs - passState.lastEnqueuedPtsUs) < minIntervalUs
+    }
+
     private fun ensureHeadersEmitted(
-        codec: MediaCodec,
+        codec: LiveEncoderCodec,
         outputBuffer: ByteBuffer,
-        info: MediaCodec.BufferInfo,
+        info: EncoderBufferInfo,
         isKey: Boolean,
         display: DisplayGeometry,
-        encodeWidth: Int,
-        encodeHeight: Int,
         passState: DrainPassState
     ): Boolean {
         if (passState.sentHeader) return true
@@ -530,41 +654,22 @@ private class EncoderPassRunner(private val ctx: PassExecutionContext) {
         }
         val fallbackCsd = fallbackFromFrame
             ?: passState.cachedCsd
-            ?: H264NalHelper.extractCsdFromFormat(codec.outputFormat)
+            ?: codec.extractCsdFromOutputFormat()
         if (fallbackCsd != null) {
             passState.cachedCsd = fallbackCsd
-            emitStreamHeaders(encodeWidth, encodeHeight, display, fallbackCsd, passState)
+            emitStreamHeaders(display, fallbackCsd, passState, passState.sendReset)
         }
         return passState.sentHeader
     }
 
     private fun enqueueEncodedFrame(
-        codec: MediaCodec,
+        codec: LiveEncoderCodec,
         outputBuffer: ByteBuffer,
-        bufferInfo: MediaCodec.BufferInfo,
+        bufferInfo: EncoderBufferInfo,
         isKey: Boolean,
         passState: DrainPassState
     ) {
-        val csdToPrepend = if (isKey) {
-            val cached = passState.cachedCsd
-            val alreadyHasParamSets = when (passState.codecType) {
-                Codec.H264 -> H264NalHelper.containsSpsAndPps(
-                    outputBuffer,
-                    bufferInfo.offset,
-                    bufferInfo.size
-                )
-
-                Codec.H265 -> HevcNalHelper.containsVpsSpsPps(
-                    outputBuffer,
-                    bufferInfo.offset,
-                    bufferInfo.size
-                )
-            }
-            if (cached != null && !alreadyHasParamSets) cached else null
-        } else {
-            null
-        }
-
+        val csdToPrepend = resolveCsdToPrepend(outputBuffer, bufferInfo, isKey, passState)
         val totalLen = (csdToPrepend?.size ?: 0) + bufferInfo.size
         val slot = ctx.frameSink.acquireVideoSlot(totalLen)
         var writePos = ProtocolV2.FRAME_HEADER_SIZE
@@ -588,6 +693,7 @@ private class EncoderPassRunner(private val ctx: PassExecutionContext) {
 
         ctx.frameSink.enqueueVideo(slot)
         passState.sentFirstFrame = true
+        passState.lastEnqueuedPtsUs = slot.ptsUs
 
         if (isKey) {
             ctx.pendingSyncFrame.set(false)
@@ -596,22 +702,45 @@ private class EncoderPassRunner(private val ctx: PassExecutionContext) {
             passState.nonKeyAfterSyncRequest++
             if (passState.nonKeyAfterSyncRequest >= SYNC_RETRY_FRAMES) {
                 passState.nonKeyAfterSyncRequest = 0
-                EncoderCodecHelpers.requestSyncFrameQuietly(codec, ctx.logger)
+                codec.requestSyncFrame()
             }
         }
     }
 
+    private fun resolveCsdToPrepend(
+        outputBuffer: ByteBuffer,
+        bufferInfo: EncoderBufferInfo,
+        isKey: Boolean,
+        passState: DrainPassState
+    ): ByteArray? {
+        if (!isKey) return null
+        val cached = passState.cachedCsd ?: return null
+        val alreadyHasParamSets = when (passState.codecType) {
+            Codec.H264 -> H264NalHelper.containsSpsAndPps(
+                outputBuffer,
+                bufferInfo.offset,
+                bufferInfo.size
+            )
+
+            Codec.H265 -> HevcNalHelper.containsVpsSpsPps(
+                outputBuffer,
+                bufferInfo.offset,
+                bufferInfo.size
+            )
+        }
+        return if (!alreadyHasParamSets) cached else null
+    }
+
     private fun emitStreamHeaders(
-        encodeWidth: Int,
-        encodeHeight: Int,
         display: DisplayGeometry,
         csd: ByteArray,
-        passState: DrainPassState
+        passState: DrainPassState,
+        isReset: Boolean
     ) {
         ctx.frameSink.beginStreamGeneration(
-            videoSize = VideoSize(encodeWidth, encodeHeight, display),
+            videoSize = VideoSize(passState.encodeWidth, passState.encodeHeight, display),
             codecConfig = CodecConfig(passState.codecType, csd),
-            isReset = passState.sendReset
+            isReset = isReset
         )
         passState.sentHeader = true
     }
@@ -627,7 +756,7 @@ private class EncoderPassRunner(private val ctx: PassExecutionContext) {
         }
     }
 
-    private fun readBytes(buffer: ByteBuffer, info: MediaCodec.BufferInfo): ByteArray {
+    private fun readBytes(buffer: ByteBuffer, info: EncoderBufferInfo): ByteArray {
         val out = ByteArray(info.size)
         buffer.position(info.offset)
         buffer.limit(info.offset + info.size)
@@ -635,36 +764,50 @@ private class EncoderPassRunner(private val ctx: PassExecutionContext) {
         return out
     }
 
-    private fun closeCaptureQuietly(handle: Closeable?) {
-        if (handle == null) return
-        try {
-            handle.close()
-        } catch (e: IOException) {
-            ctx.logger.warn(TAG, "Error closing capture handle", e)
-        } catch (e: IllegalStateException) {
-            ctx.logger.warn(TAG, "Illegal state closing capture handle", e)
-        }
-    }
-
     private class DrainPassState(
         val codecType: Codec,
+        var encodeWidth: Int,
+        var encodeHeight: Int,
+        var activeFps: Int,
         val sendReset: Boolean,
         var cachedCsd: ByteArray? = null,
         var sentHeader: Boolean = false,
         var sentFirstFrame: Boolean = false,
-        var nonKeyAfterSyncRequest: Int = 0
+        var nonKeyAfterSyncRequest: Int = 0,
+        var lastEnqueuedPtsUs: Long = -1L
     )
 
     private companion object {
-        const val TAG = "ScreenEncoder"
         const val DEQUEUE_TIMEOUT_US = 50_000L
         const val SYNC_RETRY_FRAMES = 2
+        const val MAX_UNPACED_FPS = 60
+        const val MICROS_PER_SEC = 1_000_000L
+        const val FPS_PACE_NUM = 85L
+        const val FPS_PACE_DEN = 100L
+    }
+}
+
+private object EncoderGeometryHelpers {
+    private const val TAG = "ScreenEncoder"
+    private const val ALIGN_16_MASK = 15
+    private const val ALIGN_16_MIN = 16
+
+    fun alignTo16(value: Int): Int = (value and ALIGN_16_MASK.inv()).coerceAtLeast(ALIGN_16_MIN)
+
+    fun closeQuietly(handle: Closeable?, logger: Logger) {
+        if (handle == null) return
+        try {
+            handle.close()
+        } catch (e: IOException) {
+            logger.warn(TAG, "Error closing capture handle", e)
+        } catch (e: IllegalStateException) {
+            logger.warn(TAG, "Illegal state closing capture handle", e)
+        }
     }
 }
 
 private object EncoderStateHelpers {
     private const val TAG = "ScreenEncoder"
-    private const val RECONFIGURE_SETTLE_MS = 200L
 
     fun waitUntilActiveOrStopped(
         stateLock: ReentrantLock,
@@ -684,201 +827,6 @@ private object EncoderStateHelpers {
                 }
             }
             return !isStopped()
-        }
-    }
-
-    fun sleepSettlePause(
-        stateLock: ReentrantLock,
-        stateChanged: Condition,
-        isStopped: () -> Boolean,
-        isPaused: () -> Boolean,
-        logger: Logger
-    ) {
-        stateLock.withLock {
-            if (!isStopped() && !isPaused()) {
-                try {
-                    stateChanged.await(RECONFIGURE_SETTLE_MS, TimeUnit.MILLISECONDS)
-                } catch (e: InterruptedException) {
-                    Thread.currentThread().interrupt()
-                    logger.debug(TAG, "Reconfigure settle interrupted", e)
-                }
-            }
-        }
-    }
-}
-
-private data class ConfiguredCodec(val codec: MediaCodec, val settings: SelectedEncoderSettings)
-
-private object EncoderCodecHelpers {
-    private const val TAG = "ScreenEncoder"
-    private const val ALIGN_16_MASK = 15
-    private const val ALIGN_16_MIN = 16
-
-    fun alignTo16(value: Int): Int = (value and ALIGN_16_MASK.inv()).coerceAtLeast(ALIGN_16_MIN)
-
-    fun requestSyncFrameQuietly(codec: MediaCodec, logger: Logger) {
-        try {
-            val params = Bundle().apply {
-                putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0)
-            }
-            codec.setParameters(params)
-        } catch (e: IllegalStateException) {
-            logger.warn(TAG, "Keyframe request failed", e)
-        }
-    }
-
-    fun createAndConfigureWithFallback(
-        encodeWidth: Int,
-        encodeHeight: Int,
-        bitrate: Int,
-        frameRate: Int,
-        bitrateMode: BitrateMode,
-        requestedCodec: Codec,
-        preferredCodecName: String?,
-        logger: Logger
-    ): ConfiguredCodec {
-        if (requestedCodec == Codec.H265) {
-            try {
-                return createAndConfigure(
-                    encodeWidth = encodeWidth,
-                    encodeHeight = encodeHeight,
-                    bitrate = bitrate,
-                    frameRate = frameRate,
-                    bitrateMode = bitrateMode,
-                    codec = Codec.H265,
-                    preferredCodecName = preferredCodecName,
-                    logger = logger
-                )
-            } catch (e: MediaCodec.CodecException) {
-                logger.warn(TAG, "H.265 encoder configure failed; falling back to H.264", e)
-            } catch (e: IllegalArgumentException) {
-                logger.warn(TAG, "H.265 encoder rejected format; falling back to H.264", e)
-            } catch (e: IllegalStateException) {
-                logger.warn(TAG, "H.265 encoder illegal state; falling back to H.264", e)
-            }
-        }
-        return createAndConfigure(
-            encodeWidth = encodeWidth,
-            encodeHeight = encodeHeight,
-            bitrate = bitrate,
-            frameRate = frameRate,
-            bitrateMode = bitrateMode,
-            codec = Codec.H264,
-            preferredCodecName = if (requestedCodec == Codec.H264) preferredCodecName else null,
-            logger = logger
-        )
-    }
-
-    fun createAndConfigure(
-        encodeWidth: Int,
-        encodeHeight: Int,
-        bitrate: Int,
-        frameRate: Int,
-        bitrateMode: BitrateMode,
-        codec: Codec = Codec.H264,
-        preferredCodecName: String? = null,
-        logger: Logger
-    ): ConfiguredCodec {
-        val probe = instantiateEncoder(codec, preferredCodecName)
-        val caps = queryCapabilities(probe, codec, logger)
-        val candidates = EncoderFormatBuilder.buildCandidates(
-            encodeWidth = encodeWidth,
-            encodeHeight = encodeHeight,
-            bitrateBps = bitrate,
-            fps = frameRate,
-            requestedMode = bitrateMode,
-            caps = caps,
-            codec = codec
-        )
-
-        var currentCodec: MediaCodec? = probe
-        var lastError: RuntimeException? = null
-        for (candidate in candidates) {
-            val target = currentCodec ?: instantiateEncoder(codec, preferredCodecName)
-            currentCodec = null
-            try {
-                target.configure(candidate.format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-                return ConfiguredCodec(target, candidate.settings)
-            } catch (e: MediaCodec.CodecException) {
-                lastError = e
-                logger.warn(
-                    TAG,
-                    "Encoder format rejected (${candidate.settings.toStatusDetail()}); retrying",
-                    e
-                )
-            } catch (e: IllegalArgumentException) {
-                lastError = e
-                logger.warn(
-                    TAG,
-                    "Encoder format invalid (${candidate.settings.toStatusDetail()}); retrying",
-                    e
-                )
-            }
-            releaseQuietly(target, logger)
-        }
-
-        throw lastError ?: IllegalStateException("Unable to configure ${codec.name} encoder")
-    }
-
-    private fun instantiateEncoder(codec: Codec, preferredCodecName: String?): MediaCodec {
-        if (!preferredCodecName.isNullOrBlank()) {
-            try {
-                return MediaCodec.createByCodecName(preferredCodecName)
-            } catch (_: IOException) {
-                // Fall back to MIME-type lookup.
-            } catch (_: IllegalArgumentException) {
-                // Fall back to MIME-type lookup.
-            }
-        }
-        val mime = when (codec) {
-            Codec.H264 -> MediaFormat.MIMETYPE_VIDEO_AVC
-            Codec.H265 -> MediaFormat.MIMETYPE_VIDEO_HEVC
-        }
-        return MediaCodec.createEncoderByType(mime)
-    }
-
-    private fun queryCapabilities(
-        codec: MediaCodec,
-        codecType: Codec,
-        logger: Logger
-    ): CodecCapabilitiesSnapshot? =
-        try {
-            CodecCapabilitiesSnapshot.fromMediaCodecInfo(codec.codecInfo, codecType)
-        } catch (e: IllegalStateException) {
-            logger.warn(TAG, "Unable to query MediaCodecInfo capabilities", e)
-            null
-        } catch (e: IllegalArgumentException) {
-            logger.warn(TAG, "MediaCodecInfo lacks ${codecType.name} capabilities", e)
-            null
-        }
-
-    private fun releaseQuietly(codec: MediaCodec, logger: Logger) {
-        try {
-            codec.release()
-        } catch (e: IllegalStateException) {
-            logger.warn(TAG, "Error releasing unconfigured encoder", e)
-        }
-    }
-
-    fun releaseResources(codec: MediaCodec?, inputSurface: Surface?, logger: Logger) {
-        if (codec != null) {
-            try {
-                codec.stop()
-            } catch (e: IllegalStateException) {
-                logger.warn(TAG, "Error stopping MediaCodec", e)
-            }
-            try {
-                codec.release()
-            } catch (e: IllegalStateException) {
-                logger.warn(TAG, "Error releasing MediaCodec", e)
-            }
-        }
-        if (inputSurface != null) {
-            try {
-                inputSurface.release()
-            } catch (e: IllegalStateException) {
-                logger.warn(TAG, "Error releasing encoder Surface", e)
-            }
         }
     }
 }

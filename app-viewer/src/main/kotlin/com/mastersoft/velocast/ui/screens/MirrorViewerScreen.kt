@@ -120,7 +120,8 @@ fun MirrorViewerScreen(
                 touchPipelineProvider = { viewModel.touchPipeline },
                 onSurfaceChanged = viewModel::onSurfaceChanged,
                 onSurfaceViewReady = { surfaceViewRef = it },
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier.fillMaxSize(),
+                registerNextFrameCallback = viewModel::registerNextFrameRenderedCallback
             )
         }
     )

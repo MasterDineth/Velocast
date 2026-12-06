@@ -134,6 +134,9 @@ class MirrorViewerViewModel(
     val touchPipeline: TouchPipeline?
         get() = mirrorGateway.touchPipeline
 
+    fun registerNextFrameRenderedCallback(onNextFrame: () -> Unit) =
+        mirrorGateway.registerNextFrameRenderedCallback(onNextFrame)
+
     private val stateMapper = MirrorViewerStateMapper(
         deviceId = deviceId,
         deviceStore = deviceStore,
