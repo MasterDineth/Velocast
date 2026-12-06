@@ -73,27 +73,50 @@ class ViewerDiagnosticsTracker(
         val sessionState = active?.sessionState
         recordTransitionIfChanged(active, sessionState)
 
-        val ringEntries = activeSession?.metrics?.diagnosticsLog?.snapshot().orEmpty()
-            .mapIndexed { idx, entry ->
-                DiagnosticLogEntry(
-                    id = "ring_${entry.timestampMs}_$idx",
-                    timestamp = formatTime(entry.timestampMs),
-                    level = levelFor(entry.category, entry.message),
-                    message = SecretRedactor.redact("[${entry.category}] ${entry.message}")
-                )
-            }
-
-        val mergedTimeline = synchronized(timelineLock) {
-            (sessionTimeline.toList() + ringEntries).takeLast(MAX_TIMELINE_ENTRIES)
-        }
+        val mergedTimeline = mergeTimelineWithRing(activeSession)
 
         mutableSnapshot.update { current ->
             updateSnapshotFromState(current, sessionState, mergedTimeline)
         }
     }
 
+    fun recordEvent(
+        category: String,
+        message: String,
+        level: LogLevel = LogLevel.Info,
+        error: SessionError? = null
+    ) {
+        val redactedMessage = SecretRedactor.redact("[$category] $message")
+        synchronized(timelineLock) {
+            if (sessionTimeline.size >= MAX_TIMELINE_ENTRIES) {
+                sessionTimeline.removeFirst()
+            }
+            sessionTimeline.addLast(
+                DiagnosticLogEntry(
+                    id = "timeline_${nextEventId++}",
+                    timestamp = formatTime(nowWallMs()),
+                    level = level,
+                    message = redactedMessage
+                )
+            )
+        }
+        val mergedTimeline = mergeTimelineWithRing(activeSessionProvider())
+        mutableSnapshot.update { current ->
+            current.copy(
+                timeline = mergedTimeline,
+                lastError = error ?: current.lastError
+            )
+        }
+    }
+
     fun refreshSnapshot() {
-        val activeSession = activeSessionProvider()
+        val mergedTimeline = mergeTimelineWithRing(activeSessionProvider())
+        mutableSnapshot.update { it.copy(timeline = mergedTimeline) }
+    }
+
+    private fun mergeTimelineWithRing(
+        activeSession: ClientMediaSession?
+    ): List<DiagnosticLogEntry> {
         val ringEntries = activeSession?.metrics?.diagnosticsLog?.snapshot().orEmpty()
             .mapIndexed { idx, entry ->
                 DiagnosticLogEntry(
@@ -103,10 +126,9 @@ class ViewerDiagnosticsTracker(
                     message = SecretRedactor.redact("[${entry.category}] ${entry.message}")
                 )
             }
-        val mergedTimeline = synchronized(timelineLock) {
+        return synchronized(timelineLock) {
             (sessionTimeline.toList() + ringEntries).takeLast(MAX_TIMELINE_ENTRIES)
         }
-        mutableSnapshot.update { it.copy(timeline = mergedTimeline) }
     }
 
     private fun bindMetricsSession(session: ClientMediaSession) {

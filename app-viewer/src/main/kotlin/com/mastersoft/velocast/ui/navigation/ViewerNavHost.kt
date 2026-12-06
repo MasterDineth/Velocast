@@ -227,7 +227,8 @@ private fun NavGraphBuilder.addDeviceDestination(
                 AddDeviceViewModel(
                     pairingGateway = dependencies.pairingGateway,
                     initialOption = initialOption,
-                    copyDiagnostics = { dependencies.sessionGateway.copyDiagnostics() }
+                    copyDiagnostics = { dependencies.sessionGateway.copyDiagnostics() },
+                    recordDiagnosticEvent = dependencies.diagnosticsGateway::recordEvent
                 )
             }
         )

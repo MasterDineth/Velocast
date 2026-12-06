@@ -162,8 +162,13 @@ class AdbUsbTransport(
     }
 
     private fun verifyChecksumIfRequired(header: AdbPacket.DecodedHeader, payload: ByteArray) {
-        val mustVerify = header.checksum != 0 ||
-            (!peerSkipsChecksum && header.command != AdbPacket.A_STLS)
+        // Android 9–16 adbd sends A_AUTH (and A_CNXN / A_STLS) with checksum == 0 once the client
+        // advertises A_VERSION_SKIP_CHECKSUM, before adbd sends its own A_CNXN response.
+        val allowsZeroChecksum = peerSkipsChecksum ||
+            header.command == AdbPacket.A_AUTH ||
+            header.command == AdbPacket.A_CNXN ||
+            header.command == AdbPacket.A_STLS
+        val mustVerify = header.checksum != 0 || !allowsZeroChecksum
         if (mustVerify) {
             val expected = AdbPacket.computeChecksum(payload)
             if (header.checksum != expected) {

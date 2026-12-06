@@ -38,10 +38,25 @@ interface PersistentRootShell : Closeable {
  * [PersistentRootShell] backed by `topjohnwu/libsu` (`Shell.Builder`) reusing one root shell
  * instance across start, stop, log reads, and Magisk script management.
  */
-class LibsuPersistentRootShell(
-    private val timeoutSeconds: Long = DEFAULT_TIMEOUT_SECONDS,
-    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+class LibsuPersistentRootShell internal constructor(
+    private val timeoutSeconds: Long,
+    private val ioDispatcher: CoroutineDispatcher,
+    private val shellFactory: (Long) -> Shell?
 ) : PersistentRootShell {
+    constructor(
+        timeoutSeconds: Long = DEFAULT_TIMEOUT_SECONDS,
+        ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+    ) : this(
+        timeoutSeconds = timeoutSeconds,
+        ioDispatcher = ioDispatcher,
+        shellFactory = { timeout ->
+            Shell.enableVerboseLogging = false
+            Shell.Builder.create()
+                .setFlags(Shell.FLAG_MOUNT_MASTER)
+                .setTimeout(timeout)
+                .build()
+        }
+    )
 
     private val shellMutex = Mutex()
     private var shell: Shell? = null
@@ -100,37 +115,43 @@ class LibsuPersistentRootShell(
         closed = true
         val existing = shell
         shell = null
-        try {
-            existing?.close()
-        } catch (_: IOException) {
-            // Best-effort close on shutdown.
+        if (existing != null) {
+            closeQuietly(existing)
         }
     }
 
     private fun getOrCreateShellLocked(): Shell? {
         val existing = shell
-        if (existing != null && existing.isAlive) {
+        if (existing != null && existing.isAlive && existing.isRoot) {
             return existing
         }
         if (existing != null) {
-            try {
-                existing.close()
-            } catch (_: IOException) {
-                // Ignore stale shell close error before reopening.
-            }
+            closeQuietly(existing)
             shell = null
         }
-        Shell.enableVerboseLogging = false
         val created = try {
-            Shell.Builder.create()
-                .setFlags(Shell.FLAG_MOUNT_MASTER)
-                .setTimeout(timeoutSeconds)
-                .build()
+            shellFactory(timeoutSeconds)
         } catch (_: RuntimeException) {
             null
         }
-        shell = created
-        return created
+        val rootShell = if (created != null && created.isRoot) {
+            created
+        } else {
+            if (created != null) {
+                closeQuietly(created)
+            }
+            null
+        }
+        shell = rootShell
+        return rootShell
+    }
+
+    private fun closeQuietly(target: Shell) {
+        try {
+            target.close()
+        } catch (_: IOException) {
+            // Best-effort close on shutdown or stale/non-root shell.
+        }
     }
 
     companion object {

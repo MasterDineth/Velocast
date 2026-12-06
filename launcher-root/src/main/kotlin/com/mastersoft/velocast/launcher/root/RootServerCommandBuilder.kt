@@ -28,7 +28,7 @@ object RootServerCommandBuilder {
     private const val HIGH_NIBBLE_SHIFT = 4
     private const val LOW_NIBBLE_MASK = 0x0F
     private val HEX_DIGITS = "0123456789abcdef".toCharArray()
-    private val SAFE_PATH_REGEX = Regex("^[A-Za-z0-9._/@:+-]+$")
+    private val SAFE_PATH_REGEX = Regex("^[A-Za-z0-9._/@:+~=-]+$")
     private val SAFE_HEX_REGEX = Regex("^[0-9a-fA-F]+$")
     private val SAFE_SIGNAL_SET = setOf("TERM", "KILL", "INT")
 

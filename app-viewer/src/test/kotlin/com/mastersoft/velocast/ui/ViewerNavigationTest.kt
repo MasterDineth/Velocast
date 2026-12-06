@@ -193,7 +193,7 @@ class ViewerNavigationTest {
         composeRule.onNodeWithText("Add old phone").performClick()
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithText("Pairing code").performClick()
+        composeRule.onNodeWithText("Code").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("IP address").performTextInput("192.168.1.42")
         composeRule.onNodeWithText("Pairing port").performTextInput("37123")

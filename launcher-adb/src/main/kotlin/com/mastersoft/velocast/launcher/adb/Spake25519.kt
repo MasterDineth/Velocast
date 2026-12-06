@@ -1,8 +1,12 @@
 package com.mastersoft.velocast.launcher.adb
 
+import io.github.andreypfau.curve25519.constants.tables.ProjectiveNielsPointLookupTable
 import io.github.andreypfau.curve25519.edwards.CompressedEdwardsY
 import io.github.andreypfau.curve25519.edwards.EdwardsPoint
 import io.github.andreypfau.curve25519.exceptioin.InvalidYCoordinateException
+import io.github.andreypfau.curve25519.models.CompletedPoint
+import io.github.andreypfau.curve25519.models.ProjectiveNielsPoint
+import io.github.andreypfau.curve25519.models.ProjectivePoint
 import io.github.andreypfau.curve25519.scalar.Scalar
 import java.io.Closeable
 import java.math.BigInteger
@@ -67,15 +71,9 @@ internal class Spake25519Context(
         val kScalar = Scalar.fromByteArray(kBytes)
         kBytes.fill(0)
 
-        val pPoint = EdwardsPoint.mul(BASEPOINT_MUL_8, s0)
-        val maskPoint = EdwardsPoint.mul(
-            if (role ==
-                Spake2Role.ALICE
-            ) {
-                POINT_M_MUL_8
-            } else {
-                POINT_N_MUL_8
-            },
+        val pPoint = scalarMul(BASEPOINT_MUL_8_TABLE, s0)
+        val maskPoint = scalarMul(
+            if (role == Spake2Role.ALICE) POINT_M_MUL_8_TABLE else POINT_N_MUL_8_TABLE,
             kScalar
         )
         val pStar = EdwardsPoint().apply { add(pPoint, maskPoint) }
@@ -97,14 +95,14 @@ internal class Spake25519Context(
 
         val s0 = Scalar.fromByteArray(ephemeralScalarBytes)
         val kScalar = Scalar.fromByteArray(passwordScalarDiv8Bytes)
-        val peerMask = EdwardsPoint.mul(
-            if (role == Spake2Role.ALICE) POINT_N_MUL_8 else POINT_M_MUL_8,
+        val peerMask = scalarMul(
+            if (role == Spake2Role.ALICE) POINT_N_MUL_8_TABLE else POINT_M_MUL_8_TABLE,
             kScalar
         )
         val negPeerMask = EdwardsPoint.negate(peerMask)
         val qExt = EdwardsPoint().apply { add(qStar, negPeerMask) }
         val qExtMul8 = EdwardsPoint.mulByCofactor(qExt)
-        val dhShared = EdwardsPoint.mul(qExtMul8, s0)
+        val dhShared = scalarMul(buildLookupTable(qExtMul8), s0)
         val dhSharedBytes = CompressedEdwardsY.from(dhShared).data
 
         return try {
@@ -170,14 +168,70 @@ internal class Spake25519Context(
         private val SUBGROUP_ORDER_L = BigInteger.ONE.shiftLeft(252)
             .add(BigInteger("27742317777372353535851937790883648493"))
 
-        private val BASEPOINT_MUL_8: EdwardsPoint by lazy {
-            EdwardsPoint.mulByCofactor(decompressFixedPoint(ED25519_BASEPOINT_HEX))
+        private const val LOOKUP_TABLE_SIZE = 8
+        private const val RADIX16_LAST_INDEX = 63
+
+        private val BASEPOINT_MUL_8_TABLE: ProjectiveNielsPointLookupTable by lazy {
+            buildLookupTable(
+                EdwardsPoint.mulByCofactor(decompressFixedPoint(ED25519_BASEPOINT_HEX))
+            )
         }
-        private val POINT_M_MUL_8: EdwardsPoint by lazy {
-            EdwardsPoint.mulByCofactor(decompressFixedPoint(BORINGSSL_M_HEX))
+        private val POINT_M_MUL_8_TABLE: ProjectiveNielsPointLookupTable by lazy {
+            buildLookupTable(
+                EdwardsPoint.mulByCofactor(decompressFixedPoint(BORINGSSL_M_HEX))
+            )
         }
-        private val POINT_N_MUL_8: EdwardsPoint by lazy {
-            EdwardsPoint.mulByCofactor(decompressFixedPoint(BORINGSSL_N_HEX))
+        private val POINT_N_MUL_8_TABLE: ProjectiveNielsPointLookupTable by lazy {
+            buildLookupTable(
+                EdwardsPoint.mulByCofactor(decompressFixedPoint(BORINGSSL_N_HEX))
+            )
+        }
+
+        /**
+         * Builds the exact `[1*P, 2*P, ..., 8*P]` lookup table for constant-time radix-16 scalar
+         * multiplication.
+         *
+         * Workaround for an upstream bug in `curve25519-kotlin:0.0.8`, where
+         * `ProjectiveNielsPointLookupTable.from(ep)` adds `2*P` instead of `1*P` (producing odd
+         * multiples `[1*P, 3*P, ..., 15*P]` and making `EdwardsPoint.mul(point, scalar)` diverge
+         * from RFC 8032 / BoringSSL).
+         */
+        private fun buildLookupTable(point: EdwardsPoint): ProjectiveNielsPointLookupTable {
+            val multiples = Array(LOOKUP_TABLE_SIZE) { ProjectiveNielsPoint() }
+            multiples[0] = ProjectiveNielsPoint.from(point)
+            val tmp = CompletedPoint()
+            val acc = EdwardsPoint()
+            for (i in 0 until LOOKUP_TABLE_SIZE - 1) {
+                tmp.add(point, multiples[i])
+                acc.set(tmp)
+                multiples[i + 1] = ProjectiveNielsPoint.from(acc)
+            }
+            return ProjectiveNielsPointLookupTable(multiples)
+        }
+
+        private fun scalarMul(
+            table: ProjectiveNielsPointLookupTable,
+            scalar: Scalar
+        ): EdwardsPoint {
+            val digits = scalar.toRadix16()
+            val tmp3 = EdwardsPoint.identity()
+            var multiple = table.lookup(digits[RADIX16_LAST_INDEX])
+            val tmp1 = CompletedPoint.add(tmp3, multiple)
+            val tmp2 = ProjectivePoint()
+            for (i in RADIX16_LAST_INDEX - 1 downTo 0) {
+                tmp2.set(tmp1)
+                tmp1.double(tmp2)
+                tmp2.set(tmp1)
+                tmp1.double(tmp2)
+                tmp2.set(tmp1)
+                tmp1.double(tmp2)
+                tmp2.set(tmp1)
+                tmp1.double(tmp2)
+                tmp3.set(tmp1)
+                multiple = table.lookup(digits[i])
+                tmp1.add(tmp3, multiple)
+            }
+            return EdwardsPoint.from(tmp1)
         }
 
         private fun computeCofactorClearedDiv8Scalar(w0LittleEndian: ByteArray): ByteArray {

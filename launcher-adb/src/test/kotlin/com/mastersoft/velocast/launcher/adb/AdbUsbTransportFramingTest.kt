@@ -207,6 +207,36 @@ class AdbUsbTransportFramingTest {
         assertTrue(closeLatch.await(2, TimeUnit.SECONDS))
         closeThread.join(1_000L)
     }
+
+    @Test
+    fun `accepts zero-checksum A_AUTH and A_CNXN packets before peer A_CNXN arrives`() {
+        val fake = RecordingUsbBulkConnection()
+        val transport = AdbUsbTransport(fake)
+
+        // Android 9–16 adbd replies with A_AUTH (checksum = 0) before sending A_CNXN.
+        val token = ByteArray(20) { idx -> (idx + 0x70).toByte() }
+        val authPacket = AdbPacket(AdbPacket.A_AUTH, AdbPacket.ADB_AUTH_TOKEN, 0, token)
+        fake.enqueueInboundPacket(authPacket, skipChecksum = true)
+
+        val banner = "device::ro.product.model=Pixel8\u0000".toByteArray(Charsets.UTF_8)
+        val cnxnPacket = AdbPacket(
+            AdbPacket.A_CNXN,
+            AdbPacket.A_VERSION_SKIP_CHECKSUM,
+            AdbPacket.DEFAULT_MAX_DATA,
+            banner
+        )
+        fake.enqueueInboundPacket(cnxnPacket, skipChecksum = true)
+
+        val receivedAuth = transport.readPacket()
+        assertEquals(AdbPacket.A_AUTH, receivedAuth.command)
+        assertEquals(AdbPacket.ADB_AUTH_TOKEN, receivedAuth.arg0)
+        assertArrayEquals(token, receivedAuth.payload)
+
+        val receivedCnxn = transport.readPacket()
+        assertEquals(AdbPacket.A_CNXN, receivedCnxn.command)
+        assertArrayEquals(banner, receivedCnxn.payload)
+        transport.close()
+    }
 }
 
 private class RecordingUsbBulkConnection(inMaxPacketSize: Int = 512, outMaxPacketSize: Int = 512) :

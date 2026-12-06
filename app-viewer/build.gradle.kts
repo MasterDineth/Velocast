@@ -115,3 +115,19 @@ dependencies {
 tasks.named("check") {
     dependsOn("verifyRoborazziDebug")
 }
+
+val syncServerDexAsset = tasks.register<Copy>("syncServerDexAsset") {
+    dependsOn(":server-core:assembleDexJar")
+    from(project(":server-core").layout.buildDirectory.file("outputs/dex/velocast-server.jar"))
+    into(layout.buildDirectory.dir("generated/serverDexAssets"))
+}
+
+android {
+    sourceSets.named("main") {
+        assets.directories.add(layout.buildDirectory.dir("generated/serverDexAssets").get().asFile.absolutePath)
+    }
+}
+
+tasks.matching { it.name in setOf("mergeDebugAssets", "mergeReleaseAssets", "preBuild") }.configureEach {
+    dependsOn(syncServerDexAsset)
+}

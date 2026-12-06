@@ -2,7 +2,9 @@
 
 package com.mastersoft.velocast.ui
 
+import com.mastersoft.velocast.DiagnosticsExporter
 import com.mastersoft.velocast.R
+import com.mastersoft.velocast.ViewerDiagnosticsTracker
 import com.mastersoft.velocast.launcher.adb.AdbClientException
 import com.mastersoft.velocast.launcher.adb.AdbFailure
 import com.mastersoft.velocast.launcher.adb.AdbUsbAuthStage
@@ -17,6 +19,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -112,5 +115,70 @@ class AddDeviceViewModelTest {
 
         vm.connectUsb()
         assertEquals(AddDeviceEvent.NavigateToPrepareCheck("usb-dev-1"), vm.events.first())
+    }
+
+    @Test
+    fun pairingFailuresAreRecordedInDiagnosticsTrackerAndFormattedReport() = runTest {
+        val gateway = FakeViewerPairingGateway()
+        val tracker = ViewerDiagnosticsTracker(
+            scope = backgroundScope,
+            activeSessionProvider = { null },
+            nowWallMs = { 1_700_000_000_000L }
+        )
+        val vm = AddDeviceViewModel(
+            pairingGateway = gateway,
+            initialOption = PairingOption.CODE,
+            recordDiagnosticEvent = tracker::recordEvent
+        )
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            vm.uiState.collect {}
+        }
+
+        gateway.qrHandler = { onQr ->
+            onQr(com.mastersoft.velocast.launcher.adb.AdbQrPayload("studio-test123456", "QrPass99"))
+            throw AdbClientException(AdbFailure.WrongPairingCode("QR pairing failed"))
+        }
+        vm.startQrPairing()
+
+        gateway.codeHandler = { _, _, _ ->
+            throw AdbClientException(
+                AdbFailure.WrongPairingCode(
+                    "PeerInfo decrypt failed for 192.168.1.42 pairing_secret=topsecret99"
+                )
+            )
+        }
+        vm.selectOption(PairingOption.CODE)
+        vm.onHostChanged("192.168.1.42")
+        vm.onPortChanged("37123")
+        vm.onCodeChanged("482910")
+        vm.pairWithCode()
+
+        gateway.usbHandler = {
+            throw AdbClientException(
+                AdbFailure.TransportError("USB ADB handshake failed on /dev/bus/usb/001/002")
+            )
+        }
+        vm.selectOption(PairingOption.USB)
+        vm.connectUsb()
+
+        val snapshot = tracker.snapshot.value
+        val report = DiagnosticsExporter.formatReport(
+            snapshot = snapshot,
+            entries = snapshot.timeline,
+            redactIpAddresses = true
+        )
+
+        assertNotNull(snapshot.lastError)
+        assertTrue(snapshot.timeline.size >= 7)
+        assertFalse(report.contains("Last error: None"))
+        assertFalse(report.contains("Timeline (0 entries)"))
+        assertTrue(report.contains("[PAIRING]"))
+        assertTrue(report.contains("QR pairing failed"))
+        assertTrue(report.contains("6-digit code pairing"))
+        assertTrue(report.contains("USB OTG ADB connection failed"))
+        assertFalse(report.contains("QrPass99"))
+        assertFalse(report.contains("482910"))
+        assertFalse(report.contains("topsecret99"))
+        assertFalse(report.contains("192.168.1.42"))
     }
 }
