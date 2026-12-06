@@ -111,6 +111,9 @@ class ScreenEncoder(
     private var activeEncodeHeight = 0
     private var reusableCapture: Closeable? = null
     private var workerThread: Thread? = null
+    private val abrLock = Any()
+    private val abrController = AdaptiveBitrateController(options.bitrateBps)
+    private val latestClientRttMs = AtomicLong(-1L)
 
     private val rotationStateMachine = RotationStateMachine(
         initialGeometry = initialDisplay,
@@ -151,6 +154,12 @@ class ScreenEncoder(
         rotationStateMachine.notifyRotationChanged()
     }
 
+    override fun onClientRttSample(rttMs: Long) {
+        if (rttMs > 0L) {
+            latestClientRttMs.set(rttMs)
+        }
+    }
+
     override fun requestKeyframe() {
         pendingSyncFrame.set(true)
         val codec = stateLock.withLock { activeCodec } ?: return
@@ -162,6 +171,10 @@ class ScreenEncoder(
         Validators.fps(fps.toFloat())
         Validators.scale(scale)
 
+        synchronized(abrLock) {
+            abrController.updateCeiling(bitrateBps)
+            abrController.resetBaseline(bitrateBps, frameSink.totalDroppedVideoFrames)
+        }
         val action = planReconfigureLocked(bitrateBps, fps, scale)
         executeReconfigureAction(action)
     }
@@ -345,6 +358,7 @@ class ScreenEncoder(
                 stateLock.withLock { pendingIdrChange.also { pendingIdrChange = null } }
             },
             requestHotSwap = { scheduleHotSwap() },
+            tickAdaptiveBitrate = { codec -> evaluateAdaptiveBitrate(codec) },
             onDisplayUpdated = { live ->
                 stateLock.withLock {
                     val prev = displayGeometry
@@ -381,6 +395,23 @@ class ScreenEncoder(
     } catch (e: IOException) {
         logger.info(TAG, "Video stream write ended", e)
         false
+    }
+
+    private fun evaluateAdaptiveBitrate(codec: LiveEncoderCodec) {
+        if (!adaptiveBitrateEnabled) return
+        val targetBps = synchronized(abrLock) {
+            val rtt = latestClientRttMs.getAndSet(-1L).takeIf { it > 0L }
+            abrController.evaluate(
+                nowMs = clock.monotonicMillis(),
+                queueDepth = frameSink.queuedVideoDepth,
+                totalDroppedFrames = frameSink.totalDroppedVideoFrames,
+                latestRttMs = rtt
+            )
+        }
+        if (targetBps != null && codec.tryUpdateBitrate(targetBps)) {
+            stateLock.withLock { bitrateBps = targetBps }
+            frameSink.enqueuePriority(Status(StatusKind.BITRATE, targetBps))
+        }
     }
 
     companion object {
@@ -432,6 +463,7 @@ private class PassExecutionContext(
     val stashReusableCapture: (Closeable?) -> Unit,
     val consumePendingIdrChange: () -> PendingIdrChange?,
     val requestHotSwap: () -> Unit,
+    val tickAdaptiveBitrate: (LiveEncoderCodec) -> Unit,
     val onDisplayUpdated: (DisplayGeometry) -> DisplayGeometry,
     val onRotationDetected: (DisplayGeometry) -> Unit,
     val onActiveCodecChanged: (LiveEncoderCodec?, Int, Int) -> Unit
@@ -542,6 +574,11 @@ private class EncoderPassRunner(private val ctx: PassExecutionContext) {
                 codec.releaseOutputBuffer(outputIndex)
             } else if (outputIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
                 handleOutputFormatChanged(codec, display, passState)
+            }
+            val nowMs = ctx.clock.monotonicMillis()
+            if (nowMs - passState.lastAbrTickMs >= ABR_TICK_MS) {
+                passState.lastAbrTickMs = nowMs
+                ctx.tickAdaptiveBitrate(codec)
             }
         }
     }
@@ -774,7 +811,8 @@ private class EncoderPassRunner(private val ctx: PassExecutionContext) {
         var sentHeader: Boolean = false,
         var sentFirstFrame: Boolean = false,
         var nonKeyAfterSyncRequest: Int = 0,
-        var lastEnqueuedPtsUs: Long = -1L
+        var lastEnqueuedPtsUs: Long = -1L,
+        var lastAbrTickMs: Long = 0L
     )
 
     private companion object {
@@ -784,6 +822,7 @@ private class EncoderPassRunner(private val ctx: PassExecutionContext) {
         const val MICROS_PER_SEC = 1_000_000L
         const val FPS_PACE_NUM = 85L
         const val FPS_PACE_DEN = 100L
+        const val ABR_TICK_MS = 200L
     }
 }
 

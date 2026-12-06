@@ -14,6 +14,7 @@ import com.mastersoft.velocast.protocol.KeyAction
 import com.mastersoft.velocast.protocol.KeyCodes
 import com.mastersoft.velocast.protocol.MessageType
 import com.mastersoft.velocast.protocol.Phase
+import com.mastersoft.velocast.protocol.PingRttTokenCodec
 import com.mastersoft.velocast.protocol.Pong
 import com.mastersoft.velocast.protocol.ProtocolException
 import com.mastersoft.velocast.protocol.ProtocolV2
@@ -566,6 +567,9 @@ private class SessionCommandDispatcher(
 
             MessageType.PING -> {
                 frameSink.enqueuePriority(Pong(packet.param, clock.monotonicMicros()))
+                PingRttTokenCodec.decodeRttMsOrNull(packet.param)?.let { rttMs ->
+                    pipeline.onClientRttSample(rttMs)
+                }
                 rescue.pollAndReportRescueStatus()
                 if (pollClipboardOnPing) {
                     clipboardSync.onHostClipboardPossiblyChanged(clipboard, frameSink)

@@ -32,6 +32,7 @@ interface MediaPipeline : Closeable {
     fun requestKeyframe()
     fun reconfigure(bitrateBps: Int, fps: Int, scale: Float)
     fun notifyRotationChanged() = Unit
+    fun onClientRttSample(rttMs: Long) = Unit
 }
 
 interface SessionEnvironment {
