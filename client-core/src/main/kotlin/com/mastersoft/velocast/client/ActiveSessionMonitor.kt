@@ -3,6 +3,7 @@ package com.mastersoft.velocast.client
 import com.mastersoft.velocast.protocol.Bye
 import com.mastersoft.velocast.protocol.ClipboardMessage
 import com.mastersoft.velocast.protocol.CodecConfig
+import com.mastersoft.velocast.protocol.ControlPacket
 import com.mastersoft.velocast.protocol.DeviceInfo
 import com.mastersoft.velocast.protocol.ErrorCode
 import com.mastersoft.velocast.protocol.ErrorMessage
@@ -45,6 +46,7 @@ internal class ActiveSessionMonitor(
     private val pingSeq = AtomicInteger(1)
     private val pendingPings = ConcurrentHashMap<Int, Long>()
     private val latestMeasuredRttUs = AtomicLong(-1L)
+    private val pingPacket = ControlPacket().apply { type = MessageType.PING }
 
     suspend fun run(): SessionEndReason {
         val lastInboundMs = AtomicLong(clock.monotonicMillis())
@@ -80,7 +82,8 @@ internal class ActiveSessionMonitor(
                 pendingPings.clear()
             }
             pendingPings[token] = clock.monotonicMicros()
-            transport.writeControl(ControlCommand.Ping(token))
+            pingPacket.param = token
+            transport.writeControlPacket(pingPacket)
         }
     }
 

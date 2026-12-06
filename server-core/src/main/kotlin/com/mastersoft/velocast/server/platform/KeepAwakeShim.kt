@@ -159,6 +159,7 @@ internal class AndroidKeepAwakeController(
 ) : KeepAwakeController {
     private val lock = Any()
     private val wakeToken: IBinder = Binder()
+    private val wifiShim = WifiLowLatencyShim(logger, platformContext, sdkInt)
     private var activePowerManager: Any? = null
     private var usingWakeLock = false
     private var usingStayOnFallback = false
@@ -177,10 +178,12 @@ internal class AndroidKeepAwakeController(
         } else if (tryAcquireWakeLockLocked()) {
             usingWakeLock = true
             isActive = true
+            wifiShim.acquire()
             true
         } else if (tryEnableStayOnFallbackLocked()) {
             usingStayOnFallback = true
             isActive = true
+            wifiShim.acquire()
             true
         } else {
             false
@@ -189,6 +192,7 @@ internal class AndroidKeepAwakeController(
 
     override fun release() {
         synchronized(lock) {
+            wifiShim.release()
             if (!isActive) return
             if (usingWakeLock) {
                 releaseWakeLockLocked()

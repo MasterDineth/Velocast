@@ -25,6 +25,7 @@ import com.mastersoft.velocast.ui.error.ViewerErrorUiModel
 import com.mastersoft.velocast.ui.navigation.PairingOption
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -33,6 +34,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -144,11 +147,17 @@ class MirrorViewerViewModel(
         mutableState = mutableState
     )
 
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val activeMetricsFlow: Flow<SessionMetricsSnapshot> =
+        mirrorGateway.hudEnabled.flatMapLatest { enabled ->
+            if (enabled) mirrorGateway.metricsState else flowOf(EMPTY_METRICS_SNAPSHOT)
+        }
+
     init {
         viewModelScope.launch {
             combine(
                 mirrorGateway.coordinatorState,
-                mirrorGateway.metricsState,
+                activeMetricsFlow,
                 mirrorGateway.hudEnabled,
                 mirrorGateway.hudCorner,
                 mirrorGateway.hudOpacity
@@ -158,6 +167,10 @@ class MirrorViewerViewModel(
                 stateMapper.apply(input)
             }
         }
+    }
+
+    private companion object {
+        val EMPTY_METRICS_SNAPSHOT = SessionMetricsSnapshot()
     }
 
     fun onSurfaceChanged(surface: Surface?) = mirrorGateway.bindSurface(surface)
@@ -400,9 +413,17 @@ private class MirrorViewerStateMapper(
             hudVisible = input.hudEnabled,
             hudCorner = input.hudCorner,
             hudOpacity = input.hudOpacity,
-            hudLatencyMs = resolveLatencyMs(input.metrics, streaming, current.hudLatencyMs),
-            hudBitrateMbps = if (streaming != null) input.metrics.throughputMbps else 0f,
-            hudFps = input.metrics.fps.roundToInt(),
+            hudLatencyMs = if (input.hudEnabled) {
+                resolveLatencyMs(input.metrics, streaming, current.hudLatencyMs)
+            } else {
+                0
+            },
+            hudBitrateMbps = if (input.hudEnabled && streaming != null) {
+                input.metrics.throughputMbps
+            } else {
+                0f
+            },
+            hudFps = if (input.hudEnabled) input.metrics.fps.roundToInt() else 0,
             nonFatalError = streaming?.nonFatalError?.let { ViewerErrorMapper.map(it) },
             fatalError = failed?.error?.let { ViewerErrorMapper.map(it) }
         )

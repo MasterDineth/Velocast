@@ -10,8 +10,9 @@ private const val OFF_RECORD_COUNTER = 4
 private const val OFF_RECORD_LENGTH = 12
 private const val RECORD_DATA = 0x01
 private const val RECORD_REKEY = 0x02
-private const val INITIAL_CIPHER_SCRATCH = 512
+private const val INITIAL_CIPHER_SCRATCH = 64 * 1024
 private const val MAX_CONSECUTIVE_REKEYS = 2
+private const val REKEY_CONTINUE = -2
 private val EMPTY_BYTES = ByteArray(0)
 
 /**
@@ -20,6 +21,8 @@ private val EMPTY_BYTES = ByteArray(0)
  */
 internal class AeadRecordWriter(private val out: OutputStream, private val cipher: SessionCipher) {
     private val headerScratch = ByteArray(ProtocolV2.AEAD_HEADER_SIZE)
+    private val aadSlice = ByteSlice(headerScratch, 0, ProtocolV2.AEAD_HEADER_SIZE)
+    private val plaintextSlice = ByteSlice(EMPTY_BYTES, 0, 0)
     private var plainScratch = ByteArray(INITIAL_CIPHER_SCRATCH)
     private var wireScratch = ByteArray(
         ProtocolV2.AEAD_HEADER_SIZE + INITIAL_CIPHER_SCRATCH + ProtocolV2.AEAD_TAG_SIZE
@@ -73,8 +76,8 @@ internal class AeadRecordWriter(private val out: OutputStream, private val ciphe
         }
         headerScratch.copyInto(wireScratch, 0, 0, ProtocolV2.AEAD_HEADER_SIZE)
         cipher.sealInto(
-            aad = ByteSlice(headerScratch, 0, ProtocolV2.AEAD_HEADER_SIZE),
-            plaintext = ByteSlice(plaintext, offset, length),
+            aad = aadSlice.reset(headerScratch, 0, ProtocolV2.AEAD_HEADER_SIZE),
+            plaintext = plaintextSlice.reset(plaintext, offset, length),
             dest = wireScratch,
             destOffset = ProtocolV2.AEAD_HEADER_SIZE
         )
@@ -108,6 +111,8 @@ internal class AeadRecordReader(
     private val maxPlaintextLength: Int
 ) {
     private val headerBytes = ByteArray(ProtocolV2.AEAD_HEADER_SIZE)
+    private val aadSlice = ByteSlice(headerBytes, 0, ProtocolV2.AEAD_HEADER_SIZE)
+    private val cipherSlice = ByteSlice(EMPTY_BYTES, 0, 0)
     private val cipherBuffer = GrowingBuffer()
     private var plainArray = ByteArray(INITIAL_CIPHER_SCRATCH)
 
@@ -120,8 +125,8 @@ internal class AeadRecordReader(
      */
     fun readDataRecord(): Int {
         var rekeyCount = 0
-        var dataLength: Int? = null
-        while (dataLength == null) {
+        var dataLength = REKEY_CONTINUE
+        while (dataLength == REKEY_CONTINUE) {
             val gotHeader = StreamIo.readFully(
                 input = input,
                 dest = headerBytes,
@@ -133,7 +138,7 @@ internal class AeadRecordReader(
                 dataLength = -1
             } else {
                 dataLength = decodeAndOpenRecord(rekeyCount)
-                if (dataLength == null) {
+                if (dataLength == REKEY_CONTINUE) {
                     rekeyCount++
                 }
             }
@@ -141,7 +146,7 @@ internal class AeadRecordReader(
         return dataLength
     }
 
-    private fun decodeAndOpenRecord(rekeyCount: Int): Int? {
+    private fun decodeAndOpenRecord(rekeyCount: Int): Int {
         val recordType = BigEndian.getU8(headerBytes, OFF_RECORD_TYPE)
         val flags = BigEndian.getU8(headerBytes, OFF_RECORD_FLAGS)
         val epoch = BigEndian.getU16(headerBytes, OFF_RECORD_EPOCH)
@@ -166,8 +171,8 @@ internal class AeadRecordReader(
         cipher.openInto(
             epoch = epoch,
             counter = counter,
-            aad = ByteSlice(headerBytes, 0, ProtocolV2.AEAD_HEADER_SIZE),
-            ciphertext = ByteSlice(cipherBuffer.array, 0, cipherLen),
+            aad = aadSlice.reset(headerBytes, 0, ProtocolV2.AEAD_HEADER_SIZE),
+            ciphertext = cipherSlice.reset(cipherBuffer.array, 0, cipherLen),
             dest = plainArray,
             destOffset = 0
         )
@@ -179,7 +184,7 @@ internal class AeadRecordReader(
         flags: Int,
         plainLen: Int,
         rekeyCount: Int
-    ): Int? {
+    ): Int {
         if (flags != 0) {
             fail(ErrorCode.MALFORMED_MESSAGE, "Non-zero AEAD record flags: $flags")
         }
@@ -199,7 +204,7 @@ internal class AeadRecordReader(
                     fail(ErrorCode.UNEXPECTED_MESSAGE, "Excessive consecutive AEAD REKEY records")
                 }
                 cipher.ratchetKey()
-                null
+                REKEY_CONTINUE
             }
 
             else -> fail(ErrorCode.UNKNOWN_MESSAGE_TYPE, "Unknown AEAD record type $recordType")

@@ -59,6 +59,7 @@ class ReceivedFrame(
 
     private var poolSlot: FrameBufferPool.Slot? = null
     private var poolEpoch: Int = 0
+    internal var queueOrder: Long = 0L
 
     val isKeyframe: Boolean
         get() = (flags and FrameFlags.KEYFRAME) != 0
@@ -74,6 +75,7 @@ class ReceivedFrame(
     ) {
         this.poolSlot = slot
         this.poolEpoch = epoch
+        this.queueOrder = 0L
         this.payload = buffer
         this.payloadLength = payloadLength
         this.type = MessageType.VIDEO

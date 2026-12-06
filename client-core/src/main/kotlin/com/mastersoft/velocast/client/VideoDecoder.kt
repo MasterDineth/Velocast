@@ -355,29 +355,68 @@ private class InFlightTiming {
     var captureUs: Long = 0L
     var receivedAtUs: Long = 0L
     var dequeuedForDecodeUs: Long = 0L
+    var isKeyframe: Boolean = false
 }
 
-private class PendingDecoderInput(
-    val isConfig: Boolean,
-    val ptsUs: Long,
-    val flags: Int,
-    val frame: ReceivedFrame?,
-    val configBytes: ByteArray?,
-    val timingSlotIndex: Int
-) {
-    fun release() {
+private class PendingDecoderInput {
+    var isConfig: Boolean = false
+    var ptsUs: Long = 0L
+    var flags: Int = 0
+    var frame: ReceivedFrame? = null
+    var configBytes: ByteArray? = null
+    var timingSlotIndex: Int = -1
+
+    fun bind(
+        isConfig: Boolean,
+        ptsUs: Long,
+        flags: Int,
+        frame: ReceivedFrame?,
+        configBytes: ByteArray?,
+        timingSlotIndex: Int
+    ) {
+        this.isConfig = isConfig
+        this.ptsUs = ptsUs
+        this.flags = flags
+        this.frame = frame
+        this.configBytes = configBytes
+        this.timingSlotIndex = timingSlotIndex
+    }
+
+    fun releaseAndClear() {
         frame?.release()
+        frame = null
+        configBytes = null
+        timingSlotIndex = -1
+        isConfig = false
+        ptsUs = 0L
+        flags = 0
     }
 }
 
-private class PendingDecoderOutput(
-    val generation: Int,
-    val index: Int,
-    val ptsUs: Long,
-    val flags: Int,
-    val size: Int,
-    val decodedAtUs: Long
-)
+private class PendingDecoderOutput {
+    var generation: Int = 0
+    var index: Int = 0
+    var ptsUs: Long = 0L
+    var flags: Int = 0
+    var size: Int = 0
+    var decodedAtUs: Long = 0L
+
+    fun bind(
+        generation: Int,
+        index: Int,
+        ptsUs: Long,
+        flags: Int,
+        size: Int,
+        decodedAtUs: Long
+    ) {
+        this.generation = generation
+        this.index = index
+        this.ptsUs = ptsUs
+        this.flags = flags
+        this.size = size
+        this.decodedAtUs = decodedAtUs
+    }
+}
 
 private class DecoderRenderWorker(
     private val clock: SessionClock,
@@ -386,6 +425,9 @@ private class DecoderRenderWorker(
     private val renderLock = ReentrantLock()
     private val renderReady = renderLock.newCondition()
     private val pendingOutputs = ArrayDeque<PendingDecoderOutput>()
+    private val freeOutputs = ArrayDeque<PendingDecoderOutput>(OUTPUT_POOL_CAP).apply {
+        repeat(OUTPUT_POOL_CAP) { addLast(PendingDecoderOutput()) }
+    }
     private var renderThread: Thread? = null
     private var stopped = false
 
@@ -400,24 +442,43 @@ private class DecoderRenderWorker(
         }
     }
 
-    fun enqueue(output: PendingDecoderOutput) {
+    fun enqueue(
+        generation: Int,
+        index: Int,
+        ptsUs: Long,
+        flags: Int,
+        size: Int,
+        decodedAtUs: Long
+    ) {
         renderLock.withLock {
             if (!stopped) {
-                pendingOutputs.addLast(output)
+                val item = if (freeOutputs.isNotEmpty()) {
+                    freeOutputs.removeLast()
+                } else {
+                    PendingDecoderOutput()
+                }
+                item.bind(generation, index, ptsUs, flags, size, decodedAtUs)
+                pendingOutputs.addLast(item)
                 renderReady.signalAll()
             }
         }
     }
 
     fun clear() {
-        renderLock.withLock { pendingOutputs.clear() }
+        renderLock.withLock {
+            while (pendingOutputs.isNotEmpty()) {
+                recycleLocked(pendingOutputs.removeFirst())
+            }
+        }
     }
 
     fun stop(joinTimeoutMs: Long) {
         val threadToJoin: Thread?
         renderLock.withLock {
             stopped = true
-            pendingOutputs.clear()
+            while (pendingOutputs.isNotEmpty()) {
+                recycleLocked(pendingOutputs.removeFirst())
+            }
             renderReady.signalAll()
             threadToJoin = renderThread
             renderThread = null
@@ -446,8 +507,22 @@ private class DecoderRenderWorker(
                 if (stopped) null else pendingOutputs.removeFirst()
             } ?: break
 
-            renderOutput(item)
+            try {
+                renderOutput(item)
+            } finally {
+                renderLock.withLock { recycleLocked(item) }
+            }
         }
+    }
+
+    private fun recycleLocked(item: PendingDecoderOutput) {
+        if (freeOutputs.size < OUTPUT_POOL_CAP) {
+            freeOutputs.addLast(item)
+        }
+    }
+
+    private companion object {
+        const val OUTPUT_POOL_CAP = 16
     }
 }
 
@@ -456,6 +531,9 @@ private class DecoderInputQueue(
     private val clock: SessionClock
 ) {
     private val pendingInputs = ArrayDeque<PendingDecoderInput>(inputQueueCapacity)
+    private val freeInputs = ArrayDeque<PendingDecoderInput>(inputQueueCapacity * 2).apply {
+        repeat(inputQueueCapacity * 2) { addLast(PendingDecoderInput()) }
+    }
     private val availableInputIndices = ArrayDeque<Int>()
     private val timingRing = Array(TIMING_RING_SIZE) { InFlightTiming() }
     private var timingCursor = 0
@@ -478,6 +556,7 @@ private class DecoderInputQueue(
         slot.captureUs = frame.captureUs
         slot.receivedAtUs = receivedUs
         slot.dequeuedForDecodeUs = receivedUs
+        slot.isKeyframe = frame.isKeyframe
         return idx
     }
 
@@ -491,19 +570,26 @@ private class DecoderInputQueue(
     }
 
     fun enqueue(
-        input: PendingDecoderInput,
+        isConfig: Boolean,
+        ptsUs: Long,
+        flags: Int,
+        frame: ReceivedFrame?,
+        configBytes: ByteArray?,
+        timingSlotIndex: Int,
         codec: DecoderCodecAdapter?,
         generation: Int,
         onCodecFailure: (CodecFailure, Int) -> Unit
     ): Boolean {
+        val input = if (freeInputs.isNotEmpty()) freeInputs.removeLast() else PendingDecoderInput()
+        input.bind(isConfig, ptsUs, flags, frame, configBytes, timingSlotIndex)
         var droppedVideo = false
         if (pendingInputs.size >= inputQueueCapacity) {
             val evicted = evictOldestVideoInput()
             if (evicted != null) {
-                evicted.release()
+                recycleInput(evicted)
                 droppedVideo = true
             } else if (!input.isConfig) {
-                input.release()
+                recycleInput(input)
                 return true
             }
         }
@@ -527,9 +613,16 @@ private class DecoderInputQueue(
 
     fun clear() {
         while (pendingInputs.isNotEmpty()) {
-            pendingInputs.removeFirst().release()
+            recycleInput(pendingInputs.removeFirst())
         }
         availableInputIndices.clear()
+    }
+
+    private fun recycleInput(input: PendingDecoderInput) {
+        input.releaseAndClear()
+        if (freeInputs.size < inputQueueCapacity * 2) {
+            freeInputs.addLast(input)
+        }
     }
 
     private fun evictOldestVideoInput(): PendingDecoderInput? {
@@ -569,7 +662,7 @@ private class DecoderInputQueue(
         } catch (e: IllegalStateException) {
             onCodecFailure(CodecFailure(true, false, e.message ?: "queue", e), gen)
         } finally {
-            input.release()
+            recycleInput(input)
         }
     }
 
@@ -709,17 +802,15 @@ private class DecoderCodecLifecycle(
 
     fun enqueueConfigBytesLocked(csd: ByteArray) {
         inputQueue.enqueue(
-            PendingDecoderInput(
-                isConfig = true,
-                ptsUs = 0L,
-                flags = MediaCodec.BUFFER_FLAG_CODEC_CONFIG,
-                frame = null,
-                configBytes = csd,
-                timingSlotIndex = -1
-            ),
-            store.codec,
-            store.activeGeneration.get(),
-            onFailure
+            isConfig = true,
+            ptsUs = 0L,
+            flags = MediaCodec.BUFFER_FLAG_CODEC_CONFIG,
+            frame = null,
+            configBytes = csd,
+            timingSlotIndex = -1,
+            codec = store.codec,
+            generation = store.activeGeneration.get(),
+            onCodecFailure = onFailure
         )
     }
 
@@ -1043,16 +1134,14 @@ private class DecoderCore(
             val slotIdx = inputQueue.recordTimingStart(frame)
             val codecFlags = if (frame.isKeyframe) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0
             inputQueue.enqueue(
-                PendingDecoderInput(
-                    isConfig = false,
-                    ptsUs = frame.ptsUs,
-                    flags = codecFlags,
-                    frame = frame,
-                    configBytes = null,
-                    timingSlotIndex = slotIdx
-                ),
-                store.codec,
-                store.activeGeneration.get()
+                isConfig = false,
+                ptsUs = frame.ptsUs,
+                flags = codecFlags,
+                frame = frame,
+                configBytes = null,
+                timingSlotIndex = slotIdx,
+                codec = store.codec,
+                generation = store.activeGeneration.get()
             ) { failure, gen -> recovery?.schedule(failure, gen) }
         }
         if (shouldNotifyDrop) {
@@ -1164,7 +1253,8 @@ private class DecoderCore(
                     receivedAtUs = timing.receivedAtUs,
                     dequeuedForDecodeUs = timing.dequeuedForDecodeUs,
                     decodedAtUs = output.decodedAtUs,
-                    renderedAtUs = renderedAtUs
+                    renderedAtUs = renderedAtUs,
+                    isKeyframe = timing.isKeyframe
                 )
                 timing.receivedAtUs = 0L
             }
@@ -1201,14 +1291,12 @@ private class DecoderCore(
             }
             val generation = store.activeGeneration.get()
             renderWorker.enqueue(
-                PendingDecoderOutput(
-                    generation = generation,
-                    index = index,
-                    ptsUs = presentationTimeUs,
-                    flags = flags,
-                    size = size,
-                    decodedAtUs = renderWorker.nowMicros()
-                )
+                generation = generation,
+                index = index,
+                ptsUs = presentationTimeUs,
+                flags = flags,
+                size = size,
+                decodedAtUs = renderWorker.nowMicros()
             )
         }
 
