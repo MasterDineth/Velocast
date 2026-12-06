@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- Application launcher name for the old-phone companion app -->
     <string name="app_name">VeloCast Host</string>
-    <string name="host_subtitle">Rooted low-latency mirroring server</string>
 
     <!-- Checklist item title: Developer options enabled on the old phone -->
     <string name="checklist_dev_options_title">Developer options</string>
@@ -18,9 +18,9 @@
     <!-- Checklist item reason: explains why Wireless debugging is needed -->
     <string name="checklist_wireless_debugging_reason">Wireless debugging lets the viewer connect over Wi-Fi without touching this old phone.</string>
 
-    <!-- Checklist item title: ADB authorisation expiry disabled -->
+    <!-- Checklist item title: Authorisation expiry disabled -->
     <string name="checklist_no_auth_timeout_title">Keep viewer authorisation</string>
-    <!-- Checklist item reason: explains why the 7-day ADB authorisation timeout must be off -->
+    <!-- Checklist item reason: explains why the 7-day authorisation timeout must be off -->
     <string name="checklist_no_auth_timeout_reason">Turning off the 7-day debugging timeout prevents the viewer from losing access.</string>
 
     <!-- Checklist item title: Stay awake while charging enabled -->
@@ -28,19 +28,19 @@
     <!-- Checklist item reason: explains why stay-awake while plugged in is needed -->
     <string name="checklist_stay_awake_reason">Keeping the old phone awake while plugged in helps it stay reachable for rescue.</string>
 
-    <!-- Checklist item title: Battery optimisation exempted for VeloCast Host -->
+    <!-- Checklist item title: Battery optimisation exempted -->
     <string name="checklist_battery_opt_title">Unrestricted battery</string>
-    <!-- Checklist item reason: explains why battery optimisation must be off for the Host app -->
+    <!-- Checklist item reason: explains why battery optimisation must be off -->
     <string name="checklist_battery_opt_reason">Turning off battery optimisation stops the system from sleeping this app while waiting for the viewer.</string>
 
-    <!-- Checklist item title: Notifications allowed for VeloCast Host -->
+    <!-- Checklist item title: Notifications allowed -->
     <string name="checklist_notifications_title">Allow notifications</string>
     <!-- Checklist item reason: explains why notifications are needed -->
     <string name="checklist_notifications_reason">Notifications warn you when a required setting switches off and keep background readiness active.</string>
 
-    <!-- Checklist item title: WRITE_SECURE_SETTINGS permission granted to VeloCast Host -->
+    <!-- Checklist item title: WRITE_SECURE_SETTINGS permission granted -->
     <string name="checklist_secure_settings_title">Automatic setting repair</string>
-    <!-- Checklist item reason: explains why WRITE_SECURE_SETTINGS is needed -->
+    <!-- Checklist item reason: explains why automatic setting repair is needed -->
     <string name="checklist_secure_settings_reason">This permission lets the old phone turn wireless debugging back on after a restart.</string>
 
     <!-- Checklist item title: Boot receiver component enabled and ready -->
@@ -58,10 +58,10 @@
     <!-- Checklist item reason: explains why keeping the old phone on charge is recommended -->
     <string name="checklist_charging_state_reason">Keeping this old phone plugged in prevents the battery from draining during long standby.</string>
 
-    <!-- Checklist item title: Optional Shizuku or root launcher available -->
+    <!-- Checklist item title: Optional background launcher available -->
     <string name="checklist_optional_launcher_title">Optional background launcher</string>
-    <!-- Checklist item reason: explains optional Shizuku or root launcher support -->
-    <string name="checklist_optional_launcher_reason">Shizuku or root lets this old phone start mirroring on its own after a restart.</string>
+    <!-- Checklist item reason: explains optional background launcher support without technical terms -->
+    <string name="checklist_optional_launcher_reason">An optional background launcher in Advanced lets this old phone start mirroring after a restart.</string>
 
     <!-- Notification channel name for checklist regression alerts -->
     <string name="notif_channel_regression_name">Readiness alerts</string>
@@ -73,6 +73,8 @@
     <string name="notif_regression_single_body">%1$s switched off. %2$s</string>
     <!-- Notification body when multiple checklist items regress; %1$d is count, %2$s is first item title -->
     <string name="notif_regression_multi_body">%1$d required settings switched off, starting with %2$s.</string>
+    <!-- Notification action button opening Prepare checklist for a regressed setting -->
+    <string name="notif_regression_action_fix">Fix now</string>
 
     <!-- Notification channel name for persistent keep-alive foreground service -->
     <string name="notif_channel_keepalive_name">Old phone keep-alive</string>
@@ -93,24 +95,224 @@
     <!-- Keep-alive notification title when a required checklist item needs attention -->
     <string name="keepalive_title_attention">Old phone needs attention</string>
     <!-- Keep-alive notification body when a required checklist item needs attention -->
-    <string name="keepalive_body_attention">Open this app on the old phone to check why rescue readiness paused.</string>
+    <string name="keepalive_body_attention">Open Prepare on this old phone to fix the setting that switched off.</string>
+    <!-- Keep-alive notification action button opening Status screen -->
+    <string name="keepalive_action_open_status">Open status</string>
+    <!-- Keep-alive notification action button opening Prepare screen when attention is needed -->
+    <string name="keepalive_action_fix_now">Fix now</string>
     <!-- Action button on the keep-alive notification to stop the foreground service -->
     <string name="keepalive_action_stop">Stop keep-alive</string>
 
-    <!-- Section header for optional Shizuku launcher card on Host home -->
-    <string name="shizuku_section_header">OPTIONAL SHIZUKU LAUNCHER</string>
+    <!-- Bottom navigation tab label for Status screen -->
+    <string name="host_nav_tab_status">Status</string>
+    <!-- Bottom navigation tab label for Prepare checklist screen -->
+    <string name="host_nav_tab_prepare">Prepare</string>
+    <!-- Bottom navigation tab label for Advanced screen -->
+    <string name="host_nav_tab_advanced">Advanced</string>
+
+    <!-- First run top title -->
+    <string name="first_run_title">Prepare this old phone</string>
+    <!-- First run prominent warning banner reminding user to finish Prepare before screen damage -->
+    <string name="first_run_warning">Finish Prepare while the screen still works so your viewer can rescue this old phone later.</string>
+    <!-- First run card 1 title -->
+    <string name="first_run_card1_title">Turn on rescue settings once</string>
+    <!-- First run card 1 body -->
+    <string name="first_run_card1_body">Prepare checks each system toggle on this old phone and guides you straight to the right page.</string>
+    <!-- First run card 2 title -->
+    <string name="first_run_card2_title">Pair your viewer</string>
+    <!-- First run card 2 body -->
+    <string name="first_run_card2_body">Connect your viewer on the same Wi-Fi network using the QR code or 6-digit pairing code.</string>
+    <!-- First run card 3 title -->
+    <string name="first_run_card3_title">Stay reachable</string>
+    <!-- First run card 3 body -->
+    <string name="first_run_card3_body">Keep this old phone plugged in to stay ready and get an alert if a setting ever turns off.</string>
+    <!-- First run button to advance to next card -->
+    <string name="first_run_next">Next</string>
+    <!-- First run button to skip intro and open Prepare -->
+    <string name="first_run_skip">Skip</string>
+    <!-- First run primary button on final card -->
+    <string name="first_run_start">Start</string>
+
+    <!-- Prepare checklist hub screen title -->
+    <string name="prepare_title">Prepare this old phone</string>
+    <!-- Prepare checklist hub subtitle -->
+    <string name="prepare_subtitle">Complete every required item while the screen still works.</string>
+    <!-- Prepare checklist progress label; %1$d is done count, %2$d is total required count -->
+    <string name="prepare_progress_summary">%1$d of %2$d required items ready</string>
+    <!-- Prepare checklist completion banner when all required items are ready -->
+    <string name="prepare_all_ready_banner">All required settings are ready for rescue.</string>
+    <!-- Prepare checklist primary button fixing the next incomplete required item -->
+    <string name="prepare_fix_next_button">Fix next item</string>
+    <!-- Prepare checklist primary button when all required items are done -->
+    <string name="prepare_done_button">View status</string>
+    <!-- Prepare checklist button opening Pairing helper -->
+    <string name="prepare_pair_viewer_button">Pair a viewer</string>
+    <!-- Prepare checklist row action label for items that can be fixed -->
+    <string name="prepare_item_action_fix">Fix</string>
+    <!-- Prepare checklist row action label for items that need Settings -->
+    <string name="prepare_item_action_open_settings">Open Settings</string>
+    <!-- Prepare checklist row action label for optional Advanced configuration -->
+    <string name="prepare_item_action_open_advanced">Open Advanced</string>
+    <!-- Prepare checklist row action label for pairing with the viewer -->
+    <string name="prepare_item_action_pair">Pair viewer</string>
+    <!-- Prepare checklist feedback when an automatic fix succeeds -->
+    <string name="prepare_fix_applied">Setting updated and verified.</string>
+    <!-- Prepare checklist feedback when settings app could not be opened -->
+    <string name="prepare_settings_unavailable">Could not open Settings on this old phone. Open Settings manually.</string>
+    <!-- Prepare checklist fix instructions for Developer options -->
+    <string name="prepare_fix_dev_options">Open About phone and tap Build number 7 times to turn on Developer options.</string>
+    <!-- Prepare checklist fix instructions for USB debugging -->
+    <string name="prepare_fix_usb_debugging">Open Developer options and turn on USB debugging.</string>
+    <!-- Prepare checklist fix instructions for Wireless debugging -->
+    <string name="prepare_fix_wireless_debugging">Open Developer options and turn on Wireless debugging.</string>
+    <!-- Prepare checklist fix instructions for 7-day timeout -->
+    <string name="prepare_fix_no_auth_timeout">Open Developer options and turn on Disable debugging authorisation timeout.</string>
+    <!-- Prepare checklist fix instructions for Stay awake -->
+    <string name="prepare_fix_stay_awake">Open Developer options and turn on Stay awake while charging.</string>
+    <!-- Prepare checklist fix instructions for Battery optimisation -->
+    <string name="prepare_fix_battery_opt">Set battery usage for VeloCast to Unrestricted in Settings.</string>
+    <!-- Prepare checklist fix instructions for Notifications -->
+    <string name="prepare_fix_notifications">Turn on notifications so this old phone can alert you if a setting turns off.</string>
+    <!-- Prepare checklist fix instructions for automatic setting repair -->
+    <string name="prepare_fix_secure_settings">Connect your viewer once during pairing so Prepare can enable automatic repair.</string>
+    <!-- Prepare checklist fix instructions for Start after restart -->
+    <string name="prepare_fix_boot_receiver">Allow VeloCast to run at startup in App info.</string>
+    <!-- Prepare checklist fix instructions for Wi-Fi connected -->
+    <string name="prepare_fix_wifi">Join the same Wi-Fi network as your viewer.</string>
+    <!-- Prepare checklist fix instructions for Charging state -->
+    <string name="prepare_fix_charging">Plug this old phone into a charger for reliable standby.</string>
+    <!-- Prepare checklist fix instructions for Optional background launcher -->
+    <string name="prepare_fix_optional_launcher">Open Advanced to choose an optional background start method.</string>
+
+    <!-- Pairing helper screen title -->
+    <string name="pairing_title">Pair your viewer</string>
+    <!-- Pairing helper subtitle -->
+    <string name="pairing_subtitle">Follow these steps on this old phone while your viewer is ready nearby.</string>
+    <!-- Pairing helper step 1 title -->
+    <string name="pairing_step1_title">Open Wireless debugging</string>
+    <!-- Pairing helper step 1 body -->
+    <string name="pairing_step1_body">Tap the button below, turn on Wireless debugging, and tap it to see pairing options.</string>
+    <!-- Pairing helper step 2 title -->
+    <string name="pairing_step2_title">Share the 6-digit code or scan</string>
+    <!-- Pairing helper step 2 body -->
+    <string name="pairing_step2_body">Choose Pair device with pairing code to show the 6-digit code and port, or scan the QR code shown on your viewer.</string>
+    <!-- Pairing helper step 3 title -->
+    <string name="pairing_step3_title">Wait for confirmation</string>
+    <!-- Pairing helper step 3 body -->
+    <string name="pairing_step3_body">This screen advances automatically as soon as your viewer finishes pairing.</string>
+    <!-- Pairing helper primary button opening Developer options / Wireless debugging -->
+    <string name="pairing_open_wireless_debugging">Open Wireless debugging</string>
+    <!-- Pairing helper live status chip while waiting for viewer -->
+    <string name="pairing_waiting_status">Waiting for your viewer to pair…</string>
+    <!-- Pairing helper status when pairing is already complete -->
+    <string name="pairing_completed_status">Viewer paired successfully.</string>
+    <!-- Pairing helper Wi-Fi warning when Wi-Fi is disconnected -->
+    <string name="pairing_wifi_missing">Wi-Fi is disconnected. Join the same Wi-Fi network as your viewer first.</string>
+    <!-- Pairing helper fallback action to continue manually -->
+    <string name="pairing_done_button">Back to Prepare</string>
+
+    <!-- Status home screen title -->
+    <string name="status_title">Rescue status</string>
+    <!-- Status home card title when old phone is ready -->
+    <string name="status_ready_title">Ready for rescue</string>
+    <!-- Status home card body when old phone is ready -->
+    <string name="status_ready_body">Your viewer can connect and mirror this old phone when needed.</string>
+    <!-- Status home card title when a viewer is currently streaming -->
+    <string name="status_streaming_title">Mirroring to viewer</string>
+    <!-- Status home card body when a viewer is currently streaming -->
+    <string name="status_streaming_body">A viewer is connected right now.</string>
+    <!-- Status home card title when one or more items need attention -->
+    <string name="status_attention_title">Needs attention</string>
+    <!-- Status home card body when items need attention -->
+    <string name="status_attention_body">One or more rescue settings switched off. Fix them while the screen works.</string>
+    <!-- Status home card title before first evaluation completes -->
+    <string name="status_unknown_title">Checking rescue settings</string>
+    <!-- Status home card body before first evaluation completes -->
+    <string name="status_unknown_body">Review Prepare to confirm every setting is ready.</string>
+    <!-- Status home button on Needs attention card -->
+    <string name="status_fix_button">Fix</string>
+    <!-- Status home button to open Prepare checklist -->
+    <string name="status_open_prepare">Review Prepare</string>
+    <!-- Status home button to refresh checks -->
+    <string name="status_refresh_button">Refresh status</string>
+    <!-- Status home connection details card title -->
+    <string name="status_connection_card_title">Connection details</string>
+    <!-- Status home address row label -->
+    <string name="status_label_address">Address</string>
+    <!-- Status home address fallback when Wi-Fi is off -->
+    <string name="status_address_unavailable">Not connected to Wi-Fi</string>
+    <!-- Status home button copying address; TalkBack description -->
+    <string name="status_copy_address">Copy address</string>
+    <!-- Status home toast/snackbar after copying address -->
+    <string name="status_address_copied">Copied address to clipboard.</string>
+    <!-- Status home connection method row label -->
+    <string name="status_label_method">Connection method</string>
+    <!-- Status home plain-language label for standard wireless/cable mode -->
+    <string name="status_method_standard">Standard wireless or cable</string>
+    <!-- Status home plain-language label for background start mode -->
+    <string name="status_method_background">Background start after restart</string>
+    <!-- Status home plain-language label for elevated mode -->
+    <string name="status_method_elevated">Elevated start after restart</string>
+    <!-- Status home last session row label -->
+    <string name="status_label_last_session">Last viewer session</string>
+    <!-- Status home value when no session has connected yet -->
+    <string name="status_last_session_none">No session yet</string>
+    <!-- Status home battery row label -->
+    <string name="status_label_battery">Battery and power</string>
+    <!-- Status home battery formatted value when charging; %1$d is percent -->
+    <string name="status_battery_charging">%1$d%% · Plugged in</string>
+    <!-- Status home battery formatted value when on battery; %1$d is percent -->
+    <string name="status_battery_unplugged">%1$d%% · On battery</string>
+    <!-- Status home battery fallback when percentage is unknown -->
+    <string name="status_battery_unknown">Battery level unavailable</string>
+    <!-- Status home settings section header -->
+    <string name="status_toggles_header">Standby behaviour</string>
+    <!-- Status home toggle title for starting after reboot -->
+    <string name="status_toggle_start_after_reboot">Start after reboot</string>
+    <!-- Status home toggle supporting text for starting after reboot -->
+    <string name="status_toggle_start_after_reboot_desc">Restore reachability automatically once this old phone restarts.</string>
+    <!-- Status home toggle title for keeping screen awake while charging -->
+    <string name="status_toggle_keep_awake">Keep awake while charging</string>
+    <!-- Status home toggle supporting text for keep awake -->
+    <string name="status_toggle_keep_awake_desc">Keep the screen awake on charge so rescue connections respond faster.</string>
+    <!-- Status home feedback when reboot recovery state updates -->
+    <string name="status_reboot_updated">Updated start after reboot.</string>
+    <!-- Status home row opening Advanced settings -->
+    <string name="status_open_advanced">Advanced launch &amp; viewers</string>
+
+    <!-- Advanced screen title -->
+    <string name="advanced_title">Advanced</string>
+    <!-- Advanced launch method section title -->
+    <string name="advanced_launch_method_title">Launch method</string>
+    <!-- Advanced launch method section supporting description -->
+    <string name="advanced_launch_method_desc">Choose how the mirror service starts on this old phone.</string>
+    <!-- Advanced radio option title for ADB -->
+    <string name="advanced_method_adb_title">ADB (Default)</string>
+    <!-- Advanced radio option supporting text for ADB -->
+    <string name="advanced_method_adb_desc">The viewer starts the mirror service over Wireless debugging or a USB cable.</string>
+    <!-- Advanced radio option title for Shizuku with Optional badge text -->
+    <string name="advanced_method_shizuku_title">Shizuku (Optional)</string>
+    <!-- Advanced radio option supporting text for Shizuku -->
+    <string name="advanced_method_shizuku_desc">Starts the mirror service in the background and advertises over the local network.</string>
+    <!-- Advanced radio option title for Root with Optional and Advanced badges -->
+    <string name="advanced_method_root_title">Root (Optional · Advanced)</string>
+    <!-- Advanced radio option supporting text for Root -->
+    <string name="advanced_method_root_desc">Uses Magisk root access for supervised boot auto-start.</string>
+
+    <!-- Section header for optional Shizuku launcher card inside Advanced -->
+    <string name="shizuku_section_header">Shizuku (Optional)</string>
     <!-- Shizuku status label when Shizuku is not installed -->
     <string name="shizuku_state_not_installed">Not installed</string>
     <!-- Exact next action when Shizuku is not installed -->
-    <string name="shizuku_action_hint_not_installed">Next: Install Shizuku to allow hands-free server start after reboot. ADB Wi-Fi and USB OTG still work without Shizuku.</string>
+    <string name="shizuku_action_hint_not_installed">Install Shizuku to allow hands-free server start after reboot. ADB Wi-Fi and USB OTG still work without Shizuku.</string>
     <!-- Shizuku status label when installed but service is stopped -->
     <string name="shizuku_state_not_running">Installed, not running</string>
     <!-- Exact next action when Shizuku is installed but not running -->
-    <string name="shizuku_action_hint_not_running">Next: Open Shizuku and start it via Wireless debugging. ADB routes remain available.</string>
+    <string name="shizuku_action_hint_not_running">Open Shizuku and start it via Wireless debugging. ADB routes remain available.</string>
     <!-- Shizuku status label when Shizuku binder is up but permission is missing -->
     <string name="shizuku_state_permission_needed">Permission needed</string>
     <!-- Exact next action when Shizuku permission is needed -->
-    <string name="shizuku_action_hint_permission_needed">Next: Grant VeloCast Host permission in Shizuku so it can launch the mirror server as shell.</string>
+    <string name="shizuku_action_hint_permission_needed">Grant VeloCast permission in Shizuku so it can launch the mirror server as shell.</string>
     <!-- Shizuku status label when ready and idle -->
     <string name="shizuku_state_ready">Ready (uid shell)</string>
     <!-- Exact next action when Shizuku is ready -->
@@ -118,42 +320,42 @@
     <!-- Shizuku status label when server is running via Shizuku; %1$d is TCP port -->
     <string name="shizuku_state_running_port">Running via Shizuku on port %1$d</string>
     <!-- mDNS advertisement suffix shown when _velocast._tcp is active -->
-    <string name="shizuku_mdns_advertising_suffix"> • Advertising _velocast._tcp</string>
+    <string name="shizuku_mdns_advertising_suffix"> · Advertising _velocast._tcp</string>
     <!-- Button label to open Shizuku download page when not installed -->
     <string name="shizuku_btn_install">Install Shizuku</string>
     <!-- Button label to open Shizuku app when installed but stopped -->
     <string name="shizuku_btn_open">Open Shizuku</string>
     <!-- Button label to request Shizuku permission -->
-    <string name="shizuku_btn_grant_permission">Grant Permission</string>
+    <string name="shizuku_btn_grant_permission">Grant permission</string>
     <!-- Button label to start the mirror server via Shizuku -->
     <string name="shizuku_btn_start_server">Start via Shizuku</string>
     <!-- Button label to stop the Shizuku-managed mirror server -->
     <string name="shizuku_btn_stop_server">Stop Shizuku</string>
     <!-- Button label opening in-app Shizuku and start-on-boot guidance -->
-    <string name="shizuku_btn_guidance">Shizuku &amp; Boot Guide</string>
+    <string name="shizuku_btn_guidance">Shizuku &amp; boot guide</string>
     <!-- Dialog title for in-app Shizuku guidance -->
     <string name="shizuku_guide_dialog_title">Shizuku &amp; Start-on-Boot Guide</string>
     <!-- Dialog body explaining Shizuku setup, community start-on-boot forks, Wi-Fi/unlock limits, and ADB independence -->
-    <string name="shizuku_guide_dialog_body">1. Standard Shizuku: install Shizuku, enable Wireless debugging, and tap Start in Shizuku. On non-rooted phones standard Shizuku stops on reboot.\n\n2. Start-on-boot forks: community Shizuku forks can auto-start after reboot once Wi-Fi connects (and after first screen unlock if a PIN/pattern is set). VeloCast Host waits for the Shizuku binder with back-off after boot and starts mirroring automatically.\n\n3. ADB always works: missing or stopped Shizuku never blocks ADB over Wi-Fi or USB OTG from the viewer.</string>
+    <string name="shizuku_guide_dialog_body">1. Standard Shizuku: install Shizuku, enable Wireless debugging, and tap Start in Shizuku. On non-rooted phones standard Shizuku stops on reboot.\n\n2. Start-on-boot forks: community Shizuku forks can auto-start after reboot once Wi-Fi connects (and after first screen unlock if a PIN or pattern is set). VeloCast waits for the Shizuku binder with back-off after boot and starts mirroring automatically.\n\n3. ADB always works: missing or stopped Shizuku never blocks ADB over Wi-Fi or USB OTG from the viewer.</string>
     <!-- Dialog positive button opening the official Shizuku setup guide -->
-    <string name="shizuku_guide_open_setup">Setup Guide</string>
+    <string name="shizuku_guide_open_setup">Setup guide</string>
     <!-- Dialog neutral button opening the Shizuku download page -->
-    <string name="shizuku_guide_open_download">Download Page</string>
+    <string name="shizuku_guide_open_download">Download page</string>
     <!-- Dialog negative button closing the Shizuku guidance dialog -->
     <string name="shizuku_guide_close">Close</string>
-    <!-- Toast shown when pairing secret has not been provisioned yet -->
-    <string name="shizuku_missing_pairing_secret">Pair this phone from the VeloCast viewer first so a pairing secret is stored in Keystore.</string>
-    <!-- Toast shown when no browser app can open a guidance URL -->
+    <!-- Feedback shown when pairing secret has not been provisioned yet -->
+    <string name="shizuku_missing_pairing_secret">Pair a viewer first so a pairing secret is stored in Keystore.</string>
+    <!-- Feedback shown when no browser app can open a guidance URL -->
     <string name="shizuku_no_browser">No browser available to open guidance link.</string>
     <!-- Boot recovery summary when no boot attempt has run yet -->
     <string name="boot_status_empty">Boot recovery: no post-reboot run recorded yet.</string>
     <!-- Boot recovery summary line; %1$s phase, %2$s launcher result, %3$s detail -->
-    <string name="boot_status_summary">Boot recovery: %1$s • Launcher: %2$s (%3$s)</string>
+    <string name="boot_status_summary">Boot recovery: %1$s · Launcher: %2$s (%3$s)</string>
 
     <!-- Badge labelling the root launcher as optional and advanced -->
-    <string name="root_badge_optional_advanced">Optional • Advanced</string>
+    <string name="root_badge_optional_advanced">Optional · Advanced</string>
     <!-- Security warning displayed whenever root mode is available or shown -->
-    <string name="root_security_warning">Warning: Root mode runs capture and input injection as uid 0. Prefer ADB or Shizuku unless you specifically need Magisk boot auto-start.</string>
+    <string name="root_security_warning">Security notice: Root mode runs capture and input injection as uid 0. Prefer ADB or Shizuku unless you specifically need Magisk boot auto-start.</string>
     <!-- Root supervisor idle state -->
     <string name="root_supervisor_idle">Root supervisor: idle</string>
     <!-- Root supervisor starting state; %1$d is attempt count -->
@@ -166,4 +368,59 @@
     <string name="root_supervisor_crash_loop">Root supervisor stopped: %1$s</string>
     <!-- Root supervisor failed state; %1$s is failure reason -->
     <string name="root_supervisor_failed">Root supervisor error: %1$s</string>
+    <!-- Button to verify Magisk root access -->
+    <string name="advanced_root_verify">Check root access</string>
+    <!-- Button to start the mirror service using root -->
+    <string name="advanced_root_start">Start root server</string>
+    <!-- Button to stop the root-managed mirror service -->
+    <string name="advanced_root_stop">Stop root server</string>
+    <!-- Toggle label for Magisk service.d boot auto-start -->
+    <string name="advanced_root_autostart_title">Magisk boot auto-start</string>
+    <!-- Toggle supporting text for Magisk service.d boot auto-start -->
+    <string name="advanced_root_autostart_desc">Install a one-shot Magisk service.d boot script in /data/adb/velocast.</string>
+
+    <!-- Advanced Paired viewers section title -->
+    <string name="advanced_paired_viewers_title">Paired viewers</string>
+    <!-- Paired viewers status when a viewer pairing secret is active -->
+    <string name="advanced_paired_active">Viewer pairing key stored in hardware Keystore.</string>
+    <!-- Paired viewers status when no viewer is paired yet -->
+    <string name="advanced_paired_none">No viewer paired yet.</string>
+    <!-- Paired viewers device identifier line; %1$s is truncated device ID -->
+    <string name="advanced_device_id">Old phone ID: %1$s</string>
+    <!-- Button revoking stored viewer pairing trust -->
+    <string name="advanced_revoke_button">Revoke</string>
+    <!-- Revoke confirmation dialog title -->
+    <string name="advanced_revoke_dialog_title">Revoke paired viewer access?</string>
+    <!-- Revoke confirmation dialog warning -->
+    <string name="advanced_revoke_dialog_body">This deletes the stored pairing secret on this old phone. Your viewer will not be able to connect again until you pair while the screen works.</string>
+    <!-- Revoke confirmation dialog confirm verb -->
+    <string name="advanced_revoke_confirm">Revoke access</string>
+    <!-- Feedback shown after revoking paired viewer secret -->
+    <string name="advanced_revoked_message">Paired viewer access revoked.</string>
+
+    <!-- Advanced logs and diagnostics section title -->
+    <string name="advanced_diagnostics_title">Logs and diagnostics</string>
+    <!-- Advanced diagnostics clear logs button -->
+    <string name="advanced_clear_logs">Clear logs</string>
+    <!-- Advanced diagnostics clipboard label -->
+    <string name="advanced_diagnostics_clip_label">VeloCast Old Phone Diagnostics</string>
+    <!-- Feedback shown after copying redacted diagnostics -->
+    <string name="advanced_diagnostics_copied">Redacted diagnostics copied.</string>
+    <!-- Feedback shown after clearing logs -->
+    <string name="advanced_logs_cleared">Logs cleared.</string>
+
+    <!-- Advanced reset section title -->
+    <string name="advanced_reset_title">Reset this old phone setup</string>
+    <!-- Advanced reset card description -->
+    <string name="advanced_reset_desc">Removes stored pairing keys, resets preferences, and stops background keep-alive.</string>
+    <!-- Advanced reset button -->
+    <string name="advanced_reset_button">Reset</string>
+    <!-- Reset confirmation dialog title -->
+    <string name="advanced_reset_dialog_title">Reset all VeloCast setup?</string>
+    <!-- Reset confirmation dialog plain-language warning -->
+    <string name="advanced_reset_dialog_body">This removes paired viewer keys, clears saved status, stops keep-alive, and restarts Prepare from the beginning. Your viewer will lose access until you set up again.</string>
+    <!-- Reset confirmation dialog confirm button -->
+    <string name="advanced_reset_confirm">Reset everything</string>
+    <!-- Generic cancel button for confirmation dialogs -->
+    <string name="dialog_cancel">Cancel</string>
 </resources>

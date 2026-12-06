@@ -1,0 +1,44 @@
+package com.mastersoft.velocast.host
+
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.core.content.edit
+
+/**
+ * UI-level Host preferences persisted across app restarts (`S14`).
+ * Never stores secrets or PINs.
+ */
+class HostPreferences(private val prefs: SharedPreferences) {
+    constructor(context: Context) : this(
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    )
+
+    var firstRunCompleted: Boolean
+        get() = prefs.getBoolean(KEY_FIRST_RUN_COMPLETED, false)
+        set(value) {
+            prefs.edit { putBoolean(KEY_FIRST_RUN_COMPLETED, value) }
+        }
+
+    var pairedAtEpochMs: Long?
+        get() = prefs.getLong(KEY_PAIRED_AT_MS, MISSING_LONG).takeIf { it != MISSING_LONG }
+        set(value) {
+            prefs.edit {
+                if (value == null) {
+                    remove(KEY_PAIRED_AT_MS)
+                } else {
+                    putLong(KEY_PAIRED_AT_MS, value)
+                }
+            }
+        }
+
+    fun clearAll() {
+        prefs.edit { clear() }
+    }
+
+    companion object {
+        const val PREFS_NAME = "velocast_host_ui_prefs"
+        private const val KEY_FIRST_RUN_COMPLETED = "first_run_completed"
+        private const val KEY_PAIRED_AT_MS = "paired_at_epoch_ms"
+        private const val MISSING_LONG = -1L
+    }
+}

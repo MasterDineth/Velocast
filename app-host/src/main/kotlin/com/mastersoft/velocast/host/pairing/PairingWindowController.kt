@@ -1,6 +1,9 @@
 package com.mastersoft.velocast.host.pairing
 
 import android.os.SystemClock
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * Tracks whether the user explicitly opened a pairing window on the old phone (`S08B`).
@@ -13,6 +16,8 @@ class PairingWindowController(
 ) {
     private val lock = Any()
     private var openUntilElapsedMs: Long = CLOSED_SENTINEL
+    private val _pairingCompletedCount = MutableStateFlow(0L)
+    val pairingCompletedCount: StateFlow<Long> = _pairingCompletedCount.asStateFlow()
 
     fun openWindow(durationMs: Long = DEFAULT_WINDOW_DURATION_MS) {
         require(durationMs > 0L) { "durationMs must be positive" }
@@ -24,6 +29,13 @@ class PairingWindowController(
     fun closeWindow() {
         synchronized(lock) {
             openUntilElapsedMs = CLOSED_SENTINEL
+        }
+    }
+
+    fun markPairingCompleted() {
+        synchronized(lock) {
+            openUntilElapsedMs = CLOSED_SENTINEL
+            _pairingCompletedCount.value += 1L
         }
     }
 

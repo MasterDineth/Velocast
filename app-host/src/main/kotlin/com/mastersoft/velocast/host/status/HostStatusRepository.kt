@@ -279,14 +279,18 @@ object HostAppServices {
     }
 
     fun statusRepository(context: Context): HostStatusRepository =
-        repository ?: synchronized(lock) {
-            repository ?: HostStatusRepository.createDefault(
-                context = context,
-                bootStatusStore = bootStatusStore(context),
-                shizukuLauncher = shizukuLauncher(context),
-                rootLauncher = rootLauncher(context)
-            ).also { repository = it }
-        }
+        HostTestOverrides.statusRepository
+            ?: repository
+            ?: synchronized(lock) {
+                HostTestOverrides.statusRepository
+                    ?: repository
+                    ?: HostStatusRepository.createDefault(
+                        context = context,
+                        bootStatusStore = bootStatusStore(context),
+                        shizukuLauncher = shizukuLauncher(context),
+                        rootLauncher = rootLauncher(context)
+                    ).also { repository = it }
+            }
 
     fun bootCoordinator(context: Context): BootRecoveryCoordinator =
         coordinator ?: synchronized(lock) {
@@ -376,5 +380,15 @@ object HostAppServices {
                 }
             }
         )
+    }
+}
+
+/** Test-only overrides for injecting a fake [HostStatusRepository] into [HostAppServices]. */
+object HostTestOverrides {
+    @Volatile
+    var statusRepository: HostStatusRepository? = null
+
+    fun reset() {
+        statusRepository = null
     }
 }

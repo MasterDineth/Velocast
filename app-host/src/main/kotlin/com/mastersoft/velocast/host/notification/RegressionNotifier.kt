@@ -13,9 +13,9 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
-import com.mastersoft.velocast.host.HostMainActivity
 import com.mastersoft.velocast.host.R
 import com.mastersoft.velocast.host.checklist.ChecklistItemId
+import com.mastersoft.velocast.host.ui.navigation.HostNavigationContract
 
 /** Posts or clears alerts when a previously satisfied checklist prerequisite regresses. */
 interface RegressionNotifier {
@@ -83,13 +83,25 @@ class AndroidRegressionNotifier(
             appContext.getString(R.string.notif_regression_multi_body, ordered.size, primaryTitle)
         }
 
-        val launchIntent = Intent(appContext, HostMainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-        }
+        val launchIntent = HostNavigationContract.createLaunchIntent(
+            context = appContext,
+            targetScreen = HostNavigationContract.TARGET_PREPARE,
+            focusItemId = primaryId.storageKey
+        )
         val contentIntent = PendingIntent.getActivity(
             appContext,
             REQUEST_CODE_OPEN_HOST,
             launchIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val fixActionIntent = PendingIntent.getActivity(
+            appContext,
+            REQUEST_CODE_FIX_REGRESSION,
+            HostNavigationContract.createLaunchIntent(
+                context = appContext,
+                targetScreen = HostNavigationContract.TARGET_PREPARE,
+                focusItemId = primaryId.storageKey
+            ),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
@@ -101,6 +113,11 @@ class AndroidRegressionNotifier(
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
             .setContentIntent(contentIntent)
+            .addAction(
+                0,
+                appContext.getString(R.string.notif_regression_action_fix),
+                fixActionIntent
+            )
             .setAutoCancel(true)
             .setOnlyAlertOnce(newlyRegressed.isEmpty())
             .build()
@@ -138,6 +155,7 @@ class AndroidRegressionNotifier(
         const val CHANNEL_ID = "velocast_host_regression"
         const val NOTIFICATION_ID = 1001
         private const val REQUEST_CODE_OPEN_HOST = 1001
+        private const val REQUEST_CODE_FIX_REGRESSION = 1007
         private const val TAG = "RegressionNotifier"
     }
 }
