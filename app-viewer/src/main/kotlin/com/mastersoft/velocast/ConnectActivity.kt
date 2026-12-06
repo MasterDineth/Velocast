@@ -139,6 +139,7 @@ class ConnectActivity : AppCompatActivity() {
     }
 
     private fun copyDiagnosticsToClipboard(app: VeloCastViewerApplication): String {
+        app.diagnosticsTracker.refreshSnapshot()
         val snapshot = app.diagnosticsTracker.snapshot.value
         val report = DiagnosticsExporter.formatReport(
             snapshot = snapshot,

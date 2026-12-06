@@ -5,6 +5,8 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mastersoft.velocast.R
+import com.mastersoft.velocast.client.SessionError
+import com.mastersoft.velocast.designsystem.components.LogLevel
 import com.mastersoft.velocast.launcher.adb.AdbClientException
 import com.mastersoft.velocast.launcher.adb.AdbFailure
 import com.mastersoft.velocast.launcher.adb.AdbUsbState
@@ -30,6 +32,7 @@ private const val PAIRING_CODE_LENGTH = 6
 private const val MIN_PORT = 1
 private const val MAX_PORT = 65535
 private const val STOP_TIMEOUT_MS = 5_000L
+private const val DIAGNOSTICS_CATEGORY_PAIRING = "PAIRING"
 
 /** Immutable UI state for the Add Old Phone 3-option pairing wizard (`S13A`). */
 @Immutable
@@ -76,7 +79,13 @@ private data class AddDeviceDraftState(
 class AddDeviceViewModel(
     private val pairingGateway: ViewerPairingGateway,
     initialOption: PairingOption = PairingOption.QR,
-    private val copyDiagnostics: () -> Unit = {}
+    private val copyDiagnostics: () -> Unit = {},
+    private val recordDiagnosticEvent: (
+        category: String,
+        message: String,
+        level: LogLevel,
+        error: SessionError?
+    ) -> Unit = { _, _, _, _ -> }
 ) : ViewModel() {
     private val draft = MutableStateFlow(AddDeviceDraftState(selectedOption = initialOption))
     private val eventChannel = Channel<AddDeviceEvent>(Channel.BUFFERED)
@@ -151,24 +160,35 @@ class AddDeviceViewModel(
                 error = null
             )
         }
+        recordDiagnosticEvent(
+            DIAGNOSTICS_CATEGORY_PAIRING,
+            "Starting Wireless Debugging QR pairing",
+            LogLevel.Info,
+            null
+        )
         activePairingJob = viewModelScope.launch {
             runCatching {
                 pairingGateway.pairWithQr { payload ->
                     draft.update { it.copy(qrPayloadText = payload.encode()) }
+                    recordDiagnosticEvent(
+                        DIAGNOSTICS_CATEGORY_PAIRING,
+                        "QR pairing payload ready; waiting for mDNS service",
+                        LogLevel.Info,
+                        null
+                    )
                 }
             }.onSuccess { device ->
+                recordDiagnosticEvent(
+                    DIAGNOSTICS_CATEGORY_PAIRING,
+                    "QR pairing succeeded for ${device.displayName}",
+                    LogLevel.Info,
+                    null
+                )
                 draft.update { it.copy(isListeningQr = false, isBusy = false) }
                 eventChannel.send(AddDeviceEvent.NavigateToPrepareCheck(device.id))
             }.onFailure { throwable ->
                 if (throwable is kotlinx.coroutines.CancellationException) throw throwable
-                draft.update {
-                    it.copy(
-                        currentStep = 1,
-                        isListeningQr = false,
-                        isBusy = false,
-                        error = throwable.toAddDeviceError()
-                    )
-                }
+                recordPairingFailure("QR pairing", throwable)
             }
         }
     }
@@ -200,22 +220,27 @@ class AddDeviceViewModel(
         val validPort = port ?: return
         activePairingJob?.cancel()
         draft.update { it.copy(currentStep = 2, isBusy = true, error = null) }
+        recordDiagnosticEvent(
+            DIAGNOSTICS_CATEGORY_PAIRING,
+            "Starting 6-digit code pairing with $host:$validPort",
+            LogLevel.Info,
+            null
+        )
         activePairingJob = viewModelScope.launch {
             runCatching {
                 pairingGateway.pairWithCode(host = host, port = validPort, code = code)
             }.onSuccess { device ->
+                recordDiagnosticEvent(
+                    DIAGNOSTICS_CATEGORY_PAIRING,
+                    "6-digit code pairing succeeded for ${device.displayName}",
+                    LogLevel.Info,
+                    null
+                )
                 draft.update { it.copy(isBusy = false) }
                 eventChannel.send(AddDeviceEvent.NavigateToPrepareCheck(device.id))
             }.onFailure { throwable ->
                 if (throwable is kotlinx.coroutines.CancellationException) throw throwable
-                draft.update {
-                    it.copy(
-                        currentStep = 1,
-                        isListeningQr = false,
-                        isBusy = false,
-                        error = throwable.toAddDeviceError()
-                    )
-                }
+                recordPairingFailure("6-digit code pairing ($host:$validPort)", throwable)
             }
         }
     }
@@ -223,19 +248,18 @@ class AddDeviceViewModel(
     fun requestUsbPermission() {
         activePairingJob?.cancel()
         draft.update { it.copy(currentStep = 2, isBusy = true, error = null) }
+        recordDiagnosticEvent(
+            DIAGNOSTICS_CATEGORY_PAIRING,
+            "Requesting USB OTG ADB permission",
+            LogLevel.Info,
+            null
+        )
         activePairingJob = viewModelScope.launch {
             runCatching { pairingGateway.requestUsbPermission() }
                 .onSuccess { draft.update { it.copy(isBusy = false) } }
                 .onFailure { throwable ->
                     if (throwable is kotlinx.coroutines.CancellationException) throw throwable
-                    draft.update {
-                        it.copy(
-                            currentStep = 1,
-                            isListeningQr = false,
-                            isBusy = false,
-                            error = throwable.toAddDeviceError()
-                        )
-                    }
+                    recordPairingFailure("USB OTG permission request", throwable)
                 }
         }
     }
@@ -243,22 +267,47 @@ class AddDeviceViewModel(
     fun connectUsb() {
         activePairingJob?.cancel()
         draft.update { it.copy(currentStep = 2, isBusy = true, error = null) }
+        recordDiagnosticEvent(
+            DIAGNOSTICS_CATEGORY_PAIRING,
+            "Starting USB OTG ADB connection",
+            LogLevel.Info,
+            null
+        )
         activePairingJob = viewModelScope.launch {
             runCatching { pairingGateway.connectUsb() }
                 .onSuccess { device ->
+                    recordDiagnosticEvent(
+                        DIAGNOSTICS_CATEGORY_PAIRING,
+                        "USB OTG ADB connection succeeded for ${device.displayName}",
+                        LogLevel.Info,
+                        null
+                    )
                     draft.update { it.copy(isBusy = false) }
                     eventChannel.send(AddDeviceEvent.NavigateToPrepareCheck(device.id))
                 }.onFailure { throwable ->
                     if (throwable is kotlinx.coroutines.CancellationException) throw throwable
-                    draft.update {
-                        it.copy(
-                            currentStep = 1,
-                            isListeningQr = false,
-                            isBusy = false,
-                            error = throwable.toAddDeviceError()
-                        )
-                    }
+                    recordPairingFailure("USB OTG ADB connection", throwable)
                 }
+        }
+    }
+
+    private fun recordPairingFailure(operation: String, throwable: Throwable) {
+        val failure = throwable.toAdbFailure()
+        val sessionError = failure.toSessionError()
+        val detail = failure.detail ?: throwable.message ?: failure.errorCode.name
+        recordDiagnosticEvent(
+            DIAGNOSTICS_CATEGORY_PAIRING,
+            "$operation failed (${failure.errorCode.name}): $detail",
+            LogLevel.Error,
+            sessionError
+        )
+        draft.update {
+            it.copy(
+                currentStep = 1,
+                isListeningQr = false,
+                isBusy = false,
+                error = ViewerErrorMapper.map(failure)
+            )
         }
     }
 
@@ -288,11 +337,8 @@ class AddDeviceViewModel(
     }
 }
 
-private fun Throwable.toAddDeviceError(): ViewerErrorUiModel {
-    val failure = when (this) {
-        is AdbClientException -> failure
-        is IOException -> AdbFailure.TransportError(message)
-        else -> AdbFailure.TransportError(message)
-    }
-    return ViewerErrorMapper.map(failure)
+private fun Throwable.toAdbFailure(): AdbFailure = when (this) {
+    is AdbClientException -> failure
+    is IOException -> AdbFailure.TransportError(message)
+    else -> AdbFailure.TransportError(message)
 }

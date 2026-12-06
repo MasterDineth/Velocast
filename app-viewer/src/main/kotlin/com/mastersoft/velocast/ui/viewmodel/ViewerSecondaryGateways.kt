@@ -16,12 +16,14 @@ import com.mastersoft.velocast.client.ClientMediaSession
 import com.mastersoft.velocast.client.ClipboardSyncPolicy
 import com.mastersoft.velocast.client.ConnectionCoordinator
 import com.mastersoft.velocast.client.CoordinatorState
+import com.mastersoft.velocast.client.SessionError
 import com.mastersoft.velocast.client.SessionMetricsSnapshot
 import com.mastersoft.velocast.client.TouchPipeline
 import com.mastersoft.velocast.client.UnlockPinStore
 import com.mastersoft.velocast.client.sendClipboard
 import com.mastersoft.velocast.client.sendText
 import com.mastersoft.velocast.designsystem.components.HudCorner
+import com.mastersoft.velocast.designsystem.components.LogLevel
 import com.mastersoft.velocast.protocol.DeviceAction
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -96,6 +98,12 @@ interface ViewerDiagnosticsGateway {
     fun refresh()
     fun copyReport(reportText: String)
     fun shareReport(reportText: String)
+    fun recordEvent(
+        category: String,
+        message: String,
+        level: LogLevel = LogLevel.Info,
+        error: SessionError? = null
+    ) = Unit
 }
 
 /** Production implementation of [ViewerMirrorGateway]. */
@@ -289,6 +297,13 @@ class TrackerViewerDiagnosticsGateway(
         val safe = DiagnosticsExporter.redact(reportText, mutableRedactIp.value)
         onShareText(safe)
     }
+
+    override fun recordEvent(
+        category: String,
+        message: String,
+        level: LogLevel,
+        error: SessionError?
+    ) = tracker.recordEvent(category, message, level, error)
 
     private companion object {
         const val CLIP_DIAGNOSTICS_LABEL = "VeloCast diagnostics"
