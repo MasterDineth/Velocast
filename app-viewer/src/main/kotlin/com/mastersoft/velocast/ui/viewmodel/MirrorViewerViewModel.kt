@@ -23,6 +23,7 @@ import com.mastersoft.velocast.ui.error.ErrorFixAction
 import com.mastersoft.velocast.ui.error.ViewerErrorMapper
 import com.mastersoft.velocast.ui.error.ViewerErrorUiModel
 import com.mastersoft.velocast.ui.navigation.PairingOption
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -57,6 +58,7 @@ data class MirrorViewerUiState(
     val hudOpacity: Float = DEFAULT_HUD_OPACITY,
     val hudLatencyMs: Int = 0,
     val hudBitrateMbps: Float = 0f,
+    val hudFps: Int = 0,
     val isToolboxExpanded: Boolean = false,
     val toolboxOffset: IntOffset = IntOffset.Zero,
     val isKeyboardSheetOpen: Boolean = false,
@@ -396,7 +398,8 @@ private class MirrorViewerStateMapper(
             hudCorner = input.hudCorner,
             hudOpacity = input.hudOpacity,
             hudLatencyMs = resolveLatencyMs(input.metrics, streaming, current.hudLatencyMs),
-            hudBitrateMbps = resolveBitrateMbps(streaming, current.hudBitrateMbps),
+            hudBitrateMbps = if (streaming != null) input.metrics.throughputMbps else 0f,
+            hudFps = input.metrics.fps.roundToInt(),
             nonFatalError = streaming?.nonFatalError?.let { ViewerErrorMapper.map(it) },
             fatalError = failed?.error?.let { ViewerErrorMapper.map(it) }
         )
@@ -418,9 +421,6 @@ private class MirrorViewerStateMapper(
     ): Int = metrics.latestRttUs?.let { (it / MICROS_PER_MILLI).toInt() }
         ?: streaming?.rttMs?.toInt()
         ?: fallback
-
-    private fun resolveBitrateMbps(streaming: SessionState.Streaming?, fallback: Float): Float =
-        streaming?.bitrateBps?.let { it / BPS_PER_MBPS } ?: fallback
 
     private fun updateCountdownTimer(session: SessionState?) {
         if (session !is SessionState.Reconnecting) {
@@ -446,7 +446,6 @@ private class MirrorViewerStateMapper(
 
     private companion object {
         const val MICROS_PER_MILLI = 1_000L
-        const val BPS_PER_MBPS = 1_000_000f
         const val MILLIS_PER_SEC = 1_000L
         const val MILLIS_ROUND_UP = 999L
     }

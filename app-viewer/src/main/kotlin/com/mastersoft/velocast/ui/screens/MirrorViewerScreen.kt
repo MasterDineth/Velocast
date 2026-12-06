@@ -10,20 +10,16 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -50,6 +46,7 @@ import com.mastersoft.velocast.designsystem.components.ToolboxAction
 import com.mastersoft.velocast.designsystem.components.ToolboxSheet
 import com.mastersoft.velocast.designsystem.theme.Spacing
 import com.mastersoft.velocast.designsystem.theme.VeloCastIcons
+import com.mastersoft.velocast.designsystem.theme.VeloCastTheme
 import com.mastersoft.velocast.screenshot.MirrorScreenshotCapturer
 import com.mastersoft.velocast.ui.error.ErrorFixAction
 import com.mastersoft.velocast.ui.navigation.PairingOption
@@ -204,6 +201,7 @@ fun MirrorViewerContent(
         Hud(
             latencyMs = state.hudLatencyMs,
             bitrateMbps = state.hudBitrateMbps,
+            fps = state.hudFps,
             visible = state.hudVisible,
             opacity = state.hudOpacity,
             corner = state.hudCorner,
@@ -223,16 +221,25 @@ fun MirrorViewerContent(
                 .padding(Spacing.sm)
         )
 
-        MirrorControlsOverlay(
-            state = state,
-            onToolboxOffsetChanged = onToolboxOffsetChanged,
-            onToolboxAction = onToolboxAction,
+        MirrorKeyboardOverlay(
+            visible = state.isKeyboardSheetOpen,
+            draft = state.keyboardDraft,
             onKeyboardAction = onKeyboardAction,
-            onSessionAction = onSessionAction,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .padding(Spacing.md)
+        )
+
+        MirrorControlsOverlay(
+            state = state,
+            onToolboxOffsetChanged = onToolboxOffsetChanged,
+            onToolboxAction = onToolboxAction,
+            onSessionAction = onSessionAction,
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(end = Spacing.xs)
         )
 
         MirrorModalStateOverlay(
@@ -245,39 +252,37 @@ fun MirrorViewerContent(
 }
 
 @Composable
+private fun MirrorKeyboardOverlay(
+    visible: Boolean,
+    draft: String,
+    onKeyboardAction: (MirrorKeyboardAction) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (visible) {
+        MirrorKeyboardSheet(draft = draft, onKeyboardAction = onKeyboardAction, modifier = modifier)
+    }
+}
+
+@Composable
 private fun MirrorControlsOverlay(
     state: MirrorViewerUiState,
     onToolboxOffsetChanged: (IntOffset) -> Unit,
     onToolboxAction: (ToolboxAction) -> Unit,
-    onKeyboardAction: (MirrorKeyboardAction) -> Unit,
     onSessionAction: (MirrorSessionAction) -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(Spacing.xs),
         horizontalAlignment = Alignment.End
     ) {
-        if (state.isKeyboardSheetOpen) {
-            MirrorKeyboardSheet(draft = state.keyboardDraft, onKeyboardAction = onKeyboardAction)
-        }
         if (state.isToolboxExpanded) {
             ToolboxSheet(
                 onAction = onToolboxAction,
                 savedOffset = state.toolboxOffset,
-                onOffsetChange = onToolboxOffsetChanged
+                onOffsetChange = onToolboxOffsetChanged,
+                onDisconnect = { onSessionAction(MirrorSessionAction.Disconnect) }
             )
-            OutlinedButton(
-                onClick = { onSessionAction(MirrorSessionAction.Disconnect) },
-                modifier = Modifier
-                    .defaultMinSize(
-                        minWidth = Spacing.minTouchTarget,
-                        minHeight = Spacing.minTouchTarget
-                    )
-                    .focusable()
-            ) {
-                Text(text = stringResource(R.string.action_disconnect))
-            }
         }
         MirrorControlsToggleButton(
             expanded = state.isToolboxExpanded,
@@ -289,17 +294,17 @@ private fun MirrorControlsOverlay(
 @Composable
 private fun MirrorControlsToggleButton(expanded: Boolean, onClick: () -> Unit) {
     val toggleDescription = stringResource(R.string.viewer_controls_content_description)
-    FilledTonalButton(
+    Surface(
         onClick = onClick,
         modifier = Modifier
-            .defaultMinSize(minWidth = Spacing.minTouchTarget, minHeight = Spacing.minTouchTarget)
+            .size(Spacing.minTouchTarget)
             .focusable()
-            .semantics { contentDescription = toggleDescription }
+            .semantics { contentDescription = toggleDescription },
+        shape = CircleShape,
+        color = VeloCastTheme.colors.hudScrim,
+        contentColor = VeloCastTheme.colors.onHudScrim
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
-        ) {
+        Box(contentAlignment = Alignment.Center) {
             Icon(
                 painter = painterResource(
                     if (expanded) VeloCastIcons.ExpandMore else VeloCastIcons.MoreVert
@@ -307,7 +312,6 @@ private fun MirrorControlsToggleButton(expanded: Boolean, onClick: () -> Unit) {
                 contentDescription = null,
                 modifier = Modifier.size(ControlsIconSize)
             )
-            Text(text = stringResource(R.string.viewer_controls_button))
         }
     }
 }

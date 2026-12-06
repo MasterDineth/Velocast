@@ -31,7 +31,7 @@ enum class HudCorner {
 }
 
 /**
- * Compact overlay chip showing latency (`ms`) and bitrate (`Mbps`).
+ * Compact overlay chip showing FPS, bitrate (`Mbps`), and latency (`ms`).
  * Hidden by default (`visible = false`) in rescue mode.
  */
 @Composable
@@ -39,6 +39,7 @@ fun Hud(
     latencyMs: Int,
     bitrateMbps: Float,
     modifier: Modifier = Modifier,
+    fps: Int = 0,
     visible: Boolean = false,
     opacity: Float = DEFAULT_HUD_OPACITY,
     corner: HudCorner = HudCorner.TopEnd
@@ -51,8 +52,13 @@ fun Hud(
         HudCorner.BottomStart -> Alignment.BottomStart
         HudCorner.BottomEnd -> Alignment.BottomEnd
     }
-    val readout = stringResource(R.string.vc_hud_metrics, latencyMs, bitrateMbps)
-    val accessibilityLabel = stringResource(R.string.vc_hud_description, latencyMs, bitrateMbps)
+    val readout = stringResource(R.string.vc_hud_metrics, fps, bitrateMbps, latencyMs)
+    val accessibilityLabel = stringResource(
+        R.string.vc_hud_description,
+        fps,
+        bitrateMbps,
+        latencyMs
+    )
     val clampedOpacity = opacity.coerceIn(MIN_HUD_OPACITY, MAX_HUD_OPACITY)
 
     Box(modifier = modifier.padding(Spacing.sm)) {
