@@ -244,9 +244,9 @@ class AccessibilitySemanticsTest {
                 }
             }
         }
-        composeRule.onNodeWithText("42 ms · 12.0 Mbps").assertDoesNotExist()
+        composeRule.onNodeWithText("0 FPS · 12.00 Mbps · 42 ms").assertDoesNotExist()
         hudVisible = true
-        composeRule.onNodeWithText("42 ms · 12.0 Mbps").assertIsDisplayed()
+        composeRule.onNodeWithText("0 FPS · 12.00 Mbps · 42 ms").assertIsDisplayed()
         composeRule.onNodeWithText("Wake").performClick()
         assertEquals(ToolboxAction.Wake, lastAction)
         assertEquals(IntOffset(12, 24), recordedOffset)

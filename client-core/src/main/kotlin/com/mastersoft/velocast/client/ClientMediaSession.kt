@@ -87,6 +87,7 @@ class ClientMediaSession(
         }
 
         override fun onVideoFrame(frame: ReceivedFrame) {
+            metrics.recordVideoFrameReceived(frame.payloadLength)
             frameQueue.enqueue(frame)
         }
 

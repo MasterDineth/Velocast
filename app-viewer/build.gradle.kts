@@ -124,10 +124,14 @@ val syncServerDexAsset = tasks.register<Copy>("syncServerDexAsset") {
 
 android {
     sourceSets.named("main") {
-        assets.directories.add(layout.buildDirectory.dir("generated/serverDexAssets").get().asFile.absolutePath)
+        assets.directories.add(
+            layout.buildDirectory.dir("generated/serverDexAssets").get().asFile.absolutePath
+        )
     }
 }
 
-tasks.matching { it.name in setOf("mergeDebugAssets", "mergeReleaseAssets", "preBuild") }.configureEach {
+tasks.matching {
+    it.name in setOf("mergeDebugAssets", "mergeReleaseAssets", "preBuild")
+}.configureEach {
     dependsOn(syncServerDexAsset)
 }

@@ -6,14 +6,16 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -26,22 +28,32 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.mastersoft.velocast.designsystem.R
 import com.mastersoft.velocast.designsystem.theme.Spacing
 import com.mastersoft.velocast.designsystem.theme.VeloCastIcons
+import com.mastersoft.velocast.designsystem.theme.VeloCastTheme
 import kotlin.math.roundToInt
 
-private val ToolboxButtonMinWidth = 88.dp
-private val ToolboxButtonMinHeight = 56.dp
+private val ToolboxRailWidth = 64.dp
+private val ToolboxRailCorner = 32.dp
+private val ToolboxItemCorner = 24.dp
 private val ToolboxIconSize = 20.dp
 private val ToolboxElevation = 4.dp
+private val ToolboxTextGap = 2.dp
+private const val DISABLED_ALPHA = 0.38f
+private const val DIVIDER_ALPHA = 0.16f
+private const val DISCONNECT_TINT_WEIGHT = 0.75f
 
 /**
  * Remote hardware/navigation actions available in [ToolboxSheet].
@@ -79,25 +91,25 @@ private fun toolboxSpecFor(action: ToolboxAction): ToolboxActionSpec = when (act
 }
 
 /**
- * Mirror toolbox sheet with large, keyboard-focusable controls for Back, Home, Recents, Wake,
- * Screen off, Keyboard, and Screenshot. Remembers its position via [savedOffset] and
- * [onOffsetChange].
+ * Slim vertical dark translucent toolbox rail with keyboard-focusable controls for Back, Home,
+ * Recents, Wake, Screen off, Keyboard, Screenshot, and an optional Disconnect action.
+ * Remembers its position via [savedOffset] and [onOffsetChange].
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ToolboxSheet(
     onAction: (ToolboxAction) -> Unit,
     modifier: Modifier = Modifier,
     savedOffset: IntOffset = IntOffset.Zero,
     onOffsetChange: ((IntOffset) -> Unit)? = null,
-    enabledActions: Set<ToolboxAction> = ToolboxAction.entries.toSet()
+    enabledActions: Set<ToolboxAction> = ToolboxAction.entries.toSet(),
+    onDisconnect: (() -> Unit)? = null
 ) {
     var currentOffset by remember(savedOffset) { mutableStateOf(savedOffset) }
     val sheetLabel = stringResource(R.string.vc_toolbox_sheet_label)
 
     Surface(
         modifier = modifier
-            .fillMaxWidth()
+            .width(ToolboxRailWidth)
             .offset { currentOffset }
             .pointerInput(onOffsetChange) {
                 detectDragGestures(
@@ -111,14 +123,17 @@ fun ToolboxSheet(
                 }
             }
             .semantics { contentDescription = sheetLabel },
-        shape = MaterialTheme.shapes.large,
+        shape = RoundedCornerShape(ToolboxRailCorner),
         tonalElevation = ToolboxElevation,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh
+        color = VeloCastTheme.colors.hudScrim,
+        contentColor = VeloCastTheme.colors.onHudScrim
     ) {
-        FlowRow(
-            modifier = Modifier.padding(Spacing.md),
-            horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
-            verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+        Column(
+            modifier = Modifier
+                .verticalScroll(rememberScrollState())
+                .padding(vertical = Spacing.xs, horizontal = Spacing.xxs),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(Spacing.xxs)
         ) {
             ToolboxAction.entries.forEach { action ->
                 ToolboxActionButton(
@@ -130,36 +145,93 @@ fun ToolboxSheet(
                     }
                 )
             }
+            if (onDisconnect != null) {
+                ToolboxDisconnectSection(
+                    onClick = {
+                        onOffsetChange?.invoke(currentOffset)
+                        onDisconnect()
+                    }
+                )
+            }
         }
     }
+}
+
+@Composable
+private fun ToolboxDisconnectSection(onClick: () -> Unit) {
+    HorizontalDivider(
+        modifier = Modifier.padding(horizontal = Spacing.xs),
+        color = VeloCastTheme.colors.onHudScrim.copy(alpha = DIVIDER_ALPHA)
+    )
+    ToolboxRailButton(
+        iconRes = VeloCastIcons.CloudOff,
+        label = stringResource(R.string.vc_toolbox_disconnect),
+        enabled = true,
+        contentColor = lerp(
+            VeloCastTheme.colors.onHudScrim,
+            MaterialTheme.colorScheme.error,
+            DISCONNECT_TINT_WEIGHT
+        ),
+        onClick = onClick
+    )
 }
 
 @Composable
 private fun ToolboxActionButton(action: ToolboxAction, enabled: Boolean, onClick: () -> Unit) {
     val spec = toolboxSpecFor(action)
     val label = stringResource(spec.labelRes)
-    FilledTonalButton(
+    val contentColor = if (enabled) {
+        VeloCastTheme.colors.onHudScrim
+    } else {
+        VeloCastTheme.colors.onHudScrim.copy(alpha = DISABLED_ALPHA)
+    }
+    ToolboxRailButton(
+        iconRes = spec.iconRes,
+        label = label,
+        enabled = enabled,
+        contentColor = contentColor,
+        onClick = onClick
+    )
+}
+
+@Composable
+private fun ToolboxRailButton(
+    @DrawableRes iconRes: Int,
+    label: String,
+    enabled: Boolean,
+    contentColor: Color,
+    onClick: () -> Unit
+) {
+    Surface(
         onClick = onClick,
         enabled = enabled,
+        shape = RoundedCornerShape(ToolboxItemCorner),
+        color = Color.Transparent,
+        contentColor = contentColor,
         modifier = Modifier
+            .fillMaxWidth()
             .defaultMinSize(
-                minWidth = ToolboxButtonMinWidth,
-                minHeight = ToolboxButtonMinHeight
+                minWidth = Spacing.minTouchTarget,
+                minHeight = Spacing.minTouchTarget
             )
             .focusable()
     ) {
         Column(
+            modifier = Modifier.padding(vertical = Spacing.xxs, horizontal = ToolboxTextGap),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(Spacing.xxs)
+            verticalArrangement = Arrangement.spacedBy(ToolboxTextGap)
         ) {
             Icon(
-                painter = painterResource(spec.iconRes),
+                painter = painterResource(iconRes),
                 contentDescription = null,
                 modifier = Modifier.size(ToolboxIconSize)
             )
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelMedium
+                style = MaterialTheme.typography.labelSmall,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
