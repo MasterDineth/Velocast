@@ -3,6 +3,7 @@ package com.mastersoft.velocast.client
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -116,7 +117,8 @@ class ConnectionCoordinator(
     private val reconnectConfig: ReconnectConfig = ReconnectConfig(),
     private val readinessProvider: DeviceReadinessProvider = DefaultDeviceReadinessProvider,
     private val lastUsedDeviceStore: LastUsedDeviceStore = InMemoryLastUsedDeviceStore(),
-    private val delayFn: suspend (Long) -> Unit = { delay(it) }
+    private val delayFn: suspend (Long) -> Unit = { delay(it) },
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) {
     private val lifecycleMutex = Mutex()
     private val mutableState = MutableStateFlow<CoordinatorState>(CoordinatorState.Idle)
@@ -263,7 +265,7 @@ class ConnectionCoordinator(
 
     private suspend fun closeEngineQuietly(engine: SessionEngineHandle?) {
         if (engine == null) return
-        withContext(Dispatchers.IO) {
+        withContext(ioDispatcher) {
             try {
                 engine.close()
             } catch (_: IOException) {
