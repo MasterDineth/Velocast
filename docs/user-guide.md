@@ -75,6 +75,21 @@ If the old phone uses a numeric lock-screen PIN (4–8 digits) and you want to u
 
 ---
 
+## 3A. File & Photo Recovery (Experimental, Flag-Gated)
+
+VeloCast can pull photos, documents, and messaging media directly from your old phone over Wireless ADB or USB OTG (`sync:`) without requesting broad storage permissions on the viewer.
+
+1. **Enable the feature flag**: Open **Settings -> Advanced** and turn on **File & photo recovery** (off by default in release builds).
+2. **Open File & photo recovery**: Tap **Recover files** from **Device details** or from the expanded **Toolbox** during an active mirror session.
+3. **Choose a One-Tap Rescue Preset**:
+   - **Photos & Videos** (`DCIM`)
+   - **Downloads & Documents** (`Download`, `Documents`)
+   - **Messaging Media** (`Android/media/com.whatsapp/WhatsApp/Media`, `Pictures/Telegram`)
+4. **Pick a destination folder**: Tap **Choose folder** to select any local folder through Android's system folder picker (Storage Access Framework).
+5. **Recover, cancel, or resume**: Tap **Recover** to stream selected files with live progress and automatic SHA-256 verification (when `sha256sum` is available on the old phone). If interrupted or cancelled, tap **Resume** to continue partial `.velocast.part` transfers from their saved byte offset.
+
+---
+
 ## 4. Reboot Recovery
 
 Android automatically turns **Wireless debugging** off whenever a phone restarts. VeloCast recovers from reboots in three layers:

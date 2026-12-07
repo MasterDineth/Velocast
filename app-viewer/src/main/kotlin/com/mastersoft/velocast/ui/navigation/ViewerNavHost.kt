@@ -39,6 +39,7 @@ import com.mastersoft.velocast.ui.screens.ConnectingScreen
 import com.mastersoft.velocast.ui.screens.DeviceDetailsScreen
 import com.mastersoft.velocast.ui.screens.DevicesScreen
 import com.mastersoft.velocast.ui.screens.DiagnosticsScreen
+import com.mastersoft.velocast.ui.screens.FileRecoveryScreen
 import com.mastersoft.velocast.ui.screens.MirrorViewerScreen
 import com.mastersoft.velocast.ui.screens.OnboardingScreen
 import com.mastersoft.velocast.ui.screens.PrepareCheckScreen
@@ -50,11 +51,13 @@ import com.mastersoft.velocast.ui.viewmodel.ConnectingViewModel
 import com.mastersoft.velocast.ui.viewmodel.DeviceDetailsViewModel
 import com.mastersoft.velocast.ui.viewmodel.DevicesViewModel
 import com.mastersoft.velocast.ui.viewmodel.DiagnosticsViewModel
+import com.mastersoft.velocast.ui.viewmodel.FileRecoveryViewModel
 import com.mastersoft.velocast.ui.viewmodel.MirrorViewerViewModel
 import com.mastersoft.velocast.ui.viewmodel.OnboardingViewModel
 import com.mastersoft.velocast.ui.viewmodel.PrepareCheckViewModel
 import com.mastersoft.velocast.ui.viewmodel.RescueGuideViewModel
 import com.mastersoft.velocast.ui.viewmodel.SettingsViewModel
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /** Top-level Compose Navigation graph and adaptive window-size shell for `:app-viewer`. */
@@ -145,6 +148,7 @@ private fun ViewerNavGraph(
         val onSessionOrOnboarding = currentDestination != null && (
             currentDestination.hasRoute<ConnectingRoute>() ||
                 currentDestination.hasRoute<ViewerRoute>() ||
+                currentDestination.hasRoute<FileRecoveryRoute>() ||
                 currentDestination.hasRoute<OnboardingRoute>()
             )
         if (!onSessionOrOnboarding) {
@@ -169,6 +173,7 @@ private fun ViewerNavGraph(
             onShowMessage = onShowMessage,
             onNotifyDiagnosticsCopied = onNotifyDiagnosticsCopied
         )
+        fileRecoveryDestination(navController, dependencies, onNotifyDiagnosticsCopied)
         utilityDestinations(
             navController = navController,
             dependencies = dependencies,
@@ -197,6 +202,7 @@ private fun NavGraphBuilder.onboardingAndDevicesDestinations(
         )
     }
     composable<DevicesRoute> {
+        val prefs by dependencies.settingsGateway.preferencesFlow.collectAsStateWithLifecycle()
         val vm: DevicesViewModel = viewModel(
             factory = singleFactory {
                 DevicesViewModel(dependencies.deviceStore, dependencies.sessionGateway)
@@ -214,7 +220,9 @@ private fun NavGraphBuilder.onboardingAndDevicesDestinations(
             onNavigateToConnecting = { navController.navigate(ConnectingRoute(it)) },
             onNavigateToRescueGuide = { navigateTopLevel(navController, TopLevelTab.Guide) },
             onNavigateToSettings = { navigateTopLevel(navController, TopLevelTab.Settings) },
-            onShowDiagnosticsCopied = onNotifyDiagnosticsCopied
+            onShowDiagnosticsCopied = onNotifyDiagnosticsCopied,
+            fileRecoveryEnabled = prefs.fileRecoveryEnabled,
+            onNavigateToFileRecovery = { navController.navigate(FileRecoveryRoute(it)) }
         )
     }
 }
@@ -282,7 +290,10 @@ private fun NavGraphBuilder.prepareAndDetailsDestinations(
                 DeviceDetailsViewModel(
                     deviceId = route.deviceId,
                     deviceStore = dependencies.deviceStore,
-                    sessionGateway = dependencies.sessionGateway
+                    sessionGateway = dependencies.sessionGateway,
+                    fileRecoveryEnabledFlow = dependencies.settingsGateway.preferencesFlow.map {
+                        it.fileRecoveryEnabled
+                    }
                 )
             }
         )
@@ -296,7 +307,8 @@ private fun NavGraphBuilder.prepareAndDetailsDestinations(
             onNavigateToUsbPairing = {
                 navController.navigate(AddDeviceRoute(PairingOption.USB.name))
             },
-            onShowDiagnosticsCopied = onNotifyDiagnosticsCopied
+            onShowDiagnosticsCopied = onNotifyDiagnosticsCopied,
+            onNavigateToFileRecovery = { navController.navigate(FileRecoveryRoute(it)) }
         )
     }
 }
@@ -342,7 +354,10 @@ private fun NavGraphBuilder.connectingAndViewerDestinations(
                     deviceId = route.deviceId,
                     deviceStore = dependencies.deviceStore,
                     mirrorGateway = dependencies.mirrorGateway,
-                    copyDiagnosticsAction = { dependencies.sessionGateway.copyDiagnostics() }
+                    copyDiagnosticsAction = { dependencies.sessionGateway.copyDiagnostics() },
+                    fileRecoveryEnabledFlow = dependencies.settingsGateway.preferencesFlow.map {
+                        it.fileRecoveryEnabled
+                    }
                 )
             }
         )
@@ -355,6 +370,38 @@ private fun NavGraphBuilder.connectingAndViewerDestinations(
                 navController.navigate(AddDeviceRoute(option.name))
             },
             onShowMessage = onShowMessage,
+            onShowDiagnosticsCopied = onNotifyDiagnosticsCopied,
+            onNavigateToFileRecovery = { navController.navigate(FileRecoveryRoute(it)) }
+        )
+    }
+}
+
+private fun NavGraphBuilder.fileRecoveryDestination(
+    navController: NavHostController,
+    dependencies: ViewerAppDependencies,
+    onNotifyDiagnosticsCopied: () -> Unit
+) {
+    composable<FileRecoveryRoute> { entry ->
+        val route = entry.toRoute<FileRecoveryRoute>()
+        val vm: FileRecoveryViewModel = viewModel(
+            factory = singleFactory {
+                FileRecoveryViewModel(
+                    deviceId = route.deviceId,
+                    deviceStore = dependencies.deviceStore,
+                    gateway = dependencies.fileRecoveryGateway,
+                    copyDiagnosticsAction = { dependencies.sessionGateway.copyDiagnostics() },
+                    recordDiagnosticEvent = { cat, msg, lvl ->
+                        dependencies.diagnosticsGateway.recordEvent(cat, msg, lvl)
+                    }
+                )
+            }
+        )
+        FileRecoveryScreen(
+            viewModel = vm,
+            onNavigateToRescueGuide = { navController.navigate(RescueGuideRoute) },
+            onNavigateToAddDevice = { option ->
+                navController.navigate(AddDeviceRoute(option.name))
+            },
             onShowDiagnosticsCopied = onNotifyDiagnosticsCopied
         )
     }

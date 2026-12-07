@@ -67,6 +67,10 @@ interface AdbClient : Closeable {
     val usb: AdbUsbClient
         get() = DelegatingFallbackUsbClient(this)
 
+    /** ADB `sync:` (`LIST`, `STAT`, `RECV`) file recovery facet (`S18A`). */
+    val sync: AdbSyncClient
+        get() = StreamBackedAdbSyncClient(this)
+
     /** Convenience alias for `usb.state` (`Disconnected`, `CableDetected`, `Authorising`, `Ready`). */
     val usbState: StateFlow<AdbUsbState>
         get() = usb.state
@@ -236,6 +240,12 @@ class InHouseAdbClient internal constructor(
 
     override val connectedDevice: AdbConnectedDevice?
         get() = runner.connectedDevice
+
+    override val sync: AdbSyncClient = SessionBackedAdbSyncClient(
+        ioDispatcher = ioDispatcher,
+        errorMapper = errorMapper,
+        executeOnSession = { block -> runner.executeOnActiveSession(block) }
+    )
 
     override val usb: AdbUsbClient = object : AdbUsbClient {
         override val state: StateFlow<AdbUsbState>

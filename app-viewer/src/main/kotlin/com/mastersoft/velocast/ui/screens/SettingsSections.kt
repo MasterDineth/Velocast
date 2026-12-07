@@ -249,6 +249,15 @@ internal fun ToolsAndAdvancedSection(
                         onPreferenceAction(SettingsPreferenceAction.SetClipboardHostToViewer(it))
                     }
                 )
+                HorizontalDivider()
+                ToggleRow(
+                    title = stringResource(R.string.settings_file_recovery_title),
+                    supportingText = stringResource(R.string.settings_file_recovery_subtitle),
+                    checked = state.fileRecoveryEnabled,
+                    onCheckedChange = {
+                        onPreferenceAction(SettingsPreferenceAction.SetFileRecoveryEnabled(it))
+                    }
+                )
                 Text(
                     text = stringResource(R.string.settings_advanced_methods_note),
                     style = MaterialTheme.typography.bodyMedium,

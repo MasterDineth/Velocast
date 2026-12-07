@@ -22,6 +22,7 @@ import com.mastersoft.velocast.launcher.adb.PrepareStepId
 import com.mastersoft.velocast.launcher.adb.PrepareStepResult
 import com.mastersoft.velocast.launcher.adb.PrepareStepStatus
 import com.mastersoft.velocast.protocol.DeviceAction
+import com.mastersoft.velocast.ui.viewmodel.FeatureFlagController
 import com.mastersoft.velocast.ui.viewmodel.OnboardingGateway
 import com.mastersoft.velocast.ui.viewmodel.SettingsTelemetryUi
 import com.mastersoft.velocast.ui.viewmodel.ViewerDiagnosticsGateway
@@ -197,6 +198,10 @@ class FakeViewerSettingsGateway(
     override val telemetryFlow: StateFlow<SettingsTelemetryUi> = mutableTelemetry
 
     val disconnectedDeviceIds = mutableListOf<String>()
+
+    override val featureFlags: FeatureFlagController = FeatureFlagController { enabled ->
+        mutablePrefs.value = mutablePrefs.value.copy(fileRecoveryEnabled = enabled)
+    }
 
     override fun setAutoConnectEnabled(enabled: Boolean) {
         mutablePrefs.value = mutablePrefs.value.copy(autoConnectEnabled = enabled)

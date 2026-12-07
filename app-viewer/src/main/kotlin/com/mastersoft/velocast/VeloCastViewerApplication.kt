@@ -64,7 +64,14 @@ class VeloCastViewerApplication : Application() {
         private set
 
     @Volatile
+    private var activeLauncherAdbClient: AdbClient? = null
+
+    @Volatile
     internal var engineFactoryOverride: SessionEngineFactory? = null
+
+    val activeFileRecoveryAdbClient: () -> AdbClient = {
+        activeLauncherAdbClient?.takeIf { it.connectedDevice != null } ?: adbClient
+    }
 
     val diagnosticsTracker: ViewerDiagnosticsTracker by lazy {
         ViewerDiagnosticsTracker(
@@ -143,6 +150,7 @@ class VeloCastViewerApplication : Application() {
                 if (activeMediaSession === created) {
                     activeMediaSession = null
                 }
+                activeLauncherAdbClient = null
                 (launcher as? AdbLauncher)?.close()
             }
         )
@@ -160,6 +168,7 @@ class VeloCastViewerApplication : Application() {
         LaunchMethod.ADB_WIFI, LaunchMethod.ADB_USB -> {
             val (host, port) = parseHostPort(device.lastAddress)
             val adbClient = AdbClientFactory.create(this)
+            activeLauncherAdbClient = adbClient
             AdbLauncher(
                 adbClient = adbClient,
                 jarSource = AssetServerJarSource(this),

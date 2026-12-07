@@ -7,6 +7,7 @@ import android.view.Surface
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.unit.IntOffset
 import com.mastersoft.velocast.DiagnosticsExporter
+import com.mastersoft.velocast.FeatureFlags
 import com.mastersoft.velocast.HudBitrateUnit
 import com.mastersoft.velocast.MirrorPreferences
 import com.mastersoft.velocast.StreamQualityPreset
@@ -49,7 +50,8 @@ data class ViewerSettingsPrefs(
     val hudShowLatency: Boolean = true,
     val hudShowBitrate: Boolean = true,
     val hudBitrateUnit: HudBitrateUnit = HudBitrateUnit.MBPS,
-    val clipboardHostToViewerEnabled: Boolean = false
+    val clipboardHostToViewerEnabled: Boolean = false,
+    val fileRecoveryEnabled: Boolean = FeatureFlags.FILE_RECOVERY
 )
 
 /** Live-vs-preview telemetry slice rendered in Settings (`FUN-12`). */
@@ -87,11 +89,18 @@ interface ViewerMirrorGateway {
     fun readViewerClipboardText(): String?
 }
 
+/** Feature-flag controller exposed via [ViewerSettingsGateway.featureFlags] (`S18A`). */
+fun interface FeatureFlagController {
+    fun setFileRecoveryEnabled(enabled: Boolean)
+}
+
 /** Gateway backing `SettingsViewModel` (`S13B`). */
 interface ViewerSettingsGateway {
     val preferencesFlow: StateFlow<ViewerSettingsPrefs>
     val telemetryFlow: StateFlow<SettingsTelemetryUi>
     val unlockPinStore: UnlockPinStore
+    val featureFlags: FeatureFlagController
+        get() = FeatureFlagController {}
     fun setAutoConnectEnabled(enabled: Boolean)
     fun setKeepOldPhoneAwake(enabled: Boolean)
     fun setQualityPreset(preset: StreamQualityPreset)
@@ -242,6 +251,11 @@ class PreferencesViewerSettingsGateway(
         }
         .stateIn(scope, SharingStarted.Eagerly, SettingsTelemetryUi())
 
+    override val featureFlags: FeatureFlagController = FeatureFlagController { enabled ->
+        prefs.fileRecoveryEnabled = enabled
+        mutablePrefs.value = readViewerSettingsPrefs(prefs)
+    }
+
     override fun setAutoConnectEnabled(enabled: Boolean) {
         sessionGateway.setAutoConnectEnabled(enabled)
         mutablePrefs.value = readViewerSettingsPrefs(prefs)
@@ -323,7 +337,8 @@ private fun readViewerSettingsPrefs(prefs: MirrorPreferences): ViewerSettingsPre
         hudShowLatency = prefs.hudShowLatency,
         hudShowBitrate = prefs.hudShowBitrate,
         hudBitrateUnit = prefs.hudBitrateUnit,
-        clipboardHostToViewerEnabled = prefs.clipboardHostToViewerEnabled
+        clipboardHostToViewerEnabled = prefs.clipboardHostToViewerEnabled,
+        fileRecoveryEnabled = prefs.fileRecoveryEnabled
     )
 
 /** Production implementation of [ViewerDiagnosticsGateway]. */

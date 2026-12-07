@@ -91,4 +91,17 @@ class RescueProtocolTest {
             redacted
         )
     }
+
+    @Test
+    fun secretRedactorScrubsUserMediaPathsAndNamesWithoutMaskingServerTmpPath() {
+        val raw = "pull failed on '/storage/emulated/0/DCIM/Camera/IMG_2026_secret.jpg' " +
+            "file_name=bank_statement.pdf " +
+            "dest_uri=content://com.android.externalstorage.documents/tree/primary%3ARescue " +
+            "server=/data/local/tmp/velocast-server.jar"
+        val scrubbed = SecretRedactor.redact(raw)
+        assertFalse(scrubbed.contains("IMG_2026_secret.jpg"))
+        assertFalse(scrubbed.contains("bank_statement.pdf"))
+        assertFalse(scrubbed.contains("externalstorage.documents"))
+        assertTrue(scrubbed.contains("/data/local/tmp/velocast-server.jar"))
+    }
 }

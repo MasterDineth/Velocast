@@ -3,6 +3,7 @@ package com.mastersoft.velocast.ui.viewmodel
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mastersoft.velocast.FeatureFlags
 import com.mastersoft.velocast.client.CoordinatorState
 import com.mastersoft.velocast.client.Device
 import com.mastersoft.velocast.client.DeviceStore
@@ -18,6 +19,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -43,7 +45,8 @@ data class DeviceDetailsUiState(
     val isOffline: Boolean = false,
     val activeError: ViewerErrorUiModel? = null,
     val showRenameDialog: Boolean = false,
-    val showForgetDialog: Boolean = false
+    val showForgetDialog: Boolean = false,
+    val fileRecoveryEnabled: Boolean = FeatureFlags.FILE_RECOVERY
 )
 
 /** One-shot events emitted by [DeviceDetailsViewModel]. */
@@ -51,6 +54,7 @@ sealed interface DeviceDetailsEvent {
     data object NavigateBackToDevices : DeviceDetailsEvent
     data class NavigateToConnecting(val deviceId: String) : DeviceDetailsEvent
     data class NavigateToPrepareCheck(val deviceId: String) : DeviceDetailsEvent
+    data class NavigateToFileRecovery(val deviceId: String) : DeviceDetailsEvent
     data object NavigateToUnlockHelper : DeviceDetailsEvent
     data object NavigateToRescueGuide : DeviceDetailsEvent
     data object NavigateToUsbPairing : DeviceDetailsEvent
@@ -67,6 +71,7 @@ class DeviceDetailsViewModel(
     private val deviceId: String,
     private val deviceStore: DeviceStore,
     private val sessionGateway: ViewerSessionGateway,
+    fileRecoveryEnabledFlow: Flow<Boolean> = flowOf(FeatureFlags.FILE_RECOVERY),
     private val nowMs: () -> Long = { System.currentTimeMillis() }
 ) : ViewModel() {
     private val modals = MutableStateFlow(DetailsModalFlags())
@@ -76,13 +81,14 @@ class DeviceDetailsViewModel(
     val uiState: StateFlow<DeviceDetailsUiState> = combine(
         deviceStore.devices,
         sessionGateway.coordinatorState,
-        modals
-    ) { devices, coordinator, flags ->
+        modals,
+        fileRecoveryEnabledFlow
+    ) { devices, coordinator, flags, recoveryEnabled ->
         val device = devices.firstOrNull { it.id == deviceId }
         if (device == null) {
             DeviceDetailsUiState(isLoading = false, deviceFound = false, deviceId = deviceId)
         } else {
-            buildDetailsState(device, coordinator, flags, nowMs())
+            buildDetailsState(device, coordinator, flags, recoveryEnabled, nowMs())
         }
     }.stateIn(
         scope = viewModelScope,
@@ -105,12 +111,16 @@ class DeviceDetailsViewModel(
         eventChannel.trySend(DeviceDetailsEvent.NavigateToPrepareCheck(deviceId))
     }
 
+    fun onOpenFileRecovery() {
+        eventChannel.trySend(DeviceDetailsEvent.NavigateToFileRecovery(deviceId))
+    }
+
     fun onOpenUnlockHelper() {
         eventChannel.trySend(DeviceDetailsEvent.NavigateToUnlockHelper)
     }
 
-    fun onStartRename() {
-        modals.value = modals.value.copy(showRenameDialog = true)
+    fun setRenameDialogVisible(visible: Boolean) {
+        modals.value = modals.value.copy(showRenameDialog = visible)
     }
 
     fun onConfirmRename(newName: String) {
@@ -120,10 +130,6 @@ class DeviceDetailsViewModel(
                 deviceStore.upsert(existing.copy(displayName = trimmed))
             }
         }
-        modals.value = modals.value.copy(showRenameDialog = false)
-    }
-
-    fun onDismissRename() {
         modals.value = modals.value.copy(showRenameDialog = false)
     }
 
@@ -172,6 +178,7 @@ private fun buildDetailsState(
     device: Device,
     coordinator: CoordinatorState,
     flags: DetailsModalFlags,
+    fileRecoveryEnabled: Boolean,
     currentTimeMs: Long
 ): DeviceDetailsUiState {
     val summary = mapDeviceItem(device, coordinator)
@@ -208,6 +215,7 @@ private fun buildDetailsState(
         isOffline = summary.status == DeviceStatus.Offline,
         activeError = activeError,
         showRenameDialog = flags.showRenameDialog,
-        showForgetDialog = flags.showForgetDialog
+        showForgetDialog = flags.showForgetDialog,
+        fileRecoveryEnabled = fileRecoveryEnabled
     )
 }

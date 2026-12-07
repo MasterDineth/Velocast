@@ -106,6 +106,8 @@ internal fun resolveTopBarTitle(destination: NavDestination?, context: Context):
 
     destination.hasRoute<DeviceDetailsRoute>() -> context.getString(R.string.details_title)
 
+    destination.hasRoute<FileRecoveryRoute>() -> context.getString(R.string.file_recovery_title)
+
     destination.hasRoute<RescueGuideRoute>() -> context.getString(R.string.rescue_guide_title)
 
     destination.hasRoute<SettingsRoute>() -> context.getString(R.string.settings_title)

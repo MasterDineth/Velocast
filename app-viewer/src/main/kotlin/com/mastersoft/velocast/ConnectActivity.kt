@@ -20,6 +20,7 @@ import com.mastersoft.velocast.ui.navigation.DevicesRoute
 import com.mastersoft.velocast.ui.navigation.OnboardingRoute
 import com.mastersoft.velocast.ui.navigation.ViewerAppDependencies
 import com.mastersoft.velocast.ui.navigation.ViewerNavHost
+import com.mastersoft.velocast.ui.viewmodel.AdbFileRecoveryGateway
 import com.mastersoft.velocast.ui.viewmodel.AdbViewerPairingGateway
 import com.mastersoft.velocast.ui.viewmodel.AdbViewerPrepareGateway
 import com.mastersoft.velocast.ui.viewmodel.CoordinatorMirrorGateway
@@ -109,6 +110,12 @@ class ConnectActivity : AppCompatActivity() {
             adbClient = app.adbClient,
             deviceStore = app.deviceStore
         )
+        val fileRecoveryGateway = AdbFileRecoveryGateway(
+            context = app,
+            deviceStore = app.deviceStore,
+            prefs = app.prefs,
+            adbClientProvider = app.activeFileRecoveryAdbClient
+        )
         return ViewerAppDependencies(
             deviceStore = app.deviceStore,
             onboardingGateway = onboardingGateway,
@@ -118,6 +125,7 @@ class ConnectActivity : AppCompatActivity() {
             mirrorGateway = mirrorGateway,
             settingsGateway = settingsGateway,
             diagnosticsGateway = diagnosticsGateway,
+            fileRecoveryGateway = fileRecoveryGateway,
             appVersion = resolveAppVersion()
         )
     }

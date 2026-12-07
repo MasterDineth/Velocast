@@ -124,6 +124,18 @@ class MirrorPreferences(context: Context) {
         get() = prefs.getBoolean("pref_redact_diag_ip", true)
         set(v) = prefs.edit().putBoolean("pref_redact_diag_ip", v).apply()
 
+    var fileRecoveryEnabled: Boolean
+        get() = prefs.getBoolean("pref_file_recovery_enabled", FeatureFlags.FILE_RECOVERY)
+        set(v) = prefs.edit().putBoolean("pref_file_recovery_enabled", v).apply()
+
+    var recoveryDestinationTreeUri: String?
+        get() = prefs.getString("pref_recovery_dest_tree_uri", null)
+        set(v) = prefs.edit().putString("pref_recovery_dest_tree_uri", v).apply()
+
+    var recoveryDestinationLabel: String?
+        get() = prefs.getString("pref_recovery_dest_label", null)
+        set(v) = prefs.edit().putString("pref_recovery_dest_label", v).apply()
+
     private companion object {
         const val MIN_HUD_OPACITY = 0.2f
         const val MAX_HUD_OPACITY = 1.0f
