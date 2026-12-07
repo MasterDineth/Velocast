@@ -7,7 +7,14 @@ import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
 /** Bounded byte range descriptor used by zero-copy [SessionCipher] operations. */
-class ByteSlice(val bytes: ByteArray, val offset: Int = 0, val length: Int = bytes.size - offset)
+class ByteSlice(var bytes: ByteArray, var offset: Int = 0, var length: Int = bytes.size - offset) {
+    fun reset(bytes: ByteArray, offset: Int = 0, length: Int = bytes.size - offset): ByteSlice {
+        this.bytes = bytes
+        this.offset = offset
+        this.length = length
+        return this
+    }
+}
 
 /**
  * Unidirectional stream direction, defining the 4-byte prefix of the 96-bit AES-GCM counter nonce

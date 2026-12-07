@@ -60,7 +60,8 @@ data class DecoderFormatConfig(
     val height: Int,
     val maxWidth: Int,
     val maxHeight: Int,
-    val lowLatency: Boolean = true
+    val lowLatency: Boolean = true,
+    val codec: Codec = Codec.H264
 )
 
 interface DecoderCodecCallback {
@@ -86,19 +87,29 @@ interface DecoderCodecAdapter {
 
 fun interface DecoderCodecFactory {
     fun createAvcDecoder(): DecoderCodecAdapter
+
+    fun createDecoder(codec: Codec): DecoderCodecAdapter = createAvcDecoder()
 }
 
 /** Production [DecoderCodecFactory] backed by asynchronous [MediaCodec] callbacks. */
 object MediaCodecDecoderFactory : DecoderCodecFactory {
-    override fun createAvcDecoder(): DecoderCodecAdapter = AndroidMediaCodecAdapter()
+    override fun createAvcDecoder(): DecoderCodecAdapter = AndroidMediaCodecAdapter(Codec.H264)
+
+    override fun createDecoder(codec: Codec): DecoderCodecAdapter = AndroidMediaCodecAdapter(codec)
 }
 
 private object AndroidCodecFormatHelper {
     private const val MAX_INPUT_SIZE_BYTES = 2 * 1024 * 1024
 
+    fun mimeFor(codec: Codec): String = when (codec) {
+        Codec.H264 -> MediaFormat.MIMETYPE_VIDEO_AVC
+        Codec.H265 -> MediaFormat.MIMETYPE_VIDEO_HEVC
+    }
+
     fun configureWithFallback(codec: MediaCodec, config: DecoderFormatConfig, surface: Surface) {
         val bounds = resolveMaxSupportedDimensions(codec, config)
         val primary = buildMediaFormat(
+            codec = config.codec,
             width = config.width,
             height = config.height,
             maxWidth = bounds.first,
@@ -123,6 +134,7 @@ private object AndroidCodecFormatHelper {
         surface: Surface
     ) {
         val fallback = buildMediaFormat(
+            codec = config.codec,
             width = config.width,
             height = config.height,
             maxWidth = bounds.first,
@@ -143,7 +155,7 @@ private object AndroidCodecFormatHelper {
         var maxW = maxOf(config.width, config.maxWidth)
         var maxH = maxOf(config.height, config.maxHeight)
         try {
-            val caps = codec.codecInfo.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC)
+            val caps = codec.codecInfo.getCapabilitiesForType(mimeFor(config.codec))
             val videoCaps: MediaCodecInfo.VideoCapabilities? = caps.videoCapabilities
             if (videoCaps != null) {
                 maxW = maxW.coerceIn(config.width, videoCaps.supportedWidths.upper)
@@ -158,12 +170,13 @@ private object AndroidCodecFormatHelper {
     }
 
     fun buildMediaFormat(
+        codec: Codec,
         width: Int,
         height: Int,
         maxWidth: Int,
         maxHeight: Int,
         lowLatency: Boolean
-    ): MediaFormat = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height)
+    ): MediaFormat = MediaFormat.createVideoFormat(mimeFor(codec), width, height)
         .apply {
             setInteger(MediaFormat.KEY_MAX_WIDTH, maxWidth)
             setInteger(MediaFormat.KEY_MAX_HEIGHT, maxHeight)
@@ -193,47 +206,65 @@ private object AndroidCodecFormatHelper {
         }
 }
 
-private class AndroidMediaCodecAdapter : DecoderCodecAdapter {
-    private val codec: MediaCodec = MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
+private class AndroidMediaCodecAdapter(codecType: Codec) : DecoderCodecAdapter {
+    private val codec: MediaCodec = instantiateDecoder(codecType)
     private var callbackThread: HandlerThread? = null
+    private var callbackHandler: Handler? = null
+    private var codecCallback: MediaCodec.Callback? = null
+
+    private companion object {
+        fun instantiateDecoder(codecType: Codec): MediaCodec {
+            val hwName = HardwareCodecSupport.findHardwareDecoderName(codecType)
+            if (hwName != null) {
+                try {
+                    return MediaCodec.createByCodecName(hwName)
+                } catch (_: java.io.IOException) {
+                    // Fall back to createDecoderByType.
+                } catch (_: IllegalArgumentException) {
+                    // Fall back to createDecoderByType.
+                }
+            }
+            return MediaCodec.createDecoderByType(AndroidCodecFormatHelper.mimeFor(codecType))
+        }
+    }
 
     override fun setCallback(callback: DecoderCodecCallback) {
-        val thread = HandlerThread("velocast-decoder-cb").apply { start() }
+        val thread = callbackThread ?: HandlerThread("velocast-decoder-cb").apply { start() }
         callbackThread = thread
-        val handler = Handler(thread.looper)
-        codec.setCallback(
-            object : MediaCodec.Callback() {
-                override fun onInputBufferAvailable(mc: MediaCodec, index: Int) {
-                    callback.onInputBufferAvailable(index)
-                }
+        val handler = callbackHandler ?: Handler(thread.looper)
+        callbackHandler = handler
+        val bridge = object : MediaCodec.Callback() {
+            override fun onInputBufferAvailable(mc: MediaCodec, index: Int) {
+                callback.onInputBufferAvailable(index)
+            }
 
-                override fun onOutputBufferAvailable(
-                    mc: MediaCodec,
-                    index: Int,
-                    info: MediaCodec.BufferInfo
-                ) {
-                    callback.onOutputBufferAvailable(
-                        index = index,
-                        presentationTimeUs = info.presentationTimeUs,
-                        flags = info.flags,
-                        size = info.size
-                    )
-                }
+            override fun onOutputBufferAvailable(
+                mc: MediaCodec,
+                index: Int,
+                info: MediaCodec.BufferInfo
+            ) {
+                callback.onOutputBufferAvailable(
+                    index = index,
+                    presentationTimeUs = info.presentationTimeUs,
+                    flags = info.flags,
+                    size = info.size
+                )
+            }
 
-                override fun onOutputFormatChanged(mc: MediaCodec, format: MediaFormat) {
-                    val w = AndroidCodecFormatHelper.resolveCroppedWidth(format)
-                    val h = AndroidCodecFormatHelper.resolveCroppedHeight(format)
-                    if (w > 0 && h > 0) {
-                        callback.onOutputFormatChanged(w, h)
-                    }
+            override fun onOutputFormatChanged(mc: MediaCodec, format: MediaFormat) {
+                val w = AndroidCodecFormatHelper.resolveCroppedWidth(format)
+                val h = AndroidCodecFormatHelper.resolveCroppedHeight(format)
+                if (w > 0 && h > 0) {
+                    callback.onOutputFormatChanged(w, h)
                 }
+            }
 
-                override fun onError(mc: MediaCodec, e: MediaCodec.CodecException) {
-                    callback.onError(CodecFailure.fromCodecException(e))
-                }
-            },
-            handler
-        )
+            override fun onError(mc: MediaCodec, e: MediaCodec.CodecException) {
+                callback.onError(CodecFailure.fromCodecException(e))
+            }
+        }
+        codecCallback = bridge
+        codec.setCallback(bridge, handler)
     }
 
     override fun configure(config: DecoderFormatConfig, surface: Surface) {
@@ -250,6 +281,7 @@ private class AndroidMediaCodecAdapter : DecoderCodecAdapter {
 
     override fun flush() {
         try {
+            callbackHandler?.removeCallbacksAndMessages(null)
             codec.flush()
         } catch (e: MediaCodec.CodecException) {
             throw DecoderCodecException(CodecFailure.fromCodecException(e))
@@ -258,7 +290,14 @@ private class AndroidMediaCodecAdapter : DecoderCodecAdapter {
 
     override fun reset() {
         try {
+            callbackHandler?.removeCallbacksAndMessages(null)
             codec.reset()
+            val bridge = codecCallback
+            val handler = callbackHandler
+            if (bridge != null && handler != null) {
+                // MediaCodec.reset() clears the callback; re-attach before configure().
+                codec.setCallback(bridge, handler)
+            }
         } catch (e: MediaCodec.CodecException) {
             throw DecoderCodecException(CodecFailure.fromCodecException(e))
         }
@@ -314,6 +353,9 @@ private class AndroidMediaCodecAdapter : DecoderCodecAdapter {
         } catch (_: IllegalStateException) {
             // Best-effort release.
         } finally {
+            codecCallback = null
+            callbackHandler?.removeCallbacksAndMessages(null)
+            callbackHandler = null
             callbackThread?.quitSafely()
             callbackThread = null
         }
@@ -326,29 +368,61 @@ private class InFlightTiming {
     var captureUs: Long = 0L
     var receivedAtUs: Long = 0L
     var dequeuedForDecodeUs: Long = 0L
+    var isKeyframe: Boolean = false
 }
 
-private class PendingDecoderInput(
-    val isConfig: Boolean,
-    val ptsUs: Long,
-    val flags: Int,
-    val frame: ReceivedFrame?,
-    val configBytes: ByteArray?,
-    val timingSlotIndex: Int
-) {
-    fun release() {
+private class PendingDecoderInput {
+    var isConfig: Boolean = false
+    var ptsUs: Long = 0L
+    var flags: Int = 0
+    var frame: ReceivedFrame? = null
+    var configBytes: ByteArray? = null
+    var timingSlotIndex: Int = -1
+
+    fun bind(
+        isConfig: Boolean,
+        ptsUs: Long,
+        flags: Int,
+        frame: ReceivedFrame?,
+        configBytes: ByteArray?,
+        timingSlotIndex: Int
+    ) {
+        this.isConfig = isConfig
+        this.ptsUs = ptsUs
+        this.flags = flags
+        this.frame = frame
+        this.configBytes = configBytes
+        this.timingSlotIndex = timingSlotIndex
+    }
+
+    fun releaseAndClear() {
         frame?.release()
+        frame = null
+        configBytes = null
+        timingSlotIndex = -1
+        isConfig = false
+        ptsUs = 0L
+        flags = 0
     }
 }
 
-private class PendingDecoderOutput(
-    val generation: Int,
-    val index: Int,
-    val ptsUs: Long,
-    val flags: Int,
-    val size: Int,
-    val decodedAtUs: Long
-)
+private class PendingDecoderOutput {
+    var generation: Int = 0
+    var index: Int = 0
+    var ptsUs: Long = 0L
+    var flags: Int = 0
+    var size: Int = 0
+    var decodedAtUs: Long = 0L
+
+    fun bind(generation: Int, index: Int, ptsUs: Long, flags: Int, size: Int, decodedAtUs: Long) {
+        this.generation = generation
+        this.index = index
+        this.ptsUs = ptsUs
+        this.flags = flags
+        this.size = size
+        this.decodedAtUs = decodedAtUs
+    }
+}
 
 private class DecoderRenderWorker(
     private val clock: SessionClock,
@@ -357,6 +431,9 @@ private class DecoderRenderWorker(
     private val renderLock = ReentrantLock()
     private val renderReady = renderLock.newCondition()
     private val pendingOutputs = ArrayDeque<PendingDecoderOutput>()
+    private val freeOutputs = ArrayDeque<PendingDecoderOutput>(OUTPUT_POOL_CAP).apply {
+        repeat(OUTPUT_POOL_CAP) { addLast(PendingDecoderOutput()) }
+    }
     private var renderThread: Thread? = null
     private var stopped = false
 
@@ -371,24 +448,43 @@ private class DecoderRenderWorker(
         }
     }
 
-    fun enqueue(output: PendingDecoderOutput) {
+    fun enqueue(
+        generation: Int,
+        index: Int,
+        ptsUs: Long,
+        flags: Int,
+        size: Int,
+        decodedAtUs: Long
+    ) {
         renderLock.withLock {
             if (!stopped) {
-                pendingOutputs.addLast(output)
+                val item = if (freeOutputs.isNotEmpty()) {
+                    freeOutputs.removeLast()
+                } else {
+                    PendingDecoderOutput()
+                }
+                item.bind(generation, index, ptsUs, flags, size, decodedAtUs)
+                pendingOutputs.addLast(item)
                 renderReady.signalAll()
             }
         }
     }
 
     fun clear() {
-        renderLock.withLock { pendingOutputs.clear() }
+        renderLock.withLock {
+            while (pendingOutputs.isNotEmpty()) {
+                recycleLocked(pendingOutputs.removeFirst())
+            }
+        }
     }
 
     fun stop(joinTimeoutMs: Long) {
         val threadToJoin: Thread?
         renderLock.withLock {
             stopped = true
-            pendingOutputs.clear()
+            while (pendingOutputs.isNotEmpty()) {
+                recycleLocked(pendingOutputs.removeFirst())
+            }
             renderReady.signalAll()
             threadToJoin = renderThread
             renderThread = null
@@ -417,8 +513,22 @@ private class DecoderRenderWorker(
                 if (stopped) null else pendingOutputs.removeFirst()
             } ?: break
 
-            renderOutput(item)
+            try {
+                renderOutput(item)
+            } finally {
+                renderLock.withLock { recycleLocked(item) }
+            }
         }
+    }
+
+    private fun recycleLocked(item: PendingDecoderOutput) {
+        if (freeOutputs.size < OUTPUT_POOL_CAP) {
+            freeOutputs.addLast(item)
+        }
+    }
+
+    private companion object {
+        const val OUTPUT_POOL_CAP = 16
     }
 }
 
@@ -427,6 +537,9 @@ private class DecoderInputQueue(
     private val clock: SessionClock
 ) {
     private val pendingInputs = ArrayDeque<PendingDecoderInput>(inputQueueCapacity)
+    private val freeInputs = ArrayDeque<PendingDecoderInput>(inputQueueCapacity * 2).apply {
+        repeat(inputQueueCapacity * 2) { addLast(PendingDecoderInput()) }
+    }
     private val availableInputIndices = ArrayDeque<Int>()
     private val timingRing = Array(TIMING_RING_SIZE) { InFlightTiming() }
     private var timingCursor = 0
@@ -449,6 +562,7 @@ private class DecoderInputQueue(
         slot.captureUs = frame.captureUs
         slot.receivedAtUs = receivedUs
         slot.dequeuedForDecodeUs = receivedUs
+        slot.isKeyframe = frame.isKeyframe
         return idx
     }
 
@@ -462,19 +576,26 @@ private class DecoderInputQueue(
     }
 
     fun enqueue(
-        input: PendingDecoderInput,
+        isConfig: Boolean,
+        ptsUs: Long,
+        flags: Int,
+        frame: ReceivedFrame?,
+        configBytes: ByteArray?,
+        timingSlotIndex: Int,
         codec: DecoderCodecAdapter?,
         generation: Int,
         onCodecFailure: (CodecFailure, Int) -> Unit
     ): Boolean {
+        val input = if (freeInputs.isNotEmpty()) freeInputs.removeLast() else PendingDecoderInput()
+        input.bind(isConfig, ptsUs, flags, frame, configBytes, timingSlotIndex)
         var droppedVideo = false
         if (pendingInputs.size >= inputQueueCapacity) {
             val evicted = evictOldestVideoInput()
             if (evicted != null) {
-                evicted.release()
+                recycleInput(evicted)
                 droppedVideo = true
             } else if (!input.isConfig) {
-                input.release()
+                recycleInput(input)
                 return true
             }
         }
@@ -498,9 +619,16 @@ private class DecoderInputQueue(
 
     fun clear() {
         while (pendingInputs.isNotEmpty()) {
-            pendingInputs.removeFirst().release()
+            recycleInput(pendingInputs.removeFirst())
         }
         availableInputIndices.clear()
+    }
+
+    private fun recycleInput(input: PendingDecoderInput) {
+        input.releaseAndClear()
+        if (freeInputs.size < inputQueueCapacity * 2) {
+            freeInputs.addLast(input)
+        }
     }
 
     private fun evictOldestVideoInput(): PendingDecoderInput? {
@@ -540,7 +668,7 @@ private class DecoderInputQueue(
         } catch (e: IllegalStateException) {
             onCodecFailure(CodecFailure(true, false, e.message ?: "queue", e), gen)
         } finally {
-            input.release()
+            recycleInput(input)
         }
     }
 
@@ -570,10 +698,12 @@ private class DecoderStateStore(
     var stopped = false
     var configuredWidth = initialWidth
     var configuredHeight = initialHeight
+    var configuredCodec: Codec = Codec.H264
     var pendingVideoSizeWidth: Int? = null
     var pendingVideoSizeHeight: Int? = null
     var latestConfig: CodecConfig? = null
     var consecutiveFailures = 0
+    var hasSubmittedVideoInGeneration = false
 
     fun isReadyForInput(payloadLength: Int): Boolean {
         val active = started && !stopped
@@ -627,24 +757,27 @@ private class DecoderCodecLifecycle(
         clearQueuesLocked()
         if (recreate) store.releaseActiveCodec()
 
-        val adapter = store.codec ?: codecFactory.createAvcDecoder().also { created ->
-            val codecId = store.activeCodecId.incrementAndGet()
-            created.setCallback(callbackFactory(codecId))
-            store.codec = created
-        }
+        val adapter =
+            store.codec ?: codecFactory.createDecoder(store.configuredCodec).also { created ->
+                val codecId = store.activeCodecId.incrementAndGet()
+                created.setCallback(callbackFactory(codecId))
+                store.codec = created
+            }
 
         val formatConfig = DecoderFormatConfig(
             width = width,
             height = height,
             maxWidth = maxOf(width, store.maxAdaptiveWidth),
             maxHeight = maxOf(height, store.maxAdaptiveHeight),
-            lowLatency = true
+            lowLatency = true,
+            codec = store.configuredCodec
         )
         try {
             adapter.configure(formatConfig, targetSurface)
             adapter.start()
             store.configuredWidth = width
             store.configuredHeight = height
+            store.hasSubmittedVideoInGeneration = false
             store.mutableState.value = DecoderState.Running(width, height, gen)
         } catch (e: DecoderCodecException) {
             onFailure(e.failure, gen)
@@ -678,29 +811,38 @@ private class DecoderCodecLifecycle(
 
     fun enqueueConfigBytesLocked(csd: ByteArray) {
         inputQueue.enqueue(
-            PendingDecoderInput(
-                isConfig = true,
-                ptsUs = 0L,
-                flags = MediaCodec.BUFFER_FLAG_CODEC_CONFIG,
-                frame = null,
-                configBytes = csd,
-                timingSlotIndex = -1
-            ),
-            store.codec,
-            store.activeGeneration.get(),
-            onFailure
+            isConfig = true,
+            ptsUs = 0L,
+            flags = MediaCodec.BUFFER_FLAG_CODEC_CONFIG,
+            frame = null,
+            configBytes = csd,
+            timingSlotIndex = -1,
+            codec = store.codec,
+            generation = store.activeGeneration.get(),
+            onCodecFailure = onFailure
         )
     }
 
     fun flushForResetLocked(): Boolean = try {
         store.activeGeneration.incrementAndGet()
+        store.hasSubmittedVideoInGeneration = false
         clearQueuesLocked()
-        store.codec?.flush()
-        store.codec?.start()
+        store.codec?.let { codec ->
+            codec.flush()
+            // In API 37 async mode, flush() may auto-return codec directly to Running state.
+            try {
+                codec.start()
+            } catch (_: IllegalStateException) {
+                // Already Running after flush().
+            }
+        }
         enqueueCachedConfigLocked()
         true
     } catch (e: DecoderCodecException) {
         onFailure(e.failure, store.activeGeneration.get())
+        false
+    } catch (e: IllegalStateException) {
+        onFailure(CodecFailure(true, false, e.message ?: "flush", e), store.activeGeneration.get())
         false
     }
 }
@@ -741,11 +883,13 @@ private class DecoderRecoveryController(
                     height = store.configuredHeight,
                     maxWidth = maxOf(store.configuredWidth, store.maxAdaptiveWidth),
                     maxHeight = maxOf(store.configuredHeight, store.maxAdaptiveHeight),
-                    lowLatency = true
+                    lowLatency = true,
+                    codec = store.configuredCodec
                 ),
                 targetSurface
             )
             activeCodec.start()
+            store.hasSubmittedVideoInGeneration = false
             store.mutableState.value =
                 DecoderState.Running(store.configuredWidth, store.configuredHeight, gen)
         } catch (e: DecoderCodecException) {
@@ -814,7 +958,12 @@ private class DecoderRecoveryController(
                 try {
                     store.resetCounter.incrementAndGet()
                     activeCodec.flush()
-                    activeCodec.start()
+                    try {
+                        activeCodec.start()
+                    } catch (_: IllegalStateException) {
+                        // Already Running after flush().
+                    }
+                    store.hasSubmittedVideoInGeneration = false
                     store.mutableState.value =
                         DecoderState.Running(store.configuredWidth, store.configuredHeight, gen)
                 } catch (e: DecoderCodecException) {
@@ -850,6 +999,25 @@ private class DecoderRecoveryController(
         )
     }
 }
+
+private fun requiresCodecRecreate(
+    store: DecoderStateStore,
+    codec: Codec,
+    newW: Int,
+    newH: Int
+): Boolean = store.codec == null ||
+    codec != store.configuredCodec ||
+    newW != store.configuredWidth ||
+    newH != store.configuredHeight
+
+private fun isDuplicateConfigBeforeVideo(
+    store: DecoderStateStore,
+    config: CodecConfig,
+    prevConfig: CodecConfig?
+): Boolean = !store.hasSubmittedVideoInGeneration &&
+    prevConfig != null &&
+    prevConfig.codec == config.codec &&
+    prevConfig.csd.contentEquals(config.csd)
 
 private class DecoderCore(
     codecFactory: DecoderCodecFactory,
@@ -978,18 +1146,21 @@ private class DecoderCore(
     }
 
     fun onCodecConfig(config: CodecConfig, flags: Int) {
-        if (config.codec != Codec.H264) return
-        val parsed = H264SpsParser.parseDimensions(config.csd)
+        val parsed = when (config.codec) {
+            Codec.H264 -> H264SpsParser.parseDimensions(config.csd)
+            Codec.H265 -> HevcSpsParser.parseDimensions(config.csd)
+        }
         var sizeChanged = false
         var targetW = 0
         var targetH = 0
 
         store.lock.withLock {
+            val prevConfig = store.latestConfig
             store.latestConfig = config
             val dims = store.resolveConfigDimensions(parsed)
             targetW = dims.first
             targetH = dims.second
-            sizeChanged = applyConfigUpdateLocked(config, flags, targetW, targetH)
+            sizeChanged = applyConfigUpdateLocked(config, prevConfig, flags, targetW, targetH)
         }
         if (sizeChanged) {
             onVideoSizeChanged(targetW, targetH)
@@ -1002,24 +1173,26 @@ private class DecoderCore(
                 frame.release()
                 return
             }
-            if (frame.isReset && frame.isKeyframe && !lifecycle.flushForResetLocked()) {
+            val needsResetFlush =
+                frame.isReset && frame.isKeyframe && store.hasSubmittedVideoInGeneration
+            if (needsResetFlush && !lifecycle.flushForResetLocked()) {
                 frame.release()
                 return
             }
             val slotIdx = inputQueue.recordTimingStart(frame)
             val codecFlags = if (frame.isKeyframe) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0
-            inputQueue.enqueue(
-                PendingDecoderInput(
-                    isConfig = false,
-                    ptsUs = frame.ptsUs,
-                    flags = codecFlags,
-                    frame = frame,
-                    configBytes = null,
-                    timingSlotIndex = slotIdx
-                ),
-                store.codec,
-                store.activeGeneration.get()
+            val dropped = inputQueue.enqueue(
+                isConfig = false,
+                ptsUs = frame.ptsUs,
+                flags = codecFlags,
+                frame = frame,
+                configBytes = null,
+                timingSlotIndex = slotIdx,
+                codec = store.codec,
+                generation = store.activeGeneration.get()
             ) { failure, gen -> recovery?.schedule(failure, gen) }
+            store.hasSubmittedVideoInGeneration = true
+            dropped
         }
         if (shouldNotifyDrop) {
             metrics?.recordQueueDrop()
@@ -1044,31 +1217,31 @@ private class DecoderCore(
 
     private fun applyConfigUpdateLocked(
         config: CodecConfig,
+        prevConfig: CodecConfig?,
         flags: Int,
         newW: Int,
         newH: Int
     ): Boolean {
-        var recreated = false
         val surface = store.activeSurface
-        if (store.started && !store.stopped && surface != null) {
-            val sizeDiffers =
-                store.codec == null || newW != store.configuredWidth ||
-                    newH != store.configuredHeight
-            if (sizeDiffers) {
-                store.recreateCounter.incrementAndGet()
-                lifecycle.configureAndStartLocked(newW, newH, surface, recreate = true)
-                recreated = true
-            } else if ((flags and FrameFlags.RESET) != 0) {
-                recovery?.resetOrRecreateLocked("CONFIG RESET flag")
-            }
-            if (store.codec != null) {
-                lifecycle.enqueueConfigBytesLocked(config.csd)
-            }
-        } else {
+        if (!store.started || store.stopped || surface == null) {
+            store.configuredCodec = config.codec
             store.configuredWidth = newW
             store.configuredHeight = newH
+            return false
         }
-        return recreated
+        val sizeDiffers = requiresCodecRecreate(store, config.codec, newW, newH)
+        val duplicate = isDuplicateConfigBeforeVideo(store, config, prevConfig)
+        if (sizeDiffers) {
+            store.configuredCodec = config.codec
+            store.recreateCounter.incrementAndGet()
+            lifecycle.configureAndStartLocked(newW, newH, surface, recreate = true)
+        } else if ((flags and FrameFlags.RESET) != 0 && !duplicate) {
+            recovery?.resetOrRecreateLocked("CONFIG RESET flag")
+        }
+        if (store.codec != null && (sizeDiffers || !duplicate)) {
+            lifecycle.enqueueConfigBytesLocked(config.csd)
+        }
+        return sizeDiffers
     }
 
     private fun renderSingleOutput(output: PendingDecoderOutput) {
@@ -1126,7 +1299,8 @@ private class DecoderCore(
                     receivedAtUs = timing.receivedAtUs,
                     dequeuedForDecodeUs = timing.dequeuedForDecodeUs,
                     decodedAtUs = output.decodedAtUs,
-                    renderedAtUs = renderedAtUs
+                    renderedAtUs = renderedAtUs,
+                    isKeyframe = timing.isKeyframe
                 )
                 timing.receivedAtUs = 0L
             }
@@ -1163,14 +1337,12 @@ private class DecoderCore(
             }
             val generation = store.activeGeneration.get()
             renderWorker.enqueue(
-                PendingDecoderOutput(
-                    generation = generation,
-                    index = index,
-                    ptsUs = presentationTimeUs,
-                    flags = flags,
-                    size = size,
-                    decodedAtUs = renderWorker.nowMicros()
-                )
+                generation = generation,
+                index = index,
+                ptsUs = presentationTimeUs,
+                flags = flags,
+                size = size,
+                decodedAtUs = renderWorker.nowMicros()
             )
         }
 

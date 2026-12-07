@@ -311,6 +311,7 @@ class ServerRunnerContextFreeTest {
         override fun createMediaPipeline(
             display: DisplayGeometry,
             sink: SessionFrameSink,
+            negotiatedFeatures: Int,
             onGeometryChanged: (DisplayGeometry) -> Unit
         ): MediaPipeline = object : MediaPipeline {
             override fun start() = Unit

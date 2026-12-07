@@ -11,6 +11,7 @@ import com.mastersoft.velocast.client.ClientMediaSession
 import com.mastersoft.velocast.client.ClipboardSyncController
 import com.mastersoft.velocast.client.ClipboardSyncPolicy
 import com.mastersoft.velocast.client.ConnectionCoordinator
+import com.mastersoft.velocast.client.CoordinatorState
 import com.mastersoft.velocast.client.Device
 import com.mastersoft.velocast.client.DeviceStore
 import com.mastersoft.velocast.client.EncryptedFileDeviceStore
@@ -51,6 +52,9 @@ class VeloCastViewerApplication : Application() {
     val deviceStore: DeviceStore by lazy { EncryptedFileDeviceStore(this) }
     val adbClient: AdbClient by lazy { AdbClientFactory.create(this) }
     val unlockPinStore: UnlockPinStore by lazy { FileUnlockPinStore(this) }
+    private val wifiLowLatencyLock: ViewerWifiLowLatencyLock by lazy {
+        ViewerWifiLowLatencyLock(this)
+    }
     val lastUsedDeviceStore: LastUsedDeviceStore by lazy {
         PreferencesLastUsedDeviceStore(prefs)
     }
@@ -86,6 +90,9 @@ class VeloCastViewerApplication : Application() {
         diagnosticsTracker.observeCoordinator(coordinator.state)
         appScope.launch {
             coordinator.state.collect { state ->
+                val isStreaming =
+                    (state as? CoordinatorState.Active)?.sessionState is SessionState.Streaming
+                wifiLowLatencyLock.setStreamingActive(isStreaming)
                 ViewerSessionNotification.update(this@VeloCastViewerApplication, state)
             }
         }
@@ -121,6 +128,7 @@ class VeloCastViewerApplication : Application() {
             scope = appScope,
             config = SessionConfig(
                 reconnect = reconnectConfig,
+                wantedFeatures = SessionConfig.defaultWantedFeatures(),
                 initialStreamConfig = prefs.qualityPreset.toStreamConfig(),
                 targetId = device.id
             ),

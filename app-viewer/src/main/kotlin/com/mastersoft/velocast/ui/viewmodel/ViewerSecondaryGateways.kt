@@ -35,6 +35,7 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 /** Preferences slice observed by `SettingsViewModel` (`S13B`). */
 @Immutable
@@ -73,6 +74,7 @@ interface ViewerMirrorGateway {
     val hudBitrateUnit: StateFlow<HudBitrateUnit>
     val toolboxOffset: StateFlow<IntOffset>
     val touchPipeline: TouchPipeline?
+    fun registerNextFrameRenderedCallback(onNextFrame: () -> Unit) = Unit
     fun saveToolboxOffset(offset: IntOffset)
     fun bindSurface(surface: Surface?)
     suspend fun setPaused(paused: Boolean)
@@ -160,7 +162,11 @@ class CoordinatorMirrorGateway(
     override val touchPipeline: TouchPipeline?
         get() = activeSessionProvider()?.touchPipeline
 
-    fun syncPreferencesFromPrefs() {
+    override fun registerNextFrameRenderedCallback(onNextFrame: () -> Unit) {
+        activeSessionProvider()?.nextFrameRenderedListener = onNextFrame
+    }
+
+    val syncPreferencesFromPrefs: () -> Unit = {
         mutableHudEnabled.value = prefs.hudEnabled
         mutableHudCorner.value = prefs.hudCorner
         mutableHudOpacity.value = prefs.hudOpacity
@@ -177,8 +183,7 @@ class CoordinatorMirrorGateway(
     }
 
     override fun bindSurface(surface: Surface?) {
-        val session = activeSessionProvider() ?: return
-        if (surface != null) session.attachSurface(surface) else session.detachSurface()
+        activeSessionProvider()?.bindSurface(surface)
     }
 
     override suspend fun setPaused(paused: Boolean) {
@@ -219,7 +224,7 @@ class PreferencesViewerSettingsGateway(
     private val activeSessionProvider: () -> ClientMediaSession?,
     override val unlockPinStore: UnlockPinStore,
     diagnosticsTracker: ViewerDiagnosticsTracker,
-    scope: CoroutineScope,
+    private val scope: CoroutineScope,
     private val onMirrorPrefsChanged: () -> Unit = {}
 ) : ViewerSettingsGateway {
     private val mutablePrefs = MutableStateFlow(readViewerSettingsPrefs(prefs))
@@ -249,6 +254,9 @@ class PreferencesViewerSettingsGateway(
 
     override fun setQualityPreset(preset: StreamQualityPreset) {
         prefs.qualityPreset = preset
+        scope.launch {
+            activeSessionProvider()?.reconfigureStream(preset.toStreamConfig())
+        }
         mutablePrefs.value = readViewerSettingsPrefs(prefs)
     }
 

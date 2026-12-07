@@ -5,7 +5,6 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
-import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 
 /** Snapshot of [VideoFrameQueue] policy and recovery counters. */
@@ -24,7 +23,8 @@ data class VideoQueueStats(
  * Bounded `DROP_OLDEST` video frame queue (FUN-02, PERF-02).
  *
  * - Capacity defaults to [DEFAULT_CAPACITY] (6).
- * - Never suspends the reader thread ([enqueue] uses [Channel.trySend]).
+ * - Uses a preallocated circular array under [stateLock] + a conflated wakeup [Channel] so the
+ *   steady-state hot path allocates zero bytes while keeping [enqueue] non-blocking.
  * - Whenever any frame is evicted by overflow (or an external drop/reset is reported), sets
  *   [waitForKeyframe], triggers [onRequestKeyframe], and skips non-key frames until a frame with
  *   the `KEYFRAME` flag arrives.
@@ -41,29 +41,27 @@ class VideoFrameQueue(
         require(capacity > 0) { "capacity must be positive: $capacity" }
     }
 
-    private class QueuedEntry(val order: Long, val frame: ReceivedFrame)
-
     private val stateLock = ReentrantLock()
     private val closing = AtomicBoolean(false)
-    private val suppressDropCallbacks = AtomicBoolean(false)
     private val nextOrder = AtomicLong(0L)
     private val currentDepth = AtomicInteger(0)
     private val maxDepth = AtomicInteger(0)
 
+    private val ring = arrayOfNulls<ReceivedFrame>(capacity)
+    private var ringHead = 0
+    private var ringTail = 0
+    private var ringCount = 0
+    private var waitingConsumers = 0
     private var waitingForKeyframe = false
     private var latestDropOrder = 0L
+
+    private val wakeup = Channel<Unit>(Channel.CONFLATED)
 
     private val enqueuedCounter = AtomicLong(0L)
     private val droppedCounter = AtomicLong(0L)
     private val skippedCounter = AtomicLong(0L)
     private val deliveredCounter = AtomicLong(0L)
     private val keyframeReqCounter = AtomicLong(0L)
-
-    private val channel = Channel<QueuedEntry>(
-        capacity = capacity,
-        onBufferOverflow = BufferOverflow.DROP_OLDEST,
-        onUndeliveredElement = { evicted -> handleEvictedEntry(evicted) }
-    )
 
     val waitForKeyframe: Boolean
         get() = stateLock.withLock { waitingForKeyframe }
@@ -86,25 +84,54 @@ class VideoFrameQueue(
      * Enqueues [frame] without blocking or suspending. Returns `true` if accepted into the queue.
      */
     fun enqueue(frame: ReceivedFrame): Boolean {
-        var accepted = false
         if (closing.get()) {
             frame.release()
-        } else {
-            if (frame.receivedAtUs == 0L) {
-                frame.receivedAtUs = clock.monotonicMicros()
-            }
-            val order = nextOrder.incrementAndGet()
-            enqueuedCounter.incrementAndGet()
-            val depthAfterAdd = currentDepth.incrementAndGet()
-            recordMaxDepth(depthAfterAdd.coerceAtMost(capacity))
+            return false
+        }
+        if (frame.receivedAtUs == 0L) {
+            frame.receivedAtUs = clock.monotonicMicros()
+        }
+        frame.queueOrder = nextOrder.incrementAndGet()
+        enqueuedCounter.incrementAndGet()
 
-            val result = channel.trySend(QueuedEntry(order, frame))
-            if (result.isSuccess) {
+        var accepted = false
+        var evicted: ReceivedFrame? = null
+        var shouldWake = false
+        stateLock.withLock {
+            if (!closing.get()) {
+                if (ringCount == capacity) {
+                    evicted = popHeadLocked()
+                    evicted?.let {
+                        waitingForKeyframe = true
+                        if (it.queueOrder > latestDropOrder) {
+                            latestDropOrder = it.queueOrder
+                        }
+                    }
+                }
+                ring[ringTail] = frame
+                ringTail = (ringTail + 1) % capacity
+                ringCount++
+                currentDepth.set(ringCount)
+                var prevMax = maxDepth.get()
+                while (ringCount > prevMax && !maxDepth.compareAndSet(prevMax, ringCount)) {
+                    prevMax = maxDepth.get()
+                }
                 accepted = true
-            } else {
-                currentDepth.decrementAndGet()
-                frame.release()
+                shouldWake = waitingConsumers > 0
             }
+        }
+
+        evicted?.let { droppedFrame ->
+            droppedFrame.release()
+            val dropped = droppedCounter.incrementAndGet()
+            keyframeReqCounter.incrementAndGet()
+            onFrameDropped(dropped)
+            onRequestKeyframe()
+        }
+        if (!accepted) {
+            frame.release()
+        } else if (shouldWake) {
+            wakeup.trySend(Unit)
         }
         return accepted
     }
@@ -129,46 +156,14 @@ class VideoFrameQueue(
     /**
      * Suspends until the next decodable [ReceivedFrame] is available, or returns `null` once the
      * queue is closed. Non-key frames received while [waitForKeyframe] is active are released and
-     * skipped immediately.
+     * skipped immediately. Tail-calls [receiveNextSlow] only when empty so fast-path hits allocate
+     * zero coroutine objects.
      */
-    suspend fun receiveNext(): ReceivedFrame? {
-        while (true) {
-            val entry = channel.receiveCatching().getOrNull() ?: return null
-            currentDepth.decrementAndGet()
-            val shouldDeliver = stateLock.withLock {
-                if (!waitingForKeyframe) {
-                    true
-                } else if (entry.frame.isKeyframe) {
-                    if (entry.order > latestDropOrder) {
-                        waitingForKeyframe = false
-                    }
-                    true
-                } else {
-                    false
-                }
-            }
-            if (shouldDeliver) {
-                deliveredCounter.incrementAndGet()
-                return entry.frame
-            }
-            entry.frame.release()
-            val skipped = skippedCounter.incrementAndGet()
-            onFrameSkipped(skipped)
-        }
-    }
+    suspend fun receiveNext(): ReceivedFrame? = tryPollDecodableFrame() ?: receiveNextSlow()
 
     /** Clears all buffered frames, releasing their pool buffers without sending `KEYFRAME_REQ`. */
     fun clear(requestKeyframeAfter: Boolean = false) {
-        suppressDropCallbacks.set(true)
-        try {
-            while (true) {
-                val entry = channel.tryReceive().getOrNull() ?: break
-                currentDepth.decrementAndGet()
-                entry.frame.release()
-            }
-        } finally {
-            suppressDropCallbacks.set(false)
-        }
+        drainRing()
         if (requestKeyframeAfter && !closing.get()) {
             notifyExternalDropOrReset(sendKeyframeRequest = true)
         }
@@ -177,42 +172,95 @@ class VideoFrameQueue(
     /** Closes the queue and releases all buffered frames. */
     fun close() {
         if (!closing.compareAndSet(false, true)) return
-        suppressDropCallbacks.set(true)
-        try {
-            channel.close()
-            while (true) {
-                val entry = channel.tryReceive().getOrNull() ?: break
-                currentDepth.decrementAndGet()
-                entry.frame.release()
-            }
-        } finally {
-            suppressDropCallbacks.set(false)
-        }
+        wakeup.close()
+        drainRing()
     }
 
-    private fun handleEvictedEntry(evicted: QueuedEntry) {
-        currentDepth.decrementAndGet()
-        evicted.frame.release()
-        if (closing.get() || suppressDropCallbacks.get()) {
-            return
-        }
-        stateLock.withLock {
-            waitingForKeyframe = true
-            if (evicted.order > latestDropOrder) {
-                latestDropOrder = evicted.order
-            }
-        }
-        val dropped = droppedCounter.incrementAndGet()
-        keyframeReqCounter.incrementAndGet()
-        onFrameDropped(dropped)
-        onRequestKeyframe()
-    }
-
-    private fun recordMaxDepth(candidate: Int) {
+    private fun tryPollDecodableFrame(): ReceivedFrame? {
         while (true) {
-            val prev = maxDepth.get()
-            if (candidate <= prev) return
-            if (maxDepth.compareAndSet(prev, candidate)) return
+            var polled: ReceivedFrame? = null
+            var deliver = false
+            stateLock.withLock {
+                if (ringCount > 0) {
+                    val candidate = popHeadLocked()
+                    currentDepth.set(ringCount)
+                    polled = candidate
+                    if (candidate != null) {
+                        deliver = !waitingForKeyframe || candidate.isKeyframe
+                        if (candidate.isKeyframe &&
+                            waitingForKeyframe &&
+                            candidate.queueOrder > latestDropOrder
+                        ) {
+                            waitingForKeyframe = false
+                        }
+                    }
+                }
+            }
+            val candidate = polled ?: return null
+            if (deliver) {
+                deliveredCounter.incrementAndGet()
+                return candidate
+            }
+            candidate.release()
+            val skipped = skippedCounter.incrementAndGet()
+            onFrameSkipped(skipped)
+        }
+    }
+
+    private suspend fun receiveNextSlow(): ReceivedFrame? {
+        var delivered: ReceivedFrame? = null
+        var finished = false
+        while (!finished) {
+            var closingQueue = false
+            var hasBufferedFrame = false
+            stateLock.withLock {
+                when {
+                    ringCount > 0 -> hasBufferedFrame = true
+                    closing.get() -> closingQueue = true
+                    else -> waitingConsumers++
+                }
+            }
+            when {
+                closingQueue -> finished = true
+
+                hasBufferedFrame -> {
+                    delivered = tryPollDecodableFrame()
+                    finished = delivered != null
+                }
+
+                else -> {
+                    val signal = try {
+                        wakeup.receiveCatching()
+                    } finally {
+                        stateLock.withLock {
+                            waitingConsumers = (waitingConsumers - 1).coerceAtLeast(0)
+                        }
+                    }
+                    delivered = tryPollDecodableFrame()
+                    finished = delivered != null || signal.isClosed
+                }
+            }
+        }
+        return delivered
+    }
+
+    private fun popHeadLocked(): ReceivedFrame? {
+        if (ringCount == 0) return null
+        val frame = ring[ringHead]
+        ring[ringHead] = null
+        ringHead = (ringHead + 1) % capacity
+        ringCount--
+        return frame
+    }
+
+    private fun drainRing() {
+        while (true) {
+            val frame = stateLock.withLock {
+                val popped = popHeadLocked()
+                currentDepth.set(ringCount)
+                popped
+            } ?: break
+            frame.release()
         }
     }
 

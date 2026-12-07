@@ -18,6 +18,7 @@
 
 # Preserve platform shim class names and reflection helper entry points
 -keepnames class com.mastersoft.velocast.server.platform.**
+-keep class com.mastersoft.velocast.server.platform.WifiLowLatencyShim { *; }
 -keepclassmembers class com.mastersoft.velocast.server.platform.VirtualDisplayBridge {
     public static void bypassHiddenApis(...);
 }
@@ -45,6 +46,8 @@
 -dontwarn android.os.ServiceManager
 -dontwarn android.os.IPowerManager
 -dontwarn android.os.IPowerManager$Stub
+-dontwarn android.net.wifi.IWifiManager
+-dontwarn android.net.wifi.IWifiManager$Stub
 -dontwarn android.hardware.input.InputManagerGlobal
 -dontwarn com.android.internal.statusbar.IStatusBarService
 -dontwarn com.android.internal.statusbar.IStatusBarService$Stub

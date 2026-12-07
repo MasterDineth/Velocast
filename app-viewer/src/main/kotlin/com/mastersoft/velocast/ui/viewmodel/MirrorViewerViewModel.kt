@@ -27,6 +27,7 @@ import com.mastersoft.velocast.ui.navigation.PairingOption
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -35,6 +36,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -145,6 +148,9 @@ class MirrorViewerViewModel(
     val touchPipeline: TouchPipeline?
         get() = mirrorGateway.touchPipeline
 
+    fun registerNextFrameRenderedCallback(onNextFrame: () -> Unit) =
+        mirrorGateway.registerNextFrameRenderedCallback(onNextFrame)
+
     private val stateMapper = MirrorViewerStateMapper(
         deviceId = deviceId,
         deviceStore = deviceStore,
@@ -152,6 +158,12 @@ class MirrorViewerViewModel(
         mutableState = mutableState,
         nowMs = nowMs
     )
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val activeMetricsFlow: Flow<SessionMetricsSnapshot> =
+        mirrorGateway.hudEnabled.flatMapLatest { enabled ->
+            if (enabled) mirrorGateway.metricsState else flowOf(EMPTY_METRICS_SNAPSHOT)
+        }
 
     init {
         val hudConfigFlow = combine(
@@ -178,7 +190,7 @@ class MirrorViewerViewModel(
         viewModelScope.launch {
             combine(
                 mirrorGateway.coordinatorState,
-                mirrorGateway.metricsState,
+                activeMetricsFlow,
                 hudConfigFlow
             ) { coordinatorState, metrics, hudConfig ->
                 MirrorCombinedInput(coordinatorState, metrics, hudConfig)
@@ -186,6 +198,10 @@ class MirrorViewerViewModel(
                 stateMapper.apply(input)
             }
         }
+    }
+
+    private companion object {
+        val EMPTY_METRICS_SNAPSHOT = SessionMetricsSnapshot()
     }
 
     fun onSurfaceChanged(surface: Surface?) = mirrorGateway.bindSurface(surface)
@@ -213,7 +229,10 @@ class MirrorViewerViewModel(
 
             ToolboxAction.Recents -> mirrorGateway.sendDeviceAction(DeviceAction.RECENTS)
 
-            ToolboxAction.Wake -> wakeOldPhone()
+            ToolboxAction.Wake -> wakeRemoteDevice(
+                mirrorGateway,
+                mutableState.value.isDisplayPowerOn
+            )
 
             ToolboxAction.ScreenOff -> {
                 val cmd = if (mutableState.value.isDisplayPowerOn) {
@@ -274,7 +293,10 @@ class MirrorViewerViewModel(
 
     fun onSessionAction(action: MirrorSessionAction) {
         when (action) {
-            MirrorSessionAction.Wake -> wakeOldPhone()
+            MirrorSessionAction.Wake -> wakeRemoteDevice(
+                mirrorGateway,
+                mutableState.value.isDisplayPowerOn
+            )
 
             MirrorSessionAction.OpenKeyboard -> mutableState.update {
                 it.copy(isKeyboardSheetOpen = true, isToolboxExpanded = false)
@@ -287,7 +309,7 @@ class MirrorViewerViewModel(
 
             MirrorSessionAction.Resume -> viewModelScope.launch { mirrorGateway.setPaused(false) }
 
-            MirrorSessionAction.Disconnect -> disconnectAndExit()
+            MirrorSessionAction.Disconnect -> disconnectSession()
 
             MirrorSessionAction.ToggleToolbox -> mutableState.update {
                 it.copy(isToolboxExpanded = !it.isToolboxExpanded)
@@ -313,9 +335,12 @@ class MirrorViewerViewModel(
 
             ErrorFixAction.Retry -> mirrorGateway.retryNow()
 
-            ErrorFixAction.WakeDevice -> wakeOldPhone()
+            ErrorFixAction.WakeDevice -> wakeRemoteDevice(
+                mirrorGateway,
+                mutableState.value.isDisplayPowerOn
+            )
 
-            ErrorFixAction.GiveUp -> disconnectAndExit()
+            ErrorFixAction.GiveUp -> disconnectSession()
         }
     }
 
@@ -345,14 +370,7 @@ class MirrorViewerViewModel(
         }
     }
 
-    private fun wakeOldPhone() {
-        mirrorGateway.sendDeviceAction(DeviceAction.WAKE)
-        if (!mutableState.value.isDisplayPowerOn) {
-            mirrorGateway.sendDeviceAction(DeviceAction.DISPLAY_POWER_ON)
-        }
-    }
-
-    private fun disconnectAndExit() {
+    private fun disconnectSession() {
         stateMapper.cancelCountdown()
         viewModelScope.launch {
             try {
@@ -365,6 +383,13 @@ class MirrorViewerViewModel(
                 eventChannel.send(MirrorViewerEvent.ReturnToDevices)
             }
         }
+    }
+}
+
+private fun wakeRemoteDevice(mirrorGateway: ViewerMirrorGateway, isDisplayPowerOn: Boolean) {
+    mirrorGateway.sendDeviceAction(DeviceAction.WAKE)
+    if (!isDisplayPowerOn) {
+        mirrorGateway.sendDeviceAction(DeviceAction.DISPLAY_POWER_ON)
     }
 }
 
@@ -480,23 +505,30 @@ private class MirrorViewerStateMapper(
         val streamToggled = current.isStreaming != isNowStreaming
         val intervalElapsed =
             lastHudUpdateMs == 0L || now - lastHudUpdateMs >= HUD_REFRESH_INTERVAL_MS
-        if (!turnedOn && !streamToggled && !intervalElapsed) {
-            return HudMetricsSnapshot(
+        return when {
+            !hudEnabled -> {
+                lastHudUpdateMs = 0L
+                HudMetricsSnapshot(latencyMs = 0, bitrateMbps = 0f, fps = 0)
+            }
+
+            !turnedOn && !streamToggled && !intervalElapsed -> HudMetricsSnapshot(
                 latencyMs = current.hudLatencyMs,
                 bitrateMbps = current.hudBitrateMbps,
                 fps = current.hudFps
             )
+
+            else -> {
+                lastHudUpdateMs = now
+                HudMetricsSnapshot(
+                    latencyMs = resolveLatencyMs(metrics, streaming, current.hudLatencyMs),
+                    bitrateMbps = if (streaming != null) metrics.throughputMbps else 0f,
+                    fps = metrics.fps.roundToInt()
+                )
+            }
         }
-        lastHudUpdateMs = now
-        return HudMetricsSnapshot(
-            latencyMs = resolveLatencyMs(metrics, streaming, current.hudLatencyMs),
-            bitrateMbps = if (streaming != null) metrics.throughputMbps else 0f,
-            fps = metrics.fps.roundToInt()
-        )
     }
 
     private data class HudMetricsSnapshot(val latencyMs: Int, val bitrateMbps: Float, val fps: Int)
-
     private fun resolveDeviceName(active: CoordinatorState.Active?, fallback: String): String =
         active?.device?.displayName ?: deviceStore.get(deviceId)?.displayName ?: fallback
 

@@ -26,6 +26,27 @@ object H264NalHelper {
         return hasSps && hasPps
     }
 
+    /** Zero-allocation `ByteBuffer` scan for SPS + PPS in an encoded MediaCodec buffer. */
+    fun containsSpsAndPps(buffer: ByteBuffer, offset: Int, length: Int): Boolean {
+        var hasSps = false
+        var hasPps = false
+        val end = offset + length
+        var pos = findStartCodeInBuffer(buffer, offset, end)
+        while (pos >= 0 && pos < end) {
+            val scLen = startCodeLenInBuffer(buffer, pos, end)
+            val nalStart = pos + scLen
+            val nextStart = findStartCodeInBuffer(buffer, nalStart, end)
+            val nalEnd = if (nextStart >= 0) nextStart else end
+            if (nalStart < nalEnd) {
+                val nalType = buffer.get(nalStart).toInt() and NAL_TYPE_MASK
+                if (nalType == NAL_SPS) hasSps = true
+                if (nalType == NAL_PPS) hasPps = true
+            }
+            pos = nextStart
+        }
+        return hasSps && hasPps
+    }
+
     fun containsIdr(data: ByteArray, offset: Int, length: Int): Boolean {
         var found = false
         scanNalUnits(data, offset, length) { nalStart, _ ->
@@ -118,6 +139,33 @@ object H264NalHelper {
         if (index + LONG_START_CODE_LEN <= end &&
             data[index + 2] == 0.toByte() &&
             data[index + SHORT_START_CODE_LEN] == 1.toByte()
+        ) {
+            LONG_START_CODE_LEN
+        } else {
+            SHORT_START_CODE_LEN
+        }
+
+    private fun findStartCodeInBuffer(buffer: ByteBuffer, from: Int, end: Int): Int {
+        var found = -1
+        var i = from
+        while (i + SHORT_START_CODE_LEN <= end && found < 0) {
+            if (buffer.get(i) == 0.toByte() && buffer.get(i + 1) == 0.toByte()) {
+                val b2 = buffer.get(i + 2)
+                val isShort = b2 == 1.toByte()
+                val isLong = i + LONG_START_CODE_LEN <= end &&
+                    b2 == 0.toByte() &&
+                    buffer.get(i + SHORT_START_CODE_LEN) == 1.toByte()
+                if (isShort || isLong) found = i
+            }
+            i++
+        }
+        return found
+    }
+
+    private fun startCodeLenInBuffer(buffer: ByteBuffer, index: Int, end: Int): Int =
+        if (index + LONG_START_CODE_LEN <= end &&
+            buffer.get(index + 2) == 0.toByte() &&
+            buffer.get(index + SHORT_START_CODE_LEN) == 1.toByte()
         ) {
             LONG_START_CODE_LEN
         } else {

@@ -3,10 +3,12 @@ package com.mastersoft.velocast.client
 import com.mastersoft.velocast.protocol.Bye
 import com.mastersoft.velocast.protocol.ClipboardMessage
 import com.mastersoft.velocast.protocol.CodecConfig
+import com.mastersoft.velocast.protocol.ControlPacket
 import com.mastersoft.velocast.protocol.DeviceInfo
 import com.mastersoft.velocast.protocol.ErrorCode
 import com.mastersoft.velocast.protocol.ErrorMessage
 import com.mastersoft.velocast.protocol.MessageType
+import com.mastersoft.velocast.protocol.PingRttTokenCodec
 import com.mastersoft.velocast.protocol.Pong
 import com.mastersoft.velocast.protocol.ProtocolException
 import com.mastersoft.velocast.protocol.Status
@@ -43,6 +45,8 @@ internal class ActiveSessionMonitor(
 ) {
     private val pingSeq = AtomicInteger(1)
     private val pendingPings = ConcurrentHashMap<Int, Long>()
+    private val latestMeasuredRttUs = AtomicLong(-1L)
+    private val pingPacket = ControlPacket().apply { type = MessageType.PING }
 
     suspend fun run(): SessionEndReason {
         val lastInboundMs = AtomicLong(clock.monotonicMillis())
@@ -71,12 +75,15 @@ internal class ActiveSessionMonitor(
     private suspend fun sendHeartbeatsLoop() {
         while (true) {
             delay(config.heartbeatIntervalMs)
-            val token = pingSeq.getAndIncrement()
+            val seq = pingSeq.getAndIncrement()
+            val rttUs = latestMeasuredRttUs.get().takeIf { it >= 0L }
+            val token = PingRttTokenCodec.encode(seq, rttUs)
             if (pendingPings.size >= MAX_PENDING_PINGS) {
                 pendingPings.clear()
             }
             pendingPings[token] = clock.monotonicMicros()
-            transport.writeControl(ControlCommand.Ping(token))
+            pingPacket.param = token
+            transport.writeControlPacket(pingPacket)
         }
     }
 
@@ -176,7 +183,9 @@ internal class ActiveSessionMonitor(
         frameConsumer.onPong(pong, sentAtMs, receivedAtMs)
         frameConsumer.onPongMicros(pong, sentAtUs, receivedAtUs)
         if (sentAtUs != null) {
-            val rtt = ((receivedAtUs - sentAtUs) / MICROS_PER_MILLI).coerceAtLeast(0L)
+            val rttUs = (receivedAtUs - sentAtUs).coerceAtLeast(0L)
+            latestMeasuredRttUs.set(rttUs)
+            val rtt = rttUs / MICROS_PER_MILLI
             stateHolder.updateStreaming { it.copy(rttMs = rtt) }
         }
     }

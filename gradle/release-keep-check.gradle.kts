@@ -76,6 +76,12 @@ abstract class VerifyReleaseKeepRulesTask : DefaultTask() {
             serverIdx,
             "Lcom/mastersoft/velocast/server/platform/BinderInjectorSink;"
         )
+        assertType(
+            failures,
+            ":server-core dex jar",
+            serverIdx,
+            "Lcom/mastersoft/velocast/server/platform/WifiLowLatencyShim;"
+        )
 
         val hostDexBytes = collectDexBytes(hostDexDir.get().asFile)
         val hostIdx = parseDexFiles(hostDexBytes)

@@ -215,6 +215,54 @@ class MirrorViewerViewModelTest {
         }
 
     @Test
+    fun `hidden hud zeroes metric fields until hudEnabled becomes true`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val device = sampleDevice(id = "dev-1")
+            val store = InMemoryDeviceStore().apply { upsert(device) }
+            val mirrorGateway = FakeViewerMirrorGateway()
+            val secret = SessionSecrets.generate()
+            val auth = HkdfAuthenticator(secret)
+            val endpoint = ServerEndpoint("127.0.0.1", ProtocolV2.DEFAULT_PORT, auth)
+
+            try {
+                mirrorGateway.sessionGateway.mutableCoordinatorState.value =
+                    CoordinatorState.Active(
+                        device = device,
+                        sessionState = SessionState.Streaming(
+                            endpoint = endpoint,
+                            negotiatedVersion = ProtocolV2.VERSION,
+                            negotiatedFeatures = Features.SECURE_CHANNEL
+                        ),
+                        launchSource = ConnectionLaunchSource.USER_SELECTION
+                    )
+                val vm = MirrorViewerViewModel(device.id, store, mirrorGateway)
+                runCurrent()
+
+                mirrorGateway.mutableMetricsState.value =
+                    SessionMetricsSnapshot(
+                        latestRttUs = 12_000L,
+                        fps = 60.0f,
+                        throughputMbps = 8.4f
+                    )
+                runCurrent()
+                assertFalse(vm.uiState.value.hudVisible)
+                assertEquals(0, vm.uiState.value.hudLatencyMs)
+                assertEquals(0f, vm.uiState.value.hudBitrateMbps, 0.001f)
+                assertEquals(0, vm.uiState.value.hudFps)
+
+                mirrorGateway.mutableHudEnabled.value = true
+                runCurrent()
+                assertTrue(vm.uiState.value.hudVisible)
+                assertEquals(12, vm.uiState.value.hudLatencyMs)
+                assertEquals(8.4f, vm.uiState.value.hudBitrateMbps, 0.001f)
+                assertEquals(60, vm.uiState.value.hudFps)
+            } finally {
+                secret.fill(0)
+                auth.close()
+            }
+        }
+
+    @Test
     fun `disconnect still emits ReturnToDevices when gateway disconnect throws`() =
         runTest(mainDispatcherRule.dispatcher) {
             val device = sampleDevice(id = "dev-1")

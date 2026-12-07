@@ -218,6 +218,7 @@ internal object SecurityTestHelpers {
         override fun createMediaPipeline(
             display: DisplayGeometry,
             sink: SessionFrameSink,
+            negotiatedFeatures: Int,
             onGeometryChanged: (DisplayGeometry) -> Unit
         ): MediaPipeline = FakeCaptureMediaPipeline(
             initialDisplay = display,

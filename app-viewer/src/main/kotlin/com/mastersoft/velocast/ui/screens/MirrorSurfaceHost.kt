@@ -4,15 +4,21 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.graphics.Bitmap
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
 import android.view.MotionEvent
+import android.view.PixelCopy
 import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.SurfaceView
+import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.FrameLayout
+import android.widget.ImageView
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -114,20 +120,26 @@ fun MirrorSurfaceHost(
     touchPipelineProvider: () -> TouchPipeline?,
     onSurfaceChanged: (Surface?) -> Unit,
     onSurfaceViewReady: (SurfaceView?) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    registerNextFrameCallback: ((() -> Unit) -> Unit)? = null
 ) {
     val fallbackMapper = remember { ViewportMapper() }
     val currentPipelineProvider by rememberUpdatedState(touchPipelineProvider)
     val currentSurfaceChanged by rememberUpdatedState(onSurfaceChanged)
     val currentViewReady by rememberUpdatedState(onSurfaceViewReady)
+    val currentNextFrameCallback by rememberUpdatedState(registerNextFrameCallback)
     val currentStreamSize by rememberUpdatedState(streamWidth to streamHeight)
+    val freezeController = remember { SurfaceFreezeOverlayController() }
     val description = stringResource(
         R.string.viewer_surface_content_description,
         deviceName.ifBlank { stringResource(R.string.devices_unknown_model) }
     )
 
     DisposableEffect(Unit) {
-        onDispose { currentViewReady(null) }
+        onDispose {
+            freezeController.clear()
+            currentViewReady(null)
+        }
     }
 
     AndroidView(
@@ -138,15 +150,25 @@ fun MirrorSurfaceHost(
                 mapperProvider = { currentPipelineProvider()?.viewportMapper ?: fallbackMapper },
                 pipelineProvider = { currentPipelineProvider() },
                 streamSizeProvider = { currentStreamSize },
+                freezeController = freezeController,
                 onSurfaceChanged = { surface -> currentSurfaceChanged(surface) },
                 onSurfaceViewReady = { view -> currentViewReady(view) }
             )
         },
         update = { container ->
             val surfaceView = container.getChildAt(0) as? SurfaceView ?: return@AndroidView
+            val freezeView = container.getChildAt(1) as? ImageView
+            freezeController.onStreamSizeObserved(
+                surfaceView = surfaceView,
+                freezeView = freezeView,
+                streamWidth = streamWidth,
+                streamHeight = streamHeight,
+                registerNextFrameCallback = currentNextFrameCallback
+            )
             layoutLetterboxedSurface(
                 container = container,
                 surfaceView = surfaceView,
+                freezeView = freezeView,
                 mapper = currentPipelineProvider()?.viewportMapper ?: fallbackMapper,
                 streamWidth = streamWidth,
                 streamHeight = streamHeight
@@ -161,6 +183,7 @@ private fun buildMirrorContainer(
     mapperProvider: () -> ViewportMapper,
     pipelineProvider: () -> TouchPipeline?,
     streamSizeProvider: () -> Pair<Int, Int>,
+    freezeController: SurfaceFreezeOverlayController,
     onSurfaceChanged: (Surface?) -> Unit,
     onSurfaceViewReady: (SurfaceView) -> Unit
 ): FrameLayout {
@@ -177,6 +200,15 @@ private fun buildMirrorContainer(
             Gravity.CENTER
         )
     }
+    val freezeView = ImageView(context).apply {
+        layoutParams = FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            Gravity.CENTER
+        )
+        scaleType = ImageView.ScaleType.FIT_CENTER
+        visibility = View.GONE
+    }
     surfaceView.holder.addCallback(
         object : SurfaceHolder.Callback {
             override fun surfaceCreated(holder: SurfaceHolder) = onSurfaceChanged(holder.surface)
@@ -188,18 +220,22 @@ private fun buildMirrorContainer(
                 height: Int
             ) {
                 val (w, h) = streamSizeProvider()
-                layoutLetterboxedSurface(container, surfaceView, mapperProvider(), w, h)
+                layoutLetterboxedSurface(container, surfaceView, freezeView, mapperProvider(), w, h)
             }
 
-            override fun surfaceDestroyed(holder: SurfaceHolder) = onSurfaceChanged(null)
+            override fun surfaceDestroyed(holder: SurfaceHolder) {
+                freezeController.clear()
+                onSurfaceChanged(null)
+            }
         }
     )
     container.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
         val (w, h) = streamSizeProvider()
-        layoutLetterboxedSurface(container, surfaceView, mapperProvider(), w, h)
+        layoutLetterboxedSurface(container, surfaceView, freezeView, mapperProvider(), w, h)
     }
     container.setOnTouchListener { _, event -> dispatchMirrorTouch(pipelineProvider(), event) }
     container.addView(surfaceView)
+    container.addView(freezeView)
     onSurfaceViewReady(surfaceView)
     return container
 }
@@ -207,6 +243,7 @@ private fun buildMirrorContainer(
 private fun layoutLetterboxedSurface(
     container: FrameLayout,
     surfaceView: SurfaceView,
+    freezeView: ImageView?,
     mapper: ViewportMapper,
     streamWidth: Int,
     streamHeight: Int
@@ -220,13 +257,116 @@ private fun layoutLetterboxedSurface(
     val rect = mapper.updateContainerSize(containerW, containerH)
     val targetW = rect.width.toInt().coerceAtLeast(1)
     val targetH = rect.height.toInt().coerceAtLeast(1)
-    val params = surfaceView.layoutParams as? FrameLayout.LayoutParams
+    applyLetterboxLayout(surfaceView, targetW, targetH)
+    if (freezeView != null) {
+        applyLetterboxLayout(freezeView, targetW, targetH)
+    }
+}
+
+private fun applyLetterboxLayout(view: View, targetW: Int, targetH: Int) {
+    val params = view.layoutParams as? FrameLayout.LayoutParams
         ?: FrameLayout.LayoutParams(targetW, targetH, Gravity.CENTER)
     if (params.width != targetW || params.height != targetH) {
         params.width = targetW
         params.height = targetH
         params.gravity = Gravity.CENTER
-        surfaceView.layoutParams = params
+        view.layoutParams = params
+    }
+}
+
+private class SurfaceFreezeOverlayController {
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var lastWidth = 0
+    private var lastHeight = 0
+    private var cachedBitmap: Bitmap? = null
+    private var activeFreezeView: ImageView? = null
+    private val hideRunnable = Runnable { hideFreezeOverlay() }
+
+    fun onStreamSizeObserved(
+        surfaceView: SurfaceView,
+        freezeView: ImageView?,
+        streamWidth: Int,
+        streamHeight: Int,
+        registerNextFrameCallback: ((() -> Unit) -> Unit)?
+    ) {
+        if (streamWidth <= 0 || streamHeight <= 0) return
+        val hadSize = lastWidth > 0 && lastHeight > 0
+        val sizeChanged = streamWidth != lastWidth || streamHeight != lastHeight
+        lastWidth = streamWidth
+        lastHeight = streamHeight
+        if (!hadSize || !sizeChanged || freezeView == null) return
+
+        captureFreezeFrame(surfaceView, freezeView, registerNextFrameCallback)
+    }
+
+    fun clear() {
+        mainHandler.removeCallbacks(hideRunnable)
+        activeFreezeView?.setImageBitmap(null)
+        activeFreezeView?.visibility = View.GONE
+        activeFreezeView = null
+        cachedBitmap?.recycle()
+        cachedBitmap = null
+    }
+
+    private fun captureFreezeFrame(
+        surfaceView: SurfaceView,
+        freezeView: ImageView,
+        registerNextFrameCallback: ((() -> Unit) -> Unit)?
+    ) {
+        val w = surfaceView.width
+        val h = surfaceView.height
+        val surface = surfaceView.holder.surface
+        val hasSurface = surface != null && surface.isValid
+        if (w <= 0 || h <= 0 || !hasSurface) return
+
+        val bitmap = obtainBitmap(w, h)
+        activeFreezeView = freezeView
+        try {
+            PixelCopy.request(
+                surfaceView,
+                bitmap,
+                { copyResult ->
+                    if (copyResult == PixelCopy.SUCCESS) {
+                        freezeView.setImageBitmap(bitmap)
+                        freezeView.visibility = View.VISIBLE
+                        scheduleHide(registerNextFrameCallback)
+                    }
+                },
+                mainHandler
+            )
+        } catch (_: IllegalArgumentException) {
+            hideFreezeOverlay()
+        }
+    }
+
+    private fun scheduleHide(registerNextFrameCallback: ((() -> Unit) -> Unit)?) {
+        mainHandler.removeCallbacks(hideRunnable)
+        mainHandler.postDelayed(hideRunnable, FREEZE_TIMEOUT_MS)
+        registerNextFrameCallback?.invoke {
+            mainHandler.post(hideRunnable)
+        }
+    }
+
+    private fun hideFreezeOverlay() {
+        mainHandler.removeCallbacks(hideRunnable)
+        activeFreezeView?.visibility = View.GONE
+        activeFreezeView?.setImageBitmap(null)
+    }
+
+    private fun obtainBitmap(width: Int, height: Int): Bitmap {
+        val existing = cachedBitmap
+        val reusable = existing != null && !existing.isRecycled
+        if (reusable && existing.width == width && existing.height == height) {
+            return existing
+        }
+        existing?.recycle()
+        return Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also {
+            cachedBitmap = it
+        }
+    }
+
+    private companion object {
+        const val FREEZE_TIMEOUT_MS = 500L
     }
 }
 

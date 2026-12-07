@@ -49,7 +49,9 @@ object Main {
             clock = clock,
             logger = logger,
             stateDir = parsedArgs.stateDir,
-            bitrateMode = parsedArgs.bitrateMode
+            bitrateMode = parsedArgs.bitrateMode,
+            codecPreference = parsedArgs.codecPreference,
+            adaptiveBitrate = parsedArgs.adaptiveBitrate
         )
         val statusSocketRef = AtomicReference<LocalStatusSocketServer?>(null)
         lateinit var runner: ServerRunner

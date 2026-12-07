@@ -27,6 +27,7 @@ Thumbs.db
 __pycache__/
 *.pyc
 
-tools/bench/results/raw/
+# Benchmark raw outputs (keep compact *-summary.csv committed)
 tools/bench/results/*-frames.csv
 tools/bench/results/*-gc.json
+tools/bench/results/raw/

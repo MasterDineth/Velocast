@@ -304,6 +304,64 @@ class VideoDecoderTest {
         }
     }
 
+    @Test
+    fun `reset keyframe skips redundant flush after config and handles async start`() {
+        val stream320 = parseH264Fixture(loadResource("h264/sample_320x240.h264"))
+        val stream640 = parseH264Fixture(loadResource("h264/sample_640x480.h264"))
+        val factory = FakeDecoderCodecFactory()
+        val rendered = AtomicInteger(0)
+        val decoder = VideoDecoder(
+            codecFactory = factory,
+            initialWidth = 320,
+            initialHeight = 240,
+            onFrameRendered = { rendered.incrementAndGet() }
+        )
+        try {
+            decoder.start(dummySurface())
+            decoder.onCodecConfig(CodecConfig(Codec.H264, stream320.csd), FrameFlags.CONFIG)
+            val first = factory.instances[0]
+            first.offerInputBuffer(0)
+            decoder.feedFrame(videoFrame(1, 0L, stream320.accessUnits[0].second, isKey = true))
+            first.offerInputBuffer(1)
+            assertEquals(2, first.queuedInputs.size)
+
+            decoder.onCodecConfig(
+                CodecConfig(Codec.H264, stream640.csd),
+                FrameFlags.CONFIG or FrameFlags.RESET
+            )
+            assertEquals(2, factory.instances.size)
+            val second = factory.instances[1]
+            second.throwOnPostFlushStart = true
+            decoder.onCodecConfig(
+                CodecConfig(Codec.H264, stream640.csd),
+                FrameFlags.CONFIG or FrameFlags.RESET
+            )
+            assertFalse(second.resetCalled)
+
+            decoder.feedFrame(resetKeyframe(2, 16_666L, stream640.accessUnits[0].second))
+            assertFalse(second.flushed)
+            second.offerInputBuffer(0)
+            second.offerInputBuffer(1)
+            assertEquals(2, second.queuedInputs.size)
+
+            decoder.feedFrame(resetKeyframe(3, 33_332L, stream640.accessUnits[0].second))
+            assertTrue(second.flushed)
+            assertTrue(decoder.state.value is DecoderState.Running)
+        } finally {
+            decoder.stop()
+        }
+    }
+
+    private fun resetKeyframe(seq: Int, ptsUs: Long, payload: ByteArray): ReceivedFrame =
+        ReceivedFrame(
+            type = MessageType.VIDEO,
+            flags = FrameFlags.KEYFRAME or FrameFlags.RESET,
+            seq = seq,
+            ptsUs = ptsUs,
+            captureUs = ptsUs,
+            payload = payload
+        )
+
     private fun videoFrame(seq: Int, ptsUs: Long, bytes: ByteArray, isKey: Boolean): ReceivedFrame =
         ReceivedFrame(
             type = MessageType.VIDEO,
@@ -340,6 +398,7 @@ class VideoDecoderTest {
         var configuredFormat: DecoderFormatConfig? = null
         var started = false
         var flushed = false
+        var throwOnPostFlushStart = false
         var resetCalled = false
         var released = false
         val setOutputSurfaceCalls = AtomicInteger(0)
@@ -355,6 +414,11 @@ class VideoDecoderTest {
         }
 
         override fun start() {
+            if (flushed && throwOnPostFlushStart) {
+                throw IllegalStateException(
+                    "start() valid only at Configured; currently at Running"
+                )
+            }
             started = true
         }
 

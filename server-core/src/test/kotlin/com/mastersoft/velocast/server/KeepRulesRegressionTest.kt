@@ -68,6 +68,10 @@ class KeepRulesRegressionTest {
             index.hasType("Lcom/mastersoft/velocast/server/platform/BinderInjectorSink;")
         )
         assertTrue(
+            "WifiLowLatencyShim class stripped or renamed by R8",
+            index.hasType("Lcom/mastersoft/velocast/server/platform/WifiLowLatencyShim;")
+        )
+        assertTrue(
             "HiddenApiBypass Helper\$* member names stripped by R8",
             index.hasString("declaringClass") && index.hasString("cachedSpreadInvoker")
         )

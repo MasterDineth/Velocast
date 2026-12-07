@@ -1,6 +1,7 @@
 package com.mastersoft.velocast.server
 
 import android.os.Build
+import com.mastersoft.velocast.protocol.Codec
 import com.mastersoft.velocast.protocol.DeviceInfo
 import com.mastersoft.velocast.protocol.DisplayGeometry
 import com.mastersoft.velocast.protocol.Features
@@ -31,6 +32,7 @@ interface MediaPipeline : Closeable {
     fun requestKeyframe()
     fun reconfigure(bitrateBps: Int, fps: Int, scale: Float)
     fun notifyRotationChanged() = Unit
+    fun onClientRttSample(rttMs: Long) = Unit
 }
 
 interface SessionEnvironment {
@@ -40,6 +42,7 @@ interface SessionEnvironment {
     fun createMediaPipeline(
         display: DisplayGeometry,
         sink: SessionFrameSink,
+        negotiatedFeatures: Int = 0,
         onGeometryChanged: (DisplayGeometry) -> Unit = {}
     ): MediaPipeline
 
@@ -78,7 +81,10 @@ class AndroidSessionEnvironment(
     private val logger: Logger,
     private val stateDir: Path? = null,
     private val bitrateMode: BitrateMode = BitrateMode.DEFAULT,
-    private val platformContext: PlatformContext = FakeContext()
+    private val platformContext: PlatformContext = FakeContext(),
+    private val codecPreference: CodecPreference = CodecPreference.DEFAULT,
+    private val adaptiveBitrate: Boolean = true,
+    private val codecCatalog: EncoderCodecCatalog = AndroidEncoderCodecCatalog
 ) : SessionEnvironment {
     private val stateController = AndroidDeviceStateController(
         logger = logger,
@@ -95,6 +101,9 @@ class AndroidSessionEnvironment(
                 ServerCapabilities.FEATURE_ROTATION_EVENTS or
                     Features.TEXT_INPUT or
                     Features.SECURE_CHANNEL
+            if (ServerCodecSelector.supportsHardwareHevc(codecCatalog, codecPreference)) {
+                mask = mask or Features.HEVC
+            }
             if (stateController.displayPowerSupported) {
                 mask = mask or ServerCapabilities.FEATURE_DISPLAY_POWER
             }
@@ -130,16 +139,29 @@ class AndroidSessionEnvironment(
     override fun createMediaPipeline(
         display: DisplayGeometry,
         sink: SessionFrameSink,
+        negotiatedFeatures: Int,
         onGeometryChanged: (DisplayGeometry) -> Unit
-    ): MediaPipeline = ScreenEncoder(
-        initialDisplay = display,
-        frameSink = sink,
-        clock = clock,
-        logger = logger,
-        options = StreamOptions(bitrateMode = bitrateMode),
-        captureBackend = VirtualDisplayCaptureBackend(logger, platformContext),
-        onGeometryChanged = onGeometryChanged
-    )
+    ): MediaPipeline {
+        val selectedCodec = ServerCodecSelector.selectCodec(
+            negotiatedFeatures = negotiatedFeatures,
+            preference = codecPreference,
+            catalog = codecCatalog
+        )
+        return ScreenEncoder(
+            initialDisplay = display,
+            frameSink = sink,
+            clock = clock,
+            logger = logger,
+            options = StreamOptions(
+                bitrateMode = bitrateMode,
+                codec = selectedCodec.codec,
+                preferredCodecName = selectedCodec.codecName,
+                adaptiveBitrate = adaptiveBitrate
+            ),
+            captureBackend = VirtualDisplayCaptureBackend(logger, platformContext),
+            onGeometryChanged = onGeometryChanged
+        )
+    }
 
     override fun createStateController(): DeviceStateController = stateController
 

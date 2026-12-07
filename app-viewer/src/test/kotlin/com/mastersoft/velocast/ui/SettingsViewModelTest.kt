@@ -14,6 +14,7 @@ import com.mastersoft.velocast.ui.viewmodel.SettingsTelemetryUi
 import com.mastersoft.velocast.ui.viewmodel.SettingsUnlockAction
 import com.mastersoft.velocast.ui.viewmodel.SettingsViewModel
 import com.mastersoft.velocast.ui.viewmodel.UnlockSetupDialogState
+import com.mastersoft.velocast.ui.viewmodel.ViewerSettingsGateway
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runCurrent
@@ -186,5 +187,28 @@ class SettingsViewModelTest {
             val afterFailure = vm.uiState.value.unlockSetupDialog as UnlockSetupDialogState.PinEntry
             assertEquals(0, afterFailure.enteredLength)
             assertNotNull(afterFailure.errorRes)
+        }
+
+    @Test
+    fun `changing quality preset reconfigures active media session live`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            var presetApplied: StreamQualityPreset? = null
+            val delegate = FakeViewerSettingsGateway()
+            val gateway = object : ViewerSettingsGateway by delegate {
+                override fun setQualityPreset(preset: StreamQualityPreset) {
+                    presetApplied = preset
+                    delegate.setQualityPreset(preset)
+                }
+            }
+            val vm = SettingsViewModel(InMemoryDeviceStore(), gateway)
+            runCurrent()
+
+            vm.onPreferenceAction(
+                SettingsPreferenceAction.SetQualityPreset(StreamQualityPreset.MAX)
+            )
+            runCurrent()
+
+            assertEquals(StreamQualityPreset.MAX, presetApplied)
+            assertEquals(StreamQualityPreset.MAX, vm.uiState.value.qualityPreset)
         }
 }

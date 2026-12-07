@@ -14,6 +14,7 @@ import com.mastersoft.velocast.protocol.KeyAction
 import com.mastersoft.velocast.protocol.KeyCodes
 import com.mastersoft.velocast.protocol.MessageType
 import com.mastersoft.velocast.protocol.Phase
+import com.mastersoft.velocast.protocol.PingRttTokenCodec
 import com.mastersoft.velocast.protocol.Pong
 import com.mastersoft.velocast.protocol.ProtocolException
 import com.mastersoft.velocast.protocol.ProtocolV2
@@ -77,6 +78,7 @@ class ServerSession(
     private val packet = ControlPacket()
 
     private var handshakeTimeoutHandle: AutoCloseable? = null
+    private var negotiatedFeatures: Int = 0
     private var inputInjector: InputInjector? = null
     private var mediaPipeline: MediaPipeline? = null
     private var rotationWatcherHandle: Closeable? = null
@@ -237,6 +239,7 @@ class ServerSession(
                     logger = logger,
                     onWriteError = { requestClose() }
                 )
+                negotiatedFeatures = handshake.negotiatedFeatures
                 established = true
             } else {
                 SessionIoHelpers.sendByeQuietly(frameSink, null, id, logger)
@@ -300,6 +303,7 @@ class ServerSession(
             id,
             initialRotation,
             display,
+            negotiatedFeatures,
             environment,
             frameSink,
             logger
@@ -439,6 +443,7 @@ private object SessionSetupHelpers {
         sessionId: Long,
         initialRotation: Int,
         display: com.mastersoft.velocast.protocol.DisplayGeometry,
+        negotiatedFeatures: Int,
         environment: SessionEnvironment,
         frameSink: SessionFrameSink,
         logger: Logger
@@ -462,7 +467,11 @@ private object SessionSetupHelpers {
             environment.startCleanUpGuardian(it, controller?.displayPowerSupported == true)
         }
         val lastRotation = AtomicInteger(initialRotation)
-        val pipeline = environment.createMediaPipeline(display, frameSink) { geom ->
+        val pipeline = environment.createMediaPipeline(
+            display = display,
+            sink = frameSink,
+            negotiatedFeatures = negotiatedFeatures
+        ) { geom ->
             injector.updateDisplaySize(geom.width, geom.height)
             if (lastRotation.getAndSet(geom.rotation) != geom.rotation) {
                 frameSink.enqueuePriority(Status(StatusKind.ROTATION, geom.rotation))
@@ -556,13 +565,7 @@ private class SessionCommandDispatcher(
 
             MessageType.ACTION -> dispatchAction(injector, rescue)
 
-            MessageType.PING -> {
-                frameSink.enqueuePriority(Pong(packet.param, clock.monotonicMicros()))
-                rescue.pollAndReportRescueStatus()
-                if (pollClipboardOnPing) {
-                    clipboardSync.onHostClipboardPossiblyChanged(clipboard, frameSink)
-                }
-            }
+            MessageType.PING -> dispatchPing(pipeline, rescue, clipboard)
 
             MessageType.BYE -> {
                 logger.info(TAG, "Session $sessionId received BYE (code=${packet.param})")
@@ -578,6 +581,21 @@ private class SessionCommandDispatcher(
             }
         }
         return true
+    }
+
+    private fun dispatchPing(
+        pipeline: MediaPipeline,
+        rescue: SessionRescueCoordinator,
+        clipboard: ClipboardBackend?
+    ) {
+        frameSink.enqueuePriority(Pong(packet.param, clock.monotonicMicros()))
+        PingRttTokenCodec.decodeRttMsOrNull(packet.param)?.let { rttMs ->
+            pipeline.onClientRttSample(rttMs)
+        }
+        rescue.pollAndReportRescueStatus()
+        if (pollClipboardOnPing) {
+            clipboardSync.onHostClipboardPossiblyChanged(clipboard, frameSink)
+        }
     }
 
     private fun dispatchKey(injector: InputInjector, rescue: SessionRescueCoordinator) {

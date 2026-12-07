@@ -3,9 +3,10 @@ package com.mastersoft.velocast.client
 import com.mastersoft.velocast.protocol.SecretRedactor
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
+import kotlinx.coroutines.ExperimentalForInheritanceCoroutinesApi
+import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 
 /** Per-frame pipeline stage durations in microseconds (PERF-08). */
 data class FrameStageTimings(
@@ -20,6 +21,32 @@ data class FrameStageTimings(
     val clockOffsetUs: Long?,
     val renderedAtMs: Long
 )
+
+/**
+ * Zero-allocation primitive callback invoked on each rendered frame (`S15`).
+ *
+ * [captureToReceiveUs] and [endToEndUs] are `-1L` when clock sync is not yet established, and
+ * [clockOffsetUs] is [Long.MIN_VALUE] when unset.
+ */
+fun interface FrameTimingCallback {
+    @Suppress("LongParameterList")
+    fun onFrameRendered(
+        seq: Int,
+        ptsUs: Long,
+        captureUs: Long,
+        receivedAtUs: Long,
+        dequeuedForDecodeUs: Long,
+        decodedAtUs: Long,
+        renderedAtUs: Long,
+        receiveQueueUs: Long,
+        decodeUs: Long,
+        renderUs: Long,
+        captureToReceiveUs: Long,
+        endToEndUs: Long,
+        clockOffsetUs: Long,
+        isKeyframe: Boolean
+    )
+}
 
 /** Structured event stored in [DiagnosticsRingBuffer] for the diagnostics screen. */
 data class DiagnosticsLogEntry(val timestampMs: Long, val category: String, val message: String)
@@ -93,8 +120,8 @@ class DiagnosticsRingBuffer(
 
 /**
  * Computes per-frame stage timings (`receiveQueueUs`, `decodeUs`, `renderUs`, and `endToEndUs`
- * using the min-RTT clock offset estimate from `PING`/`PONG`), exposing them via [state] and a
- * [DiagnosticsRingBuffer] (PERF-08).
+ * using the min-RTT clock offset estimate from `PING`/`PONG`), exposing them via [state], zero-alloc
+ * [frameTimingCallback], and [DiagnosticsRingBuffer] (PERF-08, S15).
  */
 class SessionMetrics(
     private val clock: SessionClock = SystemSessionClock,
@@ -197,13 +224,59 @@ class SessionMetrics(
         }
     }
 
-    private class MetricsState(private val mutableState: MutableStateFlow<SessionMetricsSnapshot>) {
+    @OptIn(ExperimentalForInheritanceCoroutinesApi::class)
+    private class LazyMetricsStateFlow(
+        private val lock: ReentrantLock,
+        private val snapshotBuilder: () -> SessionMetricsSnapshot
+    ) : StateFlow<SessionMetricsSnapshot> {
+        private val delegate = MutableStateFlow(SessionMetricsSnapshot())
+
+        @Volatile
+        private var dirty = false
+
+        val hasSubscribers: Boolean
+            get() = delegate.subscriptionCount.value > 0
+
+        override val replayCache: List<SessionMetricsSnapshot>
+            get() = delegate.replayCache
+
+        override val value: SessionMetricsSnapshot
+            get() = if (!dirty) {
+                delegate.value
+            } else {
+                lock.withLock {
+                    if (dirty) {
+                        val snap = snapshotBuilder()
+                        delegate.value = snap
+                        dirty = false
+                    }
+                    delegate.value
+                }
+            }
+
+        override suspend fun collect(collector: FlowCollector<SessionMetricsSnapshot>): Nothing {
+            value
+            delegate.collect(collector)
+        }
+
+        fun markDirtyAndMaybePublish(force: Boolean) {
+            dirty = true
+            if (force && hasSubscribers) {
+                val snap = snapshotBuilder()
+                delegate.value = snap
+                dirty = false
+            }
+        }
+    }
+
+    private class MetricsState(private val lock: ReentrantLock) {
         val pingSamples = Array(PING_WINDOW_SIZE) { PingSample() }
         var pingCursor = 0
         var pingCount = 0
-        var bestClockOffsetUs: Long? = null
-        var minRttUs: Long? = null
-        var latestRttUs: Long? = null
+        var hasClockSync = false
+        var bestClockOffsetUs = 0L
+        var minRttUs = -1L
+        var latestRttUs = -1L
 
         val receiveQueueWindow = RollingLongWindow(STAGE_WINDOW_SIZE)
         val decodeWindow = RollingLongWindow(STAGE_WINDOW_SIZE)
@@ -212,7 +285,18 @@ class SessionMetrics(
         val fpsWindow = FpsWindow(FPS_WINDOW_SIZE, MILLIS_PER_SEC_F)
         val throughputWindow = ThroughputWindow(THROUGHPUT_WINDOW_SIZE, THROUGHPUT_WINDOW_MS)
 
-        var latestFrame: FrameStageTimings? = null
+        var hasLatestFrame = false
+        var latestSeq = 0
+        var latestPtsUs = 0L
+        var latestCaptureUs = 0L
+        var latestReceiveQueueUs = 0L
+        var latestDecodeUs = 0L
+        var latestRenderUs = 0L
+        var latestCaptureToReceiveUs = -1L
+        var latestEndToEndUs = -1L
+        var latestClockOffsetUs = Long.MIN_VALUE
+        var latestRenderedAtMs = 0L
+
         var renderedFrames = 0L
         var droppedFrames = 0L
         var skippedNonKeyframes = 0L
@@ -220,18 +304,93 @@ class SessionMetrics(
         var codecRecoveries = 0L
         var dataChannelMode: DataChannelMode? = null
         var dataChannelReason: String? = null
+        var lastPublishedMs = Long.MIN_VALUE
+        var lastHighLatencyLogMs = Long.MIN_VALUE
 
-        fun publishLocked() {
-            mutableState.value = SessionMetricsSnapshot(
-                latestFrame = latestFrame,
+        val flow = LazyMetricsStateFlow(lock) { buildSnapshotLocked() }
+
+        fun publishLocked(nowMs: Long, force: Boolean) {
+            val due = force ||
+                lastPublishedMs == Long.MIN_VALUE ||
+                (nowMs - lastPublishedMs) >= PUBLISH_THROTTLE_MS
+            if (due) {
+                lastPublishedMs = nowMs
+            }
+            flow.markDirtyAndMaybePublish(due)
+        }
+
+        @Suppress("LongParameterList")
+        fun updateRenderedStatsLocked(
+            seq: Int,
+            ptsUs: Long,
+            captureUs: Long,
+            receiveQueueUs: Long,
+            decodeUs: Long,
+            renderUs: Long,
+            captureToReceiveUs: Long,
+            endToEndUs: Long,
+            offsetValue: Long,
+            renderedAtMs: Long,
+            shouldLogFrame: Boolean
+        ): Boolean {
+            var logFrame = shouldLogFrame
+            receiveQueueWindow.add(receiveQueueUs)
+            decodeWindow.add(decodeUs)
+            renderWindow.add(renderUs)
+            if (endToEndUs >= 0L) {
+                endToEndWindow.add(endToEndUs)
+                val elapsedOk = lastHighLatencyLogMs == Long.MIN_VALUE ||
+                    renderedAtMs - lastHighLatencyLogMs >= HIGH_LATENCY_LOG_INTERVAL_MS
+                if (endToEndUs > HIGH_LATENCY_LOG_US && elapsedOk) {
+                    lastHighLatencyLogMs = renderedAtMs
+                    logFrame = true
+                }
+            }
+            fpsWindow.record(renderedAtMs)
+            val isFirstFrame = renderedFrames == 0L
+            renderedFrames++
+            hasLatestFrame = true
+            latestSeq = seq
+            latestPtsUs = ptsUs
+            latestCaptureUs = captureUs
+            latestReceiveQueueUs = receiveQueueUs
+            latestDecodeUs = decodeUs
+            latestRenderUs = renderUs
+            latestCaptureToReceiveUs = captureToReceiveUs
+            latestEndToEndUs = endToEndUs
+            latestClockOffsetUs = offsetValue
+            latestRenderedAtMs = renderedAtMs
+            publishLocked(renderedAtMs, force = isFirstFrame)
+            return logFrame
+        }
+
+        private fun buildSnapshotLocked(): SessionMetricsSnapshot {
+            val frame = if (hasLatestFrame) {
+                FrameStageTimings(
+                    seq = latestSeq,
+                    ptsUs = latestPtsUs,
+                    captureUs = latestCaptureUs,
+                    receiveQueueUs = latestReceiveQueueUs,
+                    decodeUs = latestDecodeUs,
+                    renderUs = latestRenderUs,
+                    captureToReceiveUs = latestCaptureToReceiveUs.takeIf { it >= 0L },
+                    endToEndUs = latestEndToEndUs.takeIf { it >= 0L },
+                    clockOffsetUs = latestClockOffsetUs.takeIf { it != Long.MIN_VALUE },
+                    renderedAtMs = latestRenderedAtMs
+                )
+            } else {
+                null
+            }
+            return SessionMetricsSnapshot(
+                latestFrame = frame,
                 medianReceiveQueueUs = receiveQueueWindow.percentile(MEDIAN_PERCENT) ?: 0L,
                 medianDecodeUs = decodeWindow.percentile(MEDIAN_PERCENT) ?: 0L,
                 medianRenderUs = renderWindow.percentile(MEDIAN_PERCENT) ?: 0L,
                 medianEndToEndUs = endToEndWindow.percentile(MEDIAN_PERCENT),
                 p95EndToEndUs = endToEndWindow.percentile(P95_PERCENT),
-                clockOffsetUs = bestClockOffsetUs,
-                minRttUs = minRttUs,
-                latestRttUs = latestRttUs,
+                clockOffsetUs = if (hasClockSync) bestClockOffsetUs else null,
+                minRttUs = minRttUs.takeIf { it >= 0L },
+                latestRttUs = latestRttUs.takeIf { it >= 0L },
                 renderedFrames = renderedFrames,
                 droppedFrames = droppedFrames,
                 skippedNonKeyframes = skippedNonKeyframes,
@@ -246,10 +405,15 @@ class SessionMetrics(
     }
 
     private val lock = ReentrantLock()
-    private val mutableState = MutableStateFlow(SessionMetricsSnapshot())
-    val state: StateFlow<SessionMetricsSnapshot> = mutableState.asStateFlow()
+    private val metrics = MetricsState(lock)
+    val state: StateFlow<SessionMetricsSnapshot> = metrics.flow
     val diagnosticsLog = DiagnosticsRingBuffer(logCapacity)
-    private val metrics = MetricsState(mutableState)
+
+    @Volatile
+    var frameTimingCallback: FrameTimingCallback? = null
+
+    @Volatile
+    var keyframeRequestCallback: ((Long) -> Unit)? = null
 
     fun recordPong(t0Us: Long, t1Us: Long, serverUs: Long) {
         val rttUs = (t1Us - t0Us).coerceAtLeast(0L)
@@ -273,11 +437,12 @@ class SessionMetrics(
                 }
             }
             val prevMin = metrics.minRttUs
+            metrics.hasClockSync = true
             metrics.minRttUs = bestRtt
             metrics.latestRttUs = rttUs
             metrics.bestClockOffsetUs = metrics.pingSamples[bestIdx].offsetUs
-            improvedSync = prevMin == null || rttUs <= prevMin
-            metrics.publishLocked()
+            improvedSync = prevMin < 0L || rttUs <= prevMin
+            metrics.publishLocked(nowMs, force = true)
         }
         if (improvedSync) {
             diagnosticsLog.append(
@@ -293,10 +458,11 @@ class SessionMetrics(
         val nowMs = clock.monotonicMillis()
         lock.withLock {
             metrics.throughputWindow.record(nowMs, payloadLength)
-            metrics.publishLocked()
+            metrics.publishLocked(nowMs, force = false)
         }
     }
 
+    @Suppress("LongParameterList")
     fun recordFrameRendered(
         seq: Int,
         ptsUs: Long,
@@ -304,36 +470,27 @@ class SessionMetrics(
         receivedAtUs: Long,
         dequeuedForDecodeUs: Long,
         decodedAtUs: Long,
-        renderedAtUs: Long
+        renderedAtUs: Long,
+        isKeyframe: Boolean = false
     ) {
         val receiveQueueUs = (dequeuedForDecodeUs - receivedAtUs).coerceAtLeast(0L)
         val decodeUs = (decodedAtUs - dequeuedForDecodeUs).coerceAtLeast(0L)
         val renderUs = (renderedAtUs - decodedAtUs).coerceAtLeast(0L)
         val renderedAtMs = renderedAtUs / MICROS_PER_MILLI
 
-        val timings = lock.withLock {
+        var captureToReceiveUs = -1L
+        var endToEndUs = -1L
+        var offsetValue = Long.MIN_VALUE
+        var shouldLogFrame = seq % LOG_EVERY_N_FRAMES == 0
+
+        lock.withLock {
             val offset = metrics.bestClockOffsetUs
-            val captureToReceiveUs = if (offset != null && captureUs > 0L) {
-                (receivedAtUs - (captureUs - offset)).coerceAtLeast(0L)
-            } else {
-                null
+            if (metrics.hasClockSync && captureUs > 0L) {
+                captureToReceiveUs = (receivedAtUs - (captureUs - offset)).coerceAtLeast(0L)
+                endToEndUs = (renderedAtUs - (captureUs - offset)).coerceAtLeast(0L)
             }
-            val endToEndUs = if (offset != null && captureUs > 0L) {
-                (renderedAtUs - (captureUs - offset)).coerceAtLeast(0L)
-            } else {
-                null
-            }
-
-            metrics.receiveQueueWindow.add(receiveQueueUs)
-            metrics.decodeWindow.add(decodeUs)
-            metrics.renderWindow.add(renderUs)
-            if (endToEndUs != null) {
-                metrics.endToEndWindow.add(endToEndUs)
-            }
-            metrics.fpsWindow.record(renderedAtMs)
-            metrics.renderedFrames++
-
-            val recorded = FrameStageTimings(
+            if (metrics.hasClockSync) offsetValue = offset
+            shouldLogFrame = metrics.updateRenderedStatsLocked(
                 seq = seq,
                 ptsUs = ptsUs,
                 captureUs = captureUs,
@@ -342,22 +499,35 @@ class SessionMetrics(
                 renderUs = renderUs,
                 captureToReceiveUs = captureToReceiveUs,
                 endToEndUs = endToEndUs,
-                clockOffsetUs = offset,
-                renderedAtMs = renderedAtMs
+                offsetValue = offsetValue,
+                renderedAtMs = renderedAtMs,
+                shouldLogFrame = shouldLogFrame
             )
-            metrics.latestFrame = recorded
-            metrics.publishLocked()
-            recorded
         }
 
-        if (timings.seq % LOG_EVERY_N_FRAMES == 0 ||
-            (timings.endToEndUs != null && timings.endToEndUs > HIGH_LATENCY_LOG_US)
-        ) {
+        frameTimingCallback?.onFrameRendered(
+            seq = seq,
+            ptsUs = ptsUs,
+            captureUs = captureUs,
+            receivedAtUs = receivedAtUs,
+            dequeuedForDecodeUs = dequeuedForDecodeUs,
+            decodedAtUs = decodedAtUs,
+            renderedAtUs = renderedAtUs,
+            receiveQueueUs = receiveQueueUs,
+            decodeUs = decodeUs,
+            renderUs = renderUs,
+            captureToReceiveUs = captureToReceiveUs,
+            endToEndUs = endToEndUs,
+            clockOffsetUs = offsetValue,
+            isKeyframe = isKeyframe
+        )
+
+        if (shouldLogFrame) {
             diagnosticsLog.append(
                 renderedAtMs,
                 CATEGORY_FRAME,
-                "seq=${timings.seq} queueUs=$receiveQueueUs decUs=$decodeUs " +
-                    "renUs=$renderUs e2eUs=${timings.endToEndUs ?: -1}"
+                "seq=$seq queueUs=$receiveQueueUs decUs=$decodeUs " +
+                    "renUs=$renderUs e2eUs=$endToEndUs"
             )
         }
     }
@@ -366,24 +536,27 @@ class SessionMetrics(
         val nowMs = clock.monotonicMillis()
         val total = lock.withLock {
             metrics.droppedFrames += count
-            metrics.publishLocked()
+            metrics.publishLocked(nowMs, force = true)
             metrics.droppedFrames
         }
         diagnosticsLog.append(nowMs, CATEGORY_QUEUE_DROP, "droppedTotal=$total")
     }
 
     fun recordSkippedNonKeyframe(count: Long = 1L) {
+        val nowMs = clock.monotonicMillis()
         lock.withLock {
             metrics.skippedNonKeyframes += count
-            metrics.publishLocked()
+            metrics.publishLocked(nowMs, force = false)
         }
     }
 
     fun recordKeyframeRequest(reason: String) {
-        val nowMs = clock.monotonicMillis()
+        val nowUs = clock.monotonicMicros()
+        val nowMs = nowUs / MICROS_PER_MILLI
+        keyframeRequestCallback?.invoke(nowUs)
         val total = lock.withLock {
             metrics.keyframeRequestsSent++
-            metrics.publishLocked()
+            metrics.publishLocked(nowMs, force = true)
             metrics.keyframeRequestsSent
         }
         diagnosticsLog.append(nowMs, CATEGORY_KEYFRAME_REQ, "total=$total reason=$reason")
@@ -393,7 +566,7 @@ class SessionMetrics(
         val nowMs = clock.monotonicMillis()
         val total = lock.withLock {
             metrics.codecRecoveries++
-            metrics.publishLocked()
+            metrics.publishLocked(nowMs, force = true)
             metrics.codecRecoveries
         }
         diagnosticsLog.append(nowMs, CATEGORY_DECODER_EVENT, "recovery=$total reason=$reason")
@@ -409,7 +582,7 @@ class SessionMetrics(
         lock.withLock {
             metrics.dataChannelMode = mode
             metrics.dataChannelReason = normalizedReason
-            metrics.publishLocked()
+            metrics.publishLocked(nowMs, force = true)
         }
         diagnosticsLog.append(
             nowMs,
@@ -419,31 +592,38 @@ class SessionMetrics(
     }
 
     fun resetConnectionSync() {
+        val nowMs = clock.monotonicMillis()
         lock.withLock {
             metrics.pingCursor = 0
             metrics.pingCount = 0
-            metrics.bestClockOffsetUs = null
-            metrics.minRttUs = null
-            metrics.latestRttUs = null
+            metrics.hasClockSync = false
+            metrics.bestClockOffsetUs = 0L
+            metrics.minRttUs = -1L
+            metrics.latestRttUs = -1L
             metrics.endToEndWindow.clear()
-            metrics.publishLocked()
+            metrics.publishLocked(nowMs, force = true)
         }
     }
 
     fun resetAll() {
+        val nowMs = clock.monotonicMillis()
         lock.withLock {
             metrics.pingCursor = 0
             metrics.pingCount = 0
-            metrics.bestClockOffsetUs = null
-            metrics.minRttUs = null
-            metrics.latestRttUs = null
+            metrics.hasClockSync = false
+            metrics.bestClockOffsetUs = 0L
+            metrics.minRttUs = -1L
+            metrics.latestRttUs = -1L
             metrics.receiveQueueWindow.clear()
             metrics.decodeWindow.clear()
             metrics.renderWindow.clear()
             metrics.endToEndWindow.clear()
             metrics.fpsWindow.clear()
             metrics.throughputWindow.clear()
-            metrics.latestFrame = null
+            metrics.hasLatestFrame = false
+            metrics.latestCaptureToReceiveUs = -1L
+            metrics.latestEndToEndUs = -1L
+            metrics.latestClockOffsetUs = Long.MIN_VALUE
             metrics.renderedFrames = 0L
             metrics.droppedFrames = 0L
             metrics.skippedNonKeyframes = 0L
@@ -451,7 +631,8 @@ class SessionMetrics(
             metrics.codecRecoveries = 0L
             metrics.dataChannelMode = null
             metrics.dataChannelReason = null
-            metrics.publishLocked()
+            metrics.lastHighLatencyLogMs = Long.MIN_VALUE
+            metrics.publishLocked(nowMs, force = true)
         }
         diagnosticsLog.clear()
     }
@@ -462,6 +643,7 @@ class SessionMetrics(
         const val FPS_WINDOW_SIZE = 30
         const val THROUGHPUT_WINDOW_SIZE = 512
         const val THROUGHPUT_WINDOW_MS = 1_000L
+        const val PUBLISH_THROTTLE_MS = 250L
         const val BITS_PER_BYTE_F = 8f
         const val BITS_PER_MEGABIT_F = 1_000_000f
         const val MEDIAN_PERCENT = 50
@@ -471,6 +653,7 @@ class SessionMetrics(
         const val MILLIS_PER_SEC_F = 1_000f
         const val LOG_EVERY_N_FRAMES = 60
         const val HIGH_LATENCY_LOG_US = 150_000L
+        const val HIGH_LATENCY_LOG_INTERVAL_MS = 1_000L
         const val CATEGORY_CLOCK_SYNC = "CLOCK_SYNC"
         const val CATEGORY_FRAME = "FRAME"
         const val CATEGORY_QUEUE_DROP = "QUEUE_DROP"

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bench_launcher_title">VeloCast Bench</string>
+    <string name="bench_screen_title">Performance Benchmark</string>
+    <string name="bench_host_label">Host IP</string>
+    <string name="bench_port_label">Port</string>
+    <string name="bench_duration_label">Seconds / cell</string>
+    <string name="bench_secret_label">Session secret (64 hex chars)</string>
+    <string name="bench_start_button">Run Standard Matrix</string>
+    <string name="bench_stop_button">Stop</string>
+    <string name="bench_status_idle">Ready to benchmark.</string>
+    <string name="bench_status_running">Running %1$d / %2$d: %3$s</string>
+    <string name="bench_status_done">Completed %1$d cell(s)</string>
+    <string name="bench_status_error">Error: %1$s</string>
+    <string name="bench_summary_heading">Cell Summary</string>
+    <string name="bench_export_dir_format">Outputs written to: %1$s</string>
+</resources>
