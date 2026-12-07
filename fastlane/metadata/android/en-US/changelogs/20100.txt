@@ -1,0 +1,1 @@
+* VeloCast 2.1.0: Material 3 Compose UI, Wireless Debugging QR/code & USB OTG pairing, AES-256-GCM authenticated streams, Unlock helper, Rescue guide, Diagnostics, and Privacy & licences screen.

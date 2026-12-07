@@ -1,0 +1,1 @@
+* VeloCast Host 2.1.0: Material 3 Compose UI, 12-item Prepare checklist, Pairing helper, KeepAliveService, Direct-Boot recovery, optional Shizuku/Root modes, and Privacy & licences screen.
