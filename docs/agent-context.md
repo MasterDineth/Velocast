@@ -1,4 +1,4 @@
-# VeloCast Agent Context (`S12`)
+# VeloCast Agent Context (`S16`)
 
 ## 1. Module Map & Dependency Rules
 Enforced by `:verifyModuleDependencies` (`build.gradle.kts`):
@@ -11,6 +11,7 @@ Enforced by `:verifyModuleDependencies` (`build.gradle.kts`):
 - `:designsystem` — Android Compose library; deps: none.
 - `:app-viewer` — Application (`com.mastersoft.velocast`); deps: `:protocol`, `:client-core`, `:launcher-adb`, `:designsystem`.
 - `:app-host` — Application (`com.mastersoft.velocast.host`); deps: `:protocol`, `:server-core`, `:launcher-shizuku`, `:launcher-root`, `:designsystem`.
+- `:integration-tests` — Test-only library (`LoopbackIntegrationTest`, `SecuritySuiteTest`, `FaultInjectingTcpProxy`, `IntegrationServerHarness`); deps: `:protocol`, `:server-core`, `:client-core` (no module may depend on it).
 
 ## 2. Key Files & Public Symbols
 
@@ -75,7 +76,8 @@ Enforced by `:verifyModuleDependencies` (`build.gradle.kts`):
 - Scoped check (preferred while iterating): `./gradlew :<module>:check --console=plain` (or `:<module>:testDebugUnitTest`).
 - Fast protocol tests: `./gradlew :protocol:test`.
 - Dex jar build: `./gradlew :server-core:assembleDexJar`.
-- Final gate (run once before finishing): `./gradlew check` (runs `spotlessCheck`, `verifyModuleDependencies`, `detekt`, Android `lint`, unit tests) and `./gradlew assembleDebug`.
+- Final gate (run once before finishing): `./gradlew check` (runs `spotlessCheck`, `verifyModuleDependencies`, `verifyDependenciesAndLicenses`, `detekt`, Android `lint`, unit & `:integration-tests` suites), `./gradlew verifyCoverage`, and `./gradlew assembleDebug`.
+- Device lab, security & soak scripts: `tools/security/security_probe.py` (`security-check.sh`/`.ps1`), `tools/soak/` (`VeloCastCycleClient.java`, `chaos-wifi-flap.sh`, `chaos-rotation-50.sh`, `soak-connect-disconnect-500.sh`, `soak-2hour-stream.sh`).
 - Formatting & Detekt (`config/detekt/detekt.yml` + defaults): ktlint max line length `100`, no trailing commas, alphabetical imports (`./gradlew spotlessApply`); Detekt enforces `TooManyFunctions <= 11`, `ReturnCount <= 2`, `LongMethod <= 60`, `CyclomaticComplexMethod <= 14`, `ThrowsCount <= 2`, `MagicNumber`, no broad `catch (_: Throwable)`.
 
 ## 4. Hard Security & Protocol Invariants

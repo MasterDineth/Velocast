@@ -43,3 +43,4 @@ Record every dependency before using it. Check the licence text yourself; do not
 | AndroidX Lifecycle Compose (`androidx.lifecycle:lifecycle-viewmodel-compose`, `lifecycle-runtime-compose`) | 2.9.0 | Apache-2.0 | `:app-viewer` | ViewModels and `collectAsStateWithLifecycle()` (`S13A`) | 2026-12-04 |
 | Material 3 WindowSizeClass (`androidx.compose.material3:material3-window-size-class`) | via BOM 2026.06.01 | Apache-2.0 | `:app-viewer` | Responsive Compact/Medium/Expanded adaptive layouts (`S13A`) | 2026-12-04 |
 | ZXing Core (`com.google.zxing:core`) | 3.5.3 | Apache-2.0 | `:app-viewer` | Pure-JVM QR code matrix generation for Wireless Debugging QR pairing (`S13A`) | 2026-12-04 |
+| JaCoCo (`org.jacoco:org.jacoco.agent`, `org.jacoco.core`, `org.jacoco.report`) | 0.8.13 | EPL-2.0 | `:protocol`, `:client-core`, `:server-core` (`jacoco`) | Code coverage reporting and minimum coverage verification in CI (`S16`) | 2026-12-07 |

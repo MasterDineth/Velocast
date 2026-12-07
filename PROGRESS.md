@@ -3,9 +3,15 @@
 Update this file whenever you stop. The owner will say "Continue" and you resume from here.
 
 ## Current step
-S14 — Host app Compose UI: First run, Prepare checklist hub, Pairing helper, Status home, Advanced settings & legacy cleanup (`step/S14-host-ui`).
+S16 — Tests, security checks, soak scripts, device lab & CI (`step/S16-tests`).
 
 ## Done
+- S16 — Tests, security checks, soak scripts, device lab & CI (complete on `step/S16-tests`, closing `CQ-01`):
+  - **Loopback integration harness (`:integration-tests`)**: Added test-only `:integration-tests` module (`settings.gradle.kts`, `build.gradle.kts` dependency rules), `FaultInjectingTcpProxy` + `AeadRecordFaultForwarder` (configurable delay, jitter, bandwidth caps, one-way stall, link-down, wire record capture/replay/reorder, and handshake version rewriting), `IntegrationServerHarness` (`FakeCaptureMediaPipeline`, `RecordingInjectorSink`, `SessionGuard`), and `LoopbackIntegrationTest` verifying 1 s stall queue bound (`<= 3` frames + IDR recovery), 3-frame drop keyframe recovery (`< 500 ms`), 8 s link-down reconnect recovery, handshake attack isolation + per-IP backoff, `VERSION_MISMATCH`, and jitter/bandwidth-capped streaming.
+  - **Security suite & standalone probe (`:integration-tests`, `tools/security/`)**: Added `SecuritySuiteTest` (silent/pre-auth/wrong-secret isolation, adversarial length/pointer-id/config/unknown-type fuzzing, S2C/C2S AEAD replay & reorder rejection, and idle + active port scanning) plus `tools/security/security_probe.py` (`security-check.sh`, `security-check.ps1`, `README.md`).
+  - **Instrumentation smoke tests & GMD**: Updated `ViewerSmokeInstrumentedTest` (content-description selectors for icon-only mirror controls) and `HostSmokeInstrumentedTest` (added `checklistDisplaysNeedsActionAndDoneStatesFromFakeSettingsReader`), and configured `pixel6Api34` (`aosp-atd`) Gradle Managed Device in `:app-viewer` and `:app-host`.
+  - **Soak & chaos scripts (`tools/soak/`)**: Added `common.sh`, zero-dependency JDK 17 `VeloCastCycleClient.java` (`--secret-stdin`, full HKDF + AES-256-GCM framing), `chaos-wifi-flap.sh`, `chaos-rotation-50.sh`, `soak-connect-disconnect-500.sh` (FD, thread, `VirtualDisplay`, `MediaCodec` leak checks), `soak-2hour-stream.sh` (periodic RSS/thermal CSV logging), and `README.md`.
+  - **Coverage, dependency/licence scan & CI**: Added JaCoCo (`0.8.13`, `EPL-2.0`) reports and thresholds (`verifyCoverage`: `:protocol` `86.48% >= 82%`, `:client-core` `75.13% >= 70%`, `:server-core` `45.38% >= 40%`), `verifyDependenciesAndLicenses` (300 resolved artifacts scanned, zero catalog gaps, zero unapproved licences), updated `.github/workflows/ci.yml` (`build-and-check`, `coverage`, optional KVM-guarded `instrumentation-smoke`, and artifact uploads), and wrote `docs/device-lab.md` and `docs/rescue-test-plan.md` (`R1`–`R10`, `RS-01`–`RS-09`, `RQ-01`–`RQ-17`, `S03`–`S11` traceability matrix, and `docs/rescue-test-results.md` template).
 - S14 — Host app Compose UI (`:app-host`) (complete on `step/S14-host-ui`, closing `CQ-05` and `CQ-08`):
   - **Screens & navigation**: Added type-safe Compose Navigation (`HostRoutes.kt`, `HostNavHost.kt`, `HostAppDependencies.kt`, `HostNavigationContract.kt`) with adaptive `NavigationBar` (`Compact`) / `NavigationRail` (`Medium`/`Expanded`) and `ComponentActivity` `HostMainActivity` (`enableEdgeToEdge()`, `FLAG_SECURE`):
     - **First run** (`FirstRunViewModel`, `FirstRunScreen`): 3 skippable cards (`StepIndicator`) with a prominent warning that Prepare should be done while the screen still works, persisted via `HostPreferences`.
@@ -137,12 +143,13 @@ S14 — Host app Compose UI: First run, Prepare checklist hub, Pairing helper, S
   - Added unit tests (`TextInputMappingTest`, `ServerClipboardRoutingTest`, `ClipboardSyncControllerTest`, `ConnectionCoordinatorTest`, `ViewerLaunchWiringTest`) and device test plan `docs/input-connect-test-plan.md` (`M-S11B-01`..`M-S11B-05`, **Confirm on device**).
 
 ## Next
-- Proceed to S15 (Performance and adaptive bitrate).
+- Proceed to S17 (Release engineering and documentation), or merge `step/S15-performance` if pending on `main`.
 
 ## Open questions
 - None.
 
 ## Owner checks pending (needs a real phone)
+- Confirm on device (`S16`): execute `docs/rescue-test-plan.md` across at least three physical phone models (see `docs/device-lab.md`) and record results in `docs/rescue-test-results.md`; run `tools/soak/chaos-wifi-flap.sh`, `tools/soak/chaos-rotation-50.sh`, `tools/soak/soak-connect-disconnect-500.sh`, `tools/soak/soak-2hour-stream.sh`, and `tools/security/security-check.sh` against real phones, plus `./gradlew :app-viewer:pixel6Api34DebugAndroidTest :app-host:pixel6Api34DebugAndroidTest` on a KVM host/emulator.
 - Confirm on device (`S14`): execute `docs/host-ui-walkthrough.md` on a real phone (time a first-time Prepare with someone unfamiliar with the app to verify < 5 minutes, test notification deep links from `KeepAliveService` and `RegressionNotifier`, and run TalkBack + Accessibility Scanner on all 5 Host screens).
 - Confirm on device (`S13B`): execute sections 3–5 of `docs/viewer-ui-walkthrough.md` end-to-end against a real old phone (Connecting + 20 s timeout, Mirror viewer letterbox/immersive/HUD/Toolbox drag/Keyboard `TEXT` & Unicode paste/Screen-off & Locked banners/Reconnecting countdown/Pause-Resume, stream-resolution screenshot on API 26–28 & API 29–36, Settings Unlock helper `PinPad` + `Revoke` + `FUN-12` live telemetry, Diagnostics IP redaction, Rescue guide OTG walk-through, and TalkBack + Accessibility Scanner pass).
 - Confirm on device (`S13A`): execute `docs/viewer-ui-walkthrough.md` on a phone and tablet/foldable (fresh-install onboarding, QR/6-digit/USB pairing, Prepare check, Device details, `Expanded` list-detail, 200% font scale, TalkBack walkthrough, Accessibility Scanner, and API 36 edge-to-edge insets).
