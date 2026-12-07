@@ -25,16 +25,14 @@ import com.mastersoft.velocast.ui.viewmodel.SettingsUnlockAction
 import com.mastersoft.velocast.ui.viewmodel.SettingsViewModel
 import com.mastersoft.velocast.ui.viewmodel.UnlockSetupDialogState
 
-/** Dialogs presented from Settings: Unlock warning/PinPad/remove, Revoke device, and Licences. */
+/** Dialogs presented from Settings: Unlock warning/PinPad/remove and Revoke device. */
 @Composable
 internal fun SettingsDialogs(
     unlockDialog: UnlockSetupDialogState?,
     revokeDevice: PairedDeviceSettingsItem?,
-    showLicencesDialog: Boolean,
     onUnlockAction: (SettingsUnlockAction) -> Unit,
     onConfirmRevoke: () -> Unit,
-    onDismissRevoke: () -> Unit,
-    onDismissLicences: () -> Unit
+    onDismissRevoke: () -> Unit
 ) {
     when (unlockDialog) {
         is UnlockSetupDialogState.Warning -> UnlockWarningDialog(
@@ -69,10 +67,6 @@ internal fun SettingsDialogs(
             onConfirm = onConfirmRevoke,
             onDismiss = onDismissRevoke
         )
-    }
-
-    if (showLicencesDialog) {
-        OpenSourceLicencesDialog(onDismiss = onDismissLicences)
     }
 }
 
@@ -258,32 +252,6 @@ private fun RevokePairedPhoneDialog(
                 )
             ) {
                 Text(text = stringResource(R.string.action_cancel))
-            }
-        }
-    )
-}
-
-@Composable
-private fun OpenSourceLicencesDialog(onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(text = stringResource(R.string.settings_licences_dialog_title)) },
-        text = {
-            Text(
-                text = stringResource(R.string.settings_licences_dialog_body),
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.verticalScroll(rememberScrollState())
-            )
-        },
-        confirmButton = {
-            TextButton(
-                onClick = onDismiss,
-                modifier = Modifier.defaultMinSize(
-                    minWidth = Spacing.minTouchTarget,
-                    minHeight = Spacing.minTouchTarget
-                )
-            ) {
-                Text(text = stringResource(R.string.action_close))
             }
         }
     )

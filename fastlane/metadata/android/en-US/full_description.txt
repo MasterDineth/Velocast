@@ -1,0 +1,8 @@
+VeloCast is a rescue-first Android-to-Android screen mirroring and remote-control viewer.
+
+After a one-time Prepare setup while the old phone's screen still works, you can mirror and control it from a working phone with zero interaction on the old phone:
+
+* Wireless & USB OTG rescue: Pair over Wireless Debugging (QR code or 6-digit code) or connect directly with a USB OTG cable (`ADB_TUNNEL`) when Wi-Fi or Wireless Debugging is off after a reboot.
+* Encrypted end-to-end: Mandatory HKDF-SHA256 authentication and AES-256-GCM transport encryption on local Wi-Fi or USB, with AndroidKeyStore credential storage.
+* Rescue controls: Touch, keyboard/paste, wake, panel screen-off (on supported devices), rotation tracking, stream-resolution screenshots, optional single-attempt Unlock helper, and an interactive Rescue guide.
+* No root, no cloud, no telemetry: Everything stays strictly between your two devices.

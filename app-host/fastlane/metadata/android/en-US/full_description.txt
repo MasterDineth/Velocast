@@ -1,0 +1,8 @@
+VeloCast Host is the companion app for the old Android phone in a VeloCast rescue setup.
+
+Install VeloCast Host while the old phone's screen still works to keep debugging and network readiness healthy:
+
+* Guided 12-item Prepare checklist: Verifies Developer options, USB/Wireless debugging, authorisation timeout, stay-awake, battery optimisation exemption, and notifications.
+* Automatic reboot recovery: Direct-Boot aware receiver restores ADB settings after restarts when WRITE_SECURE_SETTINGS is granted, backed by a lightweight connectedDevice keep-alive service.
+* Optional Shizuku & Root launch modes: Supports standard ADB (default), optional Shizuku (uid 2000), and optional Magisk root (uid 0) with clear security notices.
+* Protected & private: FLAG_SECURE host screens, AndroidKeyStore pairing secrets, redacted diagnostics, and zero telemetry.

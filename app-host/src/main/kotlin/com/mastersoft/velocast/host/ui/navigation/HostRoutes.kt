@@ -22,6 +22,9 @@ data object StatusRoute
 @Serializable
 data object AdvancedRoute
 
+@Serializable
+data object HostPrivacyAndLicencesRoute
+
 /** Top-level tabs presented in adaptive NavigationBar (Compact) / NavigationRail (Medium/Expanded). */
 enum class HostTopLevelTab(
     val route: Any,

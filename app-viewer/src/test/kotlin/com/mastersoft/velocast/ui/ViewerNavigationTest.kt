@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -354,6 +355,39 @@ class ViewerNavigationTest {
         val saved = gateway.pairWithCode(host = "192.168.1.77", port = 43211, code = "123456")
 
         assertEquals("192.168.1.77", saved.lastAddress)
+    }
+
+    @Test
+    fun settingsOpensPrivacyAndLicencesScreen() {
+        val deps = testDependencies()
+        val compactSize = WindowSizeClass.calculateFromSize(DpSize(412.dp, 915.dp))
+
+        composeRule.setContent {
+            VeloCastTheme(reduceMotion = true) {
+                ViewerNavHost(
+                    windowSizeClass = compactSize,
+                    dependencies = deps,
+                    startDestination = DevicesRoute
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Settings").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Privacy & licences")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Privacy guarantees").assertIsDisplayed()
+        composeRule.onNodeWithText("No accounts, analytics, or cloud servers").assertIsDisplayed()
+        composeRule.onNodeWithText(
+            "Conscrypt Android (2.10.0)"
+        ).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Bouncy Castle Provider & PKIX (1.87)")
+            .performScrollTo()
+            .assertIsDisplayed()
     }
 }
 

@@ -123,8 +123,13 @@ class HostMainActivity : ComponentActivity() {
         launchIntent = ::launchExternalIntent,
         openUrl = { url -> launchExternalIntent(ShizukuGuidance.createViewUrlIntent(url)) },
         copyText = ::copyToClipboard,
-        shareText = ::shareText
+        shareText = ::shareText,
+        appVersion = resolveAppVersion(appContext)
     )
+
+    private fun resolveAppVersion(context: Context): String = runCatching {
+        context.packageManager.getPackageInfo(context.packageName, 0).versionName
+    }.getOrNull().orEmpty().ifBlank { DEFAULT_APP_VERSION }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -176,5 +181,6 @@ class HostMainActivity : ComponentActivity() {
 
     private companion object {
         const val TAG = "HostMainActivity"
+        const val DEFAULT_APP_VERSION = "2.1.0"
     }
 }

@@ -50,6 +50,7 @@ fun SettingsScreen(
     viewModel: SettingsViewModel,
     onReopenOnboarding: () -> Unit,
     onOpenDiagnostics: () -> Unit,
+    onOpenPrivacyAndLicences: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -59,6 +60,7 @@ fun SettingsScreen(
             when (event) {
                 SettingsEvent.NavigateToOnboarding -> onReopenOnboarding()
                 SettingsEvent.NavigateToDiagnostics -> onOpenDiagnostics()
+                SettingsEvent.NavigateToPrivacyAndLicences -> onOpenPrivacyAndLicences()
             }
         }
     }
@@ -69,7 +71,7 @@ fun SettingsScreen(
         onUnlockAction = viewModel::onUnlockAction,
         onRequestRevoke = viewModel::onRequestRevoke,
         onConfirmRevoke = viewModel::onConfirmRevoke,
-        onSetLicencesVisible = viewModel::onSetLicencesDialogVisible,
+        onOpenPrivacyAndLicences = viewModel::onOpenPrivacyAndLicences,
         onReopenOnboarding = viewModel::onOpenOnboarding,
         onOpenDiagnostics = viewModel::onOpenDiagnostics,
         modifier = modifier
@@ -84,7 +86,7 @@ fun SettingsContent(
     onUnlockAction: (SettingsUnlockAction) -> Unit,
     onRequestRevoke: (String?) -> Unit,
     onConfirmRevoke: () -> Unit,
-    onSetLicencesVisible: (Boolean) -> Unit,
+    onOpenPrivacyAndLicences: () -> Unit,
     onReopenOnboarding: () -> Unit,
     onOpenDiagnostics: () -> Unit,
     modifier: Modifier = Modifier
@@ -108,18 +110,16 @@ fun SettingsContent(
         )
         AboutAndLicencesSection(
             appVersion = state.appVersion,
-            onOpenLicences = { onSetLicencesVisible(true) }
+            onOpenLicences = onOpenPrivacyAndLicences
         )
     }
 
     SettingsDialogs(
         unlockDialog = state.unlockSetupDialog,
         revokeDevice = state.revokeDialogDevice,
-        showLicencesDialog = state.showLicencesDialog,
         onUnlockAction = onUnlockAction,
         onConfirmRevoke = onConfirmRevoke,
-        onDismissRevoke = { onRequestRevoke(null) },
-        onDismissLicences = { onSetLicencesVisible(false) }
+        onDismissRevoke = { onRequestRevoke(null) }
     )
 }
 

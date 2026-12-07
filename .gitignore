@@ -17,10 +17,15 @@ captures/
 *.aab
 *.jks
 *.keystore
+*.p12
+keystore.properties
+dist/
 
-# OS
+# OS & Python cache
 .DS_Store
 Thumbs.db
+__pycache__/
+*.pyc
 
 tools/bench/results/raw/
 tools/bench/results/*-frames.csv
