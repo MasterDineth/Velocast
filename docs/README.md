@@ -17,5 +17,7 @@
 - [shizuku-launcher-test-plan.md](shizuku-launcher-test-plan.md) - manual real-device test plan for `:launcher-shizuku` (`ShizukuLauncher`, `ServerUserService`), `_velocast._tcp` mDNS discovery, and post-reboot Shizuku binder wait (`S09`)
 - [root-launcher-test-plan.md](root-launcher-test-plan.md) - manual real-device test plan for `:launcher-root` (`RootLauncher`, `RootSupervisor`, `ProcessMatcher`, `MagiskBootScriptGenerator`), persistent `libsu` shell, and `MY_PACKAGE_REPLACED` script regeneration (`S10`)
 - [rescue-session-test-plan.md](rescue-session-test-plan.md) - manual real-device test plan for wake-on-connect, stream keep-awake, per-API display power off/on, `CleanUp` crash recovery, and opt-in Unlock Helper (`S11A`)
+- [device-lab.md](device-lab.md) - physical device matrix, Gradle Managed Device (`pixel6Api34`), hardware/network setup, and lab run commands (`S16`)
+- [rescue-test-plan.md](rescue-test-plan.md) - master rescue test plan (`R1`–`R10`, `RS-01`–`RS-09`, `RQ-01`–`RQ-17`), `S03`–`S11` acceptance traceability matrix, and device results table template (`S16`)
 - [dependencies.md](dependencies.md) - dependency, version and licence record (agents keep it current)
 - ../prompts/ - one prompt file per step and prompts/templates.md

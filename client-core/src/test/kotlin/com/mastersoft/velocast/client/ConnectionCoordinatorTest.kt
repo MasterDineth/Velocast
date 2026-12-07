@@ -5,6 +5,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -180,8 +181,7 @@ class ConnectionCoordinatorTest {
     @Test
     fun `reconnect integration retries within configured window and stops on user disconnect`() =
         runTest {
-            val d1 = testDevice("dev-1")
-            val store = InMemoryDeviceStore().apply { upsert(d1) }
+            val store = InMemoryDeviceStore().apply { upsert(testDevice("dev-1")) }
             val clock = MutableFakeClock(10_000L)
             val engines = mutableListOf<FakeSessionEngineHandle>()
             val delays = mutableListOf<Long>()
@@ -200,7 +200,8 @@ class ConnectionCoordinatorTest {
                 delayFn = { ms ->
                     delays += ms
                     clock.advanceBy(ms)
-                }
+                },
+                ioDispatcher = StandardTestDispatcher(testScheduler)
             )
 
             coordinator.connectDevice("dev-1", ConnectionLaunchSource.NOTIFICATION_ACTION)
@@ -321,5 +322,33 @@ class ConnectionCoordinatorTest {
         assertEquals(1_700_000_000_000L, lastSeen)
         assertTrue(lastSeen != clock.monotonicMillis())
         coordinator.disconnect()
+    }
+
+    @Test
+    fun `disconnect closes engine on IO dispatcher and ignores close exceptions`() = runTest {
+        val store = InMemoryDeviceStore().apply { upsert(testDevice("dev-1")) }
+        var closeThreadName: String? = null
+        val throwingEngine = object : SessionEngineHandle by FakeSessionEngineHandle() {
+            override fun close() {
+                closeThreadName = Thread.currentThread().name
+                throw java.io.IOException("socket already closed")
+            }
+        }
+        val coordinator = ConnectionCoordinator(
+            deviceStore = store,
+            engineFactory = { _, _ -> throwingEngine },
+            scope = this
+        )
+
+        coordinator.connectDevice("dev-1")
+        runCurrent()
+        coordinator.disconnect()
+
+        assertEquals(CoordinatorState.Idle, coordinator.state.value)
+        assertNull(coordinator.activeEngine)
+        assertTrue(
+            "Expected close() on IO dispatcher, got $closeThreadName",
+            closeThreadName?.contains("DefaultDispatcher-worker") == true
+        )
     }
 }

@@ -33,6 +33,8 @@ object VeloCastIcons {
 
     @DrawableRes val Check: Int = R.drawable.ic_vc_check
 
+    @DrawableRes val Close: Int = R.drawable.ic_vc_close
+
     @DrawableRes val ArrowBack: Int = R.drawable.ic_vc_arrow_back
 
     @DrawableRes val Home: Int = R.drawable.ic_vc_home

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Button
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -21,6 +22,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -37,8 +43,10 @@ import com.mastersoft.velocast.ui.error.ViewerErrorUiModel
 import com.mastersoft.velocast.ui.viewmodel.MirrorKeyboardAction
 import com.mastersoft.velocast.ui.viewmodel.MirrorSessionAction
 import com.mastersoft.velocast.ui.viewmodel.MirrorViewerUiState
+import kotlinx.coroutines.delay
 
 private val BannerIconSize = 20.dp
+private const val SCREEN_OFF_AUTO_DISMISS_MS = 2_000L
 
 /** Top banners for Screen off, Locked, and non-fatal session errors inside `MirrorViewerScreen`. */
 @Composable
@@ -49,32 +57,57 @@ internal fun MirrorStatusBanners(
     onCopyDiagnostics: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var screenOffDismissed by remember(state.isScreenOff) { mutableStateOf(false) }
+    var lockedDismissed by remember(state.isScreenLocked, state.unlockAttemptState) {
+        mutableStateOf(false)
+    }
+    var nonFatalErrorDismissed by remember(state.nonFatalError) { mutableStateOf(false) }
+
+    LaunchedEffect(state.isScreenOff) {
+        if (state.isScreenOff) {
+            delay(SCREEN_OFF_AUTO_DISMISS_MS)
+            screenOffDismissed = true
+        }
+    }
+
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(Spacing.xs)
     ) {
-        if (state.isScreenOff) {
-            ScreenOffBanner(onWake = { onSessionAction(MirrorSessionAction.Wake) })
+        if (state.isScreenOff && !screenOffDismissed) {
+            ScreenOffBanner(
+                onWake = { onSessionAction(MirrorSessionAction.Wake) },
+                onDismiss = { screenOffDismissed = true }
+            )
         }
-        if (state.isScreenLocked) {
+        if (state.isScreenLocked && !lockedDismissed) {
             LockedBanner(
                 unlockAttemptState = state.unlockAttemptState,
                 onTypePin = { onSessionAction(MirrorSessionAction.OpenKeyboard) },
-                onOpenUnlockHelper = { onSessionAction(MirrorSessionAction.OpenUnlockHelper) }
+                onOpenUnlockHelper = { onSessionAction(MirrorSessionAction.OpenUnlockHelper) },
+                onDismiss = { lockedDismissed = true }
             )
         }
         state.nonFatalError?.let { error ->
-            ViewerErrorPanel(
-                error = error,
-                onFixAction = onErrorFix,
-                onCopyDiagnostics = onCopyDiagnostics
-            )
+            if (!nonFatalErrorDismissed) {
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    ViewerErrorPanel(
+                        error = error,
+                        onFixAction = onErrorFix,
+                        onCopyDiagnostics = onCopyDiagnostics
+                    )
+                    BannerDismissButton(
+                        onClick = { nonFatalErrorDismissed = true },
+                        modifier = Modifier.align(Alignment.TopEnd)
+                    )
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun ScreenOffBanner(onWake: () -> Unit) {
+private fun ScreenOffBanner(onWake: () -> Unit, onDismiss: () -> Unit) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.medium,
@@ -84,9 +117,14 @@ private fun ScreenOffBanner(onWake: () -> Unit) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = Spacing.md, vertical = Spacing.xs),
+                .padding(
+                    start = Spacing.md,
+                    end = Spacing.xs,
+                    top = Spacing.xs,
+                    bottom = Spacing.xs
+                ),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
         ) {
             Icon(
                 painter = painterResource(VeloCastIcons.ScreenOff),
@@ -107,6 +145,7 @@ private fun ScreenOffBanner(onWake: () -> Unit) {
             ) {
                 Text(text = stringResource(R.string.viewer_action_wake))
             }
+            BannerDismissButton(onClick = onDismiss)
         }
     }
 }
@@ -115,7 +154,8 @@ private fun ScreenOffBanner(onWake: () -> Unit) {
 private fun LockedBanner(
     unlockAttemptState: UnlockAttemptState,
     onTypePin: () -> Unit,
-    onOpenUnlockHelper: () -> Unit
+    onOpenUnlockHelper: () -> Unit,
+    onDismiss: () -> Unit
 ) {
     val messageRes = if (unlockAttemptState == UnlockAttemptState.LockedAfterAttempt ||
         unlockAttemptState == UnlockAttemptState.Failed
@@ -138,7 +178,7 @@ private fun LockedBanner(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+                horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
             ) {
                 Icon(
                     painter = painterResource(VeloCastIcons.Info),
@@ -150,9 +190,23 @@ private fun LockedBanner(
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.weight(1f)
                 )
+                BannerDismissButton(onClick = onDismiss)
             }
             LockedBannerActions(onTypePin = onTypePin, onOpenUnlockHelper = onOpenUnlockHelper)
         }
+    }
+}
+
+@Composable
+private fun BannerDismissButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    IconButton(
+        onClick = onClick,
+        modifier = modifier.size(Spacing.minTouchTarget)
+    ) {
+        Icon(
+            painter = painterResource(VeloCastIcons.Close),
+            contentDescription = stringResource(R.string.viewer_action_dismiss)
+        )
     }
 }
 

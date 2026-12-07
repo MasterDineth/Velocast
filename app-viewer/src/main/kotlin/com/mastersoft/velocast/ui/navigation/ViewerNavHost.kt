@@ -74,7 +74,12 @@ fun ViewerNavHost(
     val context = LocalContext.current
     val copiedMessage = stringResource(R.string.diagnostics_copied_feedback)
     val showMessage: (String) -> Unit = { message ->
-        scope.launch { snackbarHostState.showSnackbar(message) }
+        scope.launch {
+            snackbarHostState.showSnackbar(
+                message = message,
+                withDismissAction = true
+            )
+        }
     }
     val notifyDiagnosticsCopied: () -> Unit = {
         dependencies.sessionGateway.copyDiagnostics()

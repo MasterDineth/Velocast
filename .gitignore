@@ -21,3 +21,7 @@ captures/
 # OS
 .DS_Store
 Thumbs.db
+
+tools/bench/results/raw/
+tools/bench/results/*-frames.csv
+tools/bench/results/*-gc.json
