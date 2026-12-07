@@ -55,8 +55,24 @@ class SecretRedactor {
             "(?i)\\b(" +
                 "secret|pairing[_-]?secret|session[_-]?secret|" +
                 "auth[_-]?proof|proof|auth[_-]?key|c2s[_-]?key|s2c[_-]?key|" +
-                "unlock[_-]?pin|pin[_-]?digits|pin[_-]?code|pin|passcode|password" +
+                "unlock[_-]?pin|pin[_-]?digits|pin[_-]?code|pin|passcode|password|" +
+                "file[_-]?path|remote[_-]?path|local[_-]?path|media[_-]?path|" +
+                "file[_-]?name|filename|dest[_-]?uri" +
                 ")(\\s*[:=]\\s*)(?!<redacted>)([^\\s,;)\"']+)"
+        )
+
+        private val USER_MEDIA_PATH_REGEX = Regex(
+            "(?:" +
+                "/storage/(?:emulated/\\d+|self/primary|[0-9a-fA-F]{4}-[0-9a-fA-F]{4})|" +
+                "/mnt/sdcard|" +
+                "/sdcard" +
+                ")(?:/[^\\r\\n\"'<>|;\\)\\]]*)?"
+        )
+
+        private val SAF_DOCUMENT_URI_REGEX = Regex(
+            "content://com\\.android\\." +
+                "(?:externalstorage|providers\\.(?:downloads|media))\\.documents" +
+                "[^\\s\"'<>|;\\)\\]]*"
         )
 
         private val LONG_HEX_REGEX = Regex("(?<![0-9a-fA-F])[0-9a-fA-F]{64,}(?![0-9a-fA-F])")
@@ -71,7 +87,9 @@ class SecretRedactor {
             val afterLabels = LABELED_SECRET_REGEX.replace(input) { match ->
                 "${match.groupValues[1]}${match.groupValues[2]}$REDACTED_MARKER"
             }
-            return LONG_HEX_REGEX.replace(afterLabels, REDACTED_MARKER)
+            val afterMediaPaths = USER_MEDIA_PATH_REGEX.replace(afterLabels, REDACTED_MARKER)
+            val afterSafUris = SAF_DOCUMENT_URI_REGEX.replace(afterMediaPaths, REDACTED_MARKER)
+            return LONG_HEX_REGEX.replace(afterSafUris, REDACTED_MARKER)
         }
 
         private fun toLowerHex(bytes: ByteArray): String {
