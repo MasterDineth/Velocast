@@ -6,7 +6,6 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.unit.IntOffset
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.mastersoft.velocast.FeatureFlags
 import com.mastersoft.velocast.HudBitrateUnit
 import com.mastersoft.velocast.R
 import com.mastersoft.velocast.client.CoordinatorState
@@ -74,8 +73,7 @@ data class MirrorViewerUiState(
     val isKeyboardSheetOpen: Boolean = false,
     val keyboardDraft: String = "",
     val nonFatalError: ViewerErrorUiModel? = null,
-    val fatalError: ViewerErrorUiModel? = null,
-    val fileRecoveryEnabled: Boolean = FeatureFlags.FILE_RECOVERY
+    val fatalError: ViewerErrorUiModel? = null
 ) {
     private companion object {
         const val DEFAULT_HUD_OPACITY = 0.85f
@@ -101,7 +99,6 @@ sealed interface MirrorSessionAction {
     data object Resume : MirrorSessionAction
     data object Disconnect : MirrorSessionAction
     data object ToggleToolbox : MirrorSessionAction
-    data object OpenFileRecovery : MirrorSessionAction
 }
 
 /** One-shot events emitted by [MirrorViewerViewModel]. */
@@ -109,7 +106,6 @@ sealed interface MirrorViewerEvent {
     data object ReturnToDevices : MirrorViewerEvent
     data object NavigateToRescueGuide : MirrorViewerEvent
     data object NavigateToSettings : MirrorViewerEvent
-    data class NavigateToFileRecovery(val deviceId: String) : MirrorViewerEvent
     data class NavigateToAddDevice(val option: PairingOption) : MirrorViewerEvent
     data class RequestScreenshotCapture(val videoSize: VideoSize?) : MirrorViewerEvent
     data object RequestLegacyStoragePermission : MirrorViewerEvent
@@ -128,7 +124,6 @@ class MirrorViewerViewModel(
     deviceStore: DeviceStore,
     private val mirrorGateway: ViewerMirrorGateway,
     private val copyDiagnosticsAction: () -> Unit = {},
-    fileRecoveryEnabledFlow: Flow<Boolean> = flowOf(FeatureFlags.FILE_RECOVERY),
     private val nowMs: () -> Long = System::currentTimeMillis
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(
@@ -196,10 +191,9 @@ class MirrorViewerViewModel(
             combine(
                 mirrorGateway.coordinatorState,
                 activeMetricsFlow,
-                hudConfigFlow,
-                fileRecoveryEnabledFlow
-            ) { coordinatorState, metrics, hudConfig, recoveryEnabled ->
-                MirrorCombinedInput(coordinatorState, metrics, hudConfig, recoveryEnabled)
+                hudConfigFlow
+            ) { coordinatorState, metrics, hudConfig ->
+                MirrorCombinedInput(coordinatorState, metrics, hudConfig)
             }.collect { input ->
                 stateMapper.apply(input)
             }
@@ -320,11 +314,6 @@ class MirrorViewerViewModel(
             MirrorSessionAction.ToggleToolbox -> mutableState.update {
                 it.copy(isToolboxExpanded = !it.isToolboxExpanded)
             }
-
-            MirrorSessionAction.OpenFileRecovery -> {
-                mutableState.update { it.copy(isToolboxExpanded = false) }
-                eventChannel.trySend(MirrorViewerEvent.NavigateToFileRecovery(deviceId))
-            }
         }
     }
 
@@ -425,8 +414,7 @@ private data class HudConfig(
 private data class MirrorCombinedInput(
     val coordinatorState: CoordinatorState,
     val metrics: SessionMetricsSnapshot,
-    val hudConfig: HudConfig,
-    val fileRecoveryEnabled: Boolean
+    val hudConfig: HudConfig
 )
 
 private class MirrorViewerStateMapper(
@@ -501,8 +489,7 @@ private class MirrorViewerStateMapper(
             hudBitrateMbps = hudMetrics.bitrateMbps,
             hudFps = hudMetrics.fps,
             nonFatalError = streaming?.nonFatalError?.let { ViewerErrorMapper.map(it) },
-            fatalError = failed?.error?.let { ViewerErrorMapper.map(it) },
-            fileRecoveryEnabled = input.fileRecoveryEnabled
+            fatalError = failed?.error?.let { ViewerErrorMapper.map(it) }
         )
     }
 

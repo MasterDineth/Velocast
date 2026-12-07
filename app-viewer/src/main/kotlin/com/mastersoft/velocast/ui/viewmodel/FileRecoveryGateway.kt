@@ -57,7 +57,8 @@ data class RecoverableFileItem(
     val relativePath: String,
     val sizeBytes: Long,
     val modifiedEpochSeconds: Long,
-    val mediaKind: RecoverableMediaKind
+    val mediaKind: RecoverableMediaKind,
+    val durationSeconds: Long? = null
 ) {
     fun relativeFolderSegments(): List<String> {
         val dir = relativePath.substringBeforeLast('/', "")

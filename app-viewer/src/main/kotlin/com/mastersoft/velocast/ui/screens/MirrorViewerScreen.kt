@@ -78,8 +78,7 @@ fun MirrorViewerScreen(
     onNavigateToAddDevice: (PairingOption) -> Unit,
     onShowMessage: (String) -> Unit,
     onShowDiagnosticsCopied: () -> Unit,
-    modifier: Modifier = Modifier,
-    onNavigateToFileRecovery: (String) -> Unit = {}
+    modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -109,7 +108,6 @@ fun MirrorViewerScreen(
         onReturnToDevices = onReturnToDevices,
         onNavigateToRescueGuide = onNavigateToRescueGuide,
         onNavigateToSettings = onNavigateToSettings,
-        onNavigateToFileRecovery = onNavigateToFileRecovery,
         onNavigateToAddDevice = onNavigateToAddDevice,
         onShowMessage = onShowMessage,
         onShowDiagnosticsCopied = onShowDiagnosticsCopied
@@ -149,7 +147,6 @@ private fun MirrorViewerEventsEffect(
     onReturnToDevices: () -> Unit,
     onNavigateToRescueGuide: () -> Unit,
     onNavigateToSettings: () -> Unit,
-    onNavigateToFileRecovery: (String) -> Unit,
     onNavigateToAddDevice: (PairingOption) -> Unit,
     onShowMessage: (String) -> Unit,
     onShowDiagnosticsCopied: () -> Unit
@@ -162,9 +159,6 @@ private fun MirrorViewerEventsEffect(
                 MirrorViewerEvent.NavigateToRescueGuide -> onNavigateToRescueGuide()
 
                 MirrorViewerEvent.NavigateToSettings -> onNavigateToSettings()
-
-                is MirrorViewerEvent.NavigateToFileRecovery ->
-                    onNavigateToFileRecovery(event.deviceId)
 
                 is MirrorViewerEvent.NavigateToAddDevice -> onNavigateToAddDevice(event.option)
 
@@ -345,7 +339,6 @@ private fun MirrorControlsOverlay(
         ) {
             if (state.isToolboxExpanded) {
                 MirrorExpandedToolbox(
-                    fileRecoveryEnabled = state.fileRecoveryEnabled,
                     viewportSize = viewportSize,
                     onToolboxAction = onToolboxAction,
                     onSessionAction = onSessionAction
@@ -361,33 +354,10 @@ private fun MirrorControlsOverlay(
 
 @Composable
 private fun MirrorExpandedToolbox(
-    fileRecoveryEnabled: Boolean,
     viewportSize: IntSize,
     onToolboxAction: (ToolboxAction) -> Unit,
     onSessionAction: (MirrorSessionAction) -> Unit
 ) {
-    if (fileRecoveryEnabled) {
-        Surface(
-            onClick = { onSessionAction(MirrorSessionAction.OpenFileRecovery) },
-            shape = MaterialTheme.shapes.large,
-            color = VeloCastTheme.colors.hudScrim,
-            contentColor = VeloCastTheme.colors.onHudScrim,
-            modifier = Modifier.defaultMinSize(
-                minWidth = Spacing.minTouchTarget,
-                minHeight = Spacing.minTouchTarget
-            )
-        ) {
-            Box(
-                modifier = Modifier.padding(horizontal = Spacing.sm, vertical = Spacing.xs),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = stringResource(R.string.action_recover_files),
-                    style = MaterialTheme.typography.labelLarge
-                )
-            }
-        }
-    }
     ToolboxSheet(
         onAction = onToolboxAction,
         savedOffset = IntOffset.Zero,
