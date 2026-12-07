@@ -5,9 +5,17 @@ on:
     branches: [ main, "step/**" ]
   pull_request:
     branches: [ main ]
+  workflow_dispatch:
+    inputs:
+      run_emulator_smoke:
+        description: "Run optional Gradle Managed Device smoke tests (requires KVM)"
+        required: false
+        default: true
+        type: boolean
 
 jobs:
   build-and-check:
+    name: Build, Unit/Integration Tests, Lint, Format & Licence Scan
     runs-on: ubuntu-latest
 
     steps:
@@ -23,5 +31,100 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Run check and assemble debug APKs
-        run: ./gradlew check assembleDebug
+      - name: Verify soak and security scripts
+        run: |
+          bash -n tools/soak/*.sh tools/security/*.sh
+          python3 -m py_compile tools/security/security_probe.py
+          mkdir -p /tmp/soak-check
+          javac --release 17 -d /tmp/soak-check tools/soak/VeloCastCycleClient.java
+          rm -rf /tmp/soak-check
+
+      - name: Run check, debug APKs, and androidTest APKs
+        run: ./gradlew check assembleDebug :app-viewer:assembleDebugAndroidTest :app-host:assembleDebugAndroidTest --console=plain
+
+      - name: Upload test, lint, detekt & licence reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-and-quality-reports
+          if-no-files-found: warn
+          path: |
+            **/build/reports/tests/**
+            **/build/test-results/**
+            **/build/reports/lint-results-*.html
+            **/build/reports/lint-results-*.xml
+            **/build/reports/detekt/**
+            build/reports/dependencies/**
+
+  coverage:
+    name: Coverage Reports & Thresholds
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Verify coverage thresholds
+        run: ./gradlew verifyCoverage --console=plain
+
+      - name: Upload JaCoCo coverage reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jacoco-coverage-reports
+          if-no-files-found: warn
+          path: |
+            protocol/build/reports/jacoco/**
+            client-core/build/reports/jacoco/**
+            server-core/build/reports/jacoco/**
+
+  instrumentation-smoke:
+    name: Instrumentation Smoke (Optional GMD)
+    runs-on: ubuntu-latest
+    if: ${{ (github.event_name == 'workflow_dispatch' && inputs.run_emulator_smoke) || vars.ENABLE_EMULATOR_CI == 'true' }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Check KVM availability
+        id: kvm
+        run: |
+          if [ -e /dev/kvm ] && [ -r /dev/kvm ] && [ -w /dev/kvm ]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "KVM hardware acceleration not available on runner; skipping emulator smoke tests."
+            echo "available=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run Gradle Managed Device smoke tests
+        if: steps.kvm.outputs.available == 'true'
+        run: ./gradlew :app-viewer:pixel6Api34DebugAndroidTest :app-host:pixel6Api34DebugAndroidTest -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect --console=plain
+
+      - name: Upload instrumentation test reports
+        if: always() && steps.kvm.outputs.available == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: instrumentation-smoke-reports
+          if-no-files-found: warn
+          path: |
+            app-viewer/build/reports/androidTests/**
+            app-host/build/reports/androidTests/**
