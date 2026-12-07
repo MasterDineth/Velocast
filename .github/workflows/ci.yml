@@ -2,7 +2,7 @@ name: Android CI
 
 on:
   push:
-    branches: [ main, "step/**" ]
+    branches: [ main ]
   pull_request:
     branches: [ main ]
   workflow_dispatch:
@@ -12,6 +12,10 @@ on:
         required: false
         default: true
         type: boolean
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build-and-check:
@@ -40,7 +44,7 @@ jobs:
           rm -rf /tmp/soak-check
 
       - name: Run check, debug APKs, and androidTest APKs
-        run: ./gradlew check assembleDebug :app-viewer:assembleDebugAndroidTest :app-host:assembleDebugAndroidTest --console=plain
+        run: ./gradlew check assembleDebug :app-viewer:assembleDebugAndroidTest :app-host:assembleDebugAndroidTest --build-cache --parallel --console=plain
 
       - name: Upload test, lint, detekt & licence reports
         if: always()
@@ -74,7 +78,7 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Verify coverage thresholds
-        run: ./gradlew verifyCoverage --console=plain
+        run: ./gradlew verifyCoverage --build-cache --parallel --console=plain
 
       - name: Upload JaCoCo coverage reports
         if: always()

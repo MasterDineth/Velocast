@@ -23,9 +23,8 @@ import java.security.MessageDigest
 import java.security.PublicKey
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
-import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.LinkedBlockingDeque
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.net.ssl.SSLServerSocket
@@ -642,7 +641,7 @@ private class FakeSyncUsbBulkConnection(
     private val fs: FakeRemoteFilesystem
 ) : UsbBulkConnection {
     private val closed = AtomicBoolean(false)
-    private val inboundPackets = LinkedBlockingQueue<ByteArray>()
+    private val inboundPackets = LinkedBlockingDeque<ByteArray>()
     private val outStream = ByteArrayOutputStream()
     private val syncStreams = ConcurrentHashMap<Int, SyncSessionHandler>()
     private var expectedPayloadLen = -1
@@ -665,49 +664,43 @@ private class FakeSyncUsbBulkConnection(
         next.copyInto(buffer, offset, 0, toCopy)
         if (toCopy < next.size) {
             // Keep simplicity: tests read exact header (24) then payload sizes.
-            val rem = next.copyOfRange(toCopy, next.size)
-            val reordered = CopyOnWriteArrayList<ByteArray>().apply {
-                add(rem)
-                inboundPackets.drainTo(this)
-            }
-            inboundPackets.addAll(reordered)
+            inboundPackets.addFirst(next.copyOfRange(toCopy, next.size))
         }
         return toCopy
     }
 
+    @Synchronized
     override fun bulkOut(buffer: ByteArray, offset: Int, length: Int, timeoutMs: Int): Int {
         if (closed.get()) throw EOFException("closed")
         if (length == 0) return 0
         outStream.write(buffer, offset, length)
-        val raw = outStream.toByteArray()
-        if (pendingHeader == null && raw.size >= AdbPacket.HEADER_BYTES) {
-            val hdr = AdbPacket.decodeHeader(raw.copyOfRange(0, AdbPacket.HEADER_BYTES))
-            outStream.reset()
-            outStream.write(raw.copyOfRange(AdbPacket.HEADER_BYTES, raw.size))
-            if (hdr.payloadLength == 0) {
-                handlePacket(AdbPacket(hdr.command, hdr.arg0, hdr.arg1, ByteArray(0)))
+        while (true) {
+            val raw = outStream.toByteArray()
+            val hdr = pendingHeader
+            if (hdr == null) {
+                if (raw.size < AdbPacket.HEADER_BYTES) break
+                val decoded = AdbPacket.decodeHeader(raw.copyOfRange(0, AdbPacket.HEADER_BYTES))
+                outStream.reset()
+                outStream.write(raw.copyOfRange(AdbPacket.HEADER_BYTES, raw.size))
+                if (decoded.payloadLength == 0) {
+                    handlePacket(
+                        AdbPacket(decoded.command, decoded.arg0, decoded.arg1, ByteArray(0))
+                    )
+                } else {
+                    pendingHeader = decoded
+                    expectedPayloadLen = decoded.payloadLength
+                }
             } else {
-                pendingHeader = hdr
-                expectedPayloadLen = hdr.payloadLength
-                maybeDrainPayload()
+                if (raw.size < expectedPayloadLen) break
+                val payload = raw.copyOfRange(0, expectedPayloadLen)
+                outStream.reset()
+                outStream.write(raw.copyOfRange(expectedPayloadLen, raw.size))
+                pendingHeader = null
+                expectedPayloadLen = -1
+                handlePacket(AdbPacket(hdr.command, hdr.arg0, hdr.arg1, payload))
             }
-        } else if (pendingHeader != null) {
-            maybeDrainPayload()
         }
         return length
-    }
-
-    private fun maybeDrainPayload() {
-        val hdr = pendingHeader ?: return
-        val raw = outStream.toByteArray()
-        if (raw.size >= expectedPayloadLen) {
-            val payload = raw.copyOfRange(0, expectedPayloadLen)
-            outStream.reset()
-            outStream.write(raw.copyOfRange(expectedPayloadLen, raw.size))
-            pendingHeader = null
-            expectedPayloadLen = -1
-            handlePacket(AdbPacket(hdr.command, hdr.arg0, hdr.arg1, payload))
-        }
     }
 
     private fun handlePacket(pkt: AdbPacket) {
