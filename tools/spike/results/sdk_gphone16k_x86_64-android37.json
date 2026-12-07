@@ -1,0 +1,7 @@
+{"capability":"virtual_display","status":"supported","detail":"DisplayManager.createVirtualDisplay (720x1606)","sdk":37,"uid":2000,"package":"com.android.shell","model":"sdk_gphone16k_x86_64"}
+{"capability":"input_injection","status":"supported","detail":"InputManager.injectInputEvent (KEYCODE_UNKNOWN via InputManagerGlobal)","sdk":37,"uid":2000,"package":"com.android.shell","model":"sdk_gphone16k_x86_64"}
+{"capability":"notification_shade","status":"supported","detail":"IStatusBarService.expandNotificationsPanel/collapsePanels","sdk":37,"uid":2000,"package":"com.android.shell","model":"sdk_gphone16k_x86_64"}
+{"capability":"rotation","status":"supported","detail":"IWindowManager.freezeRotation(int, String) (before=0, target=1, after=0)","sdk":37,"uid":2000,"package":"com.android.shell","model":"sdk_gphone16k_x86_64"}
+{"capability":"display_power","status":"supported","detail":"SurfaceControl.setDisplayPowerMode (DisplayControl.getPhysicalDisplayToken)","sdk":37,"uid":2000,"package":"com.android.shell","model":"sdk_gphone16k_x86_64"}
+{"capability":"wake","status":"supported","detail":"InputManager.injectInputEvent (KEYCODE_WAKEUP via InputManagerGlobal)","sdk":37,"uid":2000,"package":"com.android.shell","model":"sdk_gphone16k_x86_64"}
+{"capability":"clipboard","status":"supported","detail":"IClipboard (setPrimaryClip(argCount=5))","sdk":37,"uid":2000,"package":"com.android.shell","model":"sdk_gphone16k_x86_64"}

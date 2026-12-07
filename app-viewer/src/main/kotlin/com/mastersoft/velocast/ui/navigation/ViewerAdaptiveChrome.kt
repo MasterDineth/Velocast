@@ -97,12 +97,23 @@ internal fun navigateTopLevel(navController: NavHostController, tab: TopLevelTab
 
 internal fun resolveTopBarTitle(destination: NavDestination?, context: Context): String = when {
     destination == null -> context.getString(R.string.devices_title)
+
     destination.hasRoute<DevicesRoute>() -> context.getString(R.string.devices_title)
+
     destination.hasRoute<AddDeviceRoute>() -> context.getString(R.string.add_device_title)
+
     destination.hasRoute<PrepareCheckRoute>() -> context.getString(R.string.prepare_title)
+
     destination.hasRoute<DeviceDetailsRoute>() -> context.getString(R.string.details_title)
+
     destination.hasRoute<RescueGuideRoute>() -> context.getString(R.string.rescue_guide_title)
+
     destination.hasRoute<SettingsRoute>() -> context.getString(R.string.settings_title)
+
     destination.hasRoute<DiagnosticsRoute>() -> context.getString(R.string.diagnostics_title)
+
+    destination.hasRoute<PrivacyAndLicencesRoute>() ->
+        context.getString(R.string.privacy_licences_title)
+
     else -> context.getString(R.string.app_name)
 }

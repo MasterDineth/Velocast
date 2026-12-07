@@ -6,6 +6,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.unit.IntOffset
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mastersoft.velocast.HudBitrateUnit
 import com.mastersoft.velocast.R
 import com.mastersoft.velocast.client.CoordinatorState
 import com.mastersoft.velocast.client.DeviceStore
@@ -24,6 +25,7 @@ import com.mastersoft.velocast.ui.error.ViewerErrorMapper
 import com.mastersoft.velocast.ui.error.ViewerErrorUiModel
 import com.mastersoft.velocast.ui.navigation.PairingOption
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -59,6 +61,10 @@ data class MirrorViewerUiState(
     val hudVisible: Boolean = false,
     val hudCorner: HudCorner = HudCorner.TopEnd,
     val hudOpacity: Float = DEFAULT_HUD_OPACITY,
+    val hudShowFps: Boolean = true,
+    val hudShowLatency: Boolean = true,
+    val hudShowBitrate: Boolean = true,
+    val hudBitrateUnit: HudBitrateUnit = HudBitrateUnit.MBPS,
     val hudLatencyMs: Int = 0,
     val hudBitrateMbps: Float = 0f,
     val hudFps: Int = 0,
@@ -117,7 +123,8 @@ class MirrorViewerViewModel(
     deviceId: String,
     deviceStore: DeviceStore,
     private val mirrorGateway: ViewerMirrorGateway,
-    private val copyDiagnosticsAction: () -> Unit = {}
+    private val copyDiagnosticsAction: () -> Unit = {},
+    private val nowMs: () -> Long = System::currentTimeMillis
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(
         MirrorViewerUiState(
@@ -126,6 +133,10 @@ class MirrorViewerViewModel(
             hudVisible = mirrorGateway.hudEnabled.value,
             hudCorner = mirrorGateway.hudCorner.value,
             hudOpacity = mirrorGateway.hudOpacity.value,
+            hudShowFps = mirrorGateway.hudShowFps.value,
+            hudShowLatency = mirrorGateway.hudShowLatency.value,
+            hudShowBitrate = mirrorGateway.hudShowBitrate.value,
+            hudBitrateUnit = mirrorGateway.hudBitrateUnit.value,
             toolboxOffset = mirrorGateway.toolboxOffset.value
         )
     )
@@ -144,7 +155,8 @@ class MirrorViewerViewModel(
         deviceId = deviceId,
         deviceStore = deviceStore,
         scope = viewModelScope,
-        mutableState = mutableState
+        mutableState = mutableState,
+        nowMs = nowMs
     )
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -154,15 +166,34 @@ class MirrorViewerViewModel(
         }
 
     init {
+        val hudConfigFlow = combine(
+            mirrorGateway.hudEnabled,
+            mirrorGateway.hudCorner,
+            mirrorGateway.hudOpacity,
+            mirrorGateway.hudShowFps,
+            mirrorGateway.hudShowLatency
+        ) { enabled, corner, opacity, showFps, showLatency ->
+            HudConfigPartial(enabled, corner, opacity, showFps, showLatency)
+        }.combine(mirrorGateway.hudShowBitrate) { partial, showBitrate ->
+            partial to showBitrate
+        }.combine(mirrorGateway.hudBitrateUnit) { (partial, showBitrate), unit ->
+            HudConfig(
+                enabled = partial.enabled,
+                corner = partial.corner,
+                opacity = partial.opacity,
+                showFps = partial.showFps,
+                showLatency = partial.showLatency,
+                showBitrate = showBitrate,
+                bitrateUnit = unit
+            )
+        }
         viewModelScope.launch {
             combine(
                 mirrorGateway.coordinatorState,
                 activeMetricsFlow,
-                mirrorGateway.hudEnabled,
-                mirrorGateway.hudCorner,
-                mirrorGateway.hudOpacity
-            ) { coordinatorState, metrics, hudEnabled, hudCorner, hudOpacity ->
-                MirrorCombinedInput(coordinatorState, metrics, hudEnabled, hudCorner, hudOpacity)
+                hudConfigFlow
+            ) { coordinatorState, metrics, hudConfig ->
+                MirrorCombinedInput(coordinatorState, metrics, hudConfig)
             }.collect { input ->
                 stateMapper.apply(input)
             }
@@ -342,8 +373,15 @@ class MirrorViewerViewModel(
     private fun disconnectSession() {
         stateMapper.cancelCountdown()
         viewModelScope.launch {
-            mirrorGateway.disconnect()
-            eventChannel.send(MirrorViewerEvent.ReturnToDevices)
+            try {
+                mirrorGateway.disconnect()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Best-effort teardown; always navigate back to Devices.
+            } finally {
+                eventChannel.send(MirrorViewerEvent.ReturnToDevices)
+            }
         }
     }
 }
@@ -355,26 +393,42 @@ private fun wakeRemoteDevice(mirrorGateway: ViewerMirrorGateway, isDisplayPowerO
     }
 }
 
-private data class HudOverlayMetrics(val latencyMs: Int, val bitrateMbps: Float, val fps: Int)
+private data class HudConfigPartial(
+    val enabled: Boolean,
+    val corner: HudCorner,
+    val opacity: Float,
+    val showFps: Boolean,
+    val showLatency: Boolean
+)
+
+private data class HudConfig(
+    val enabled: Boolean,
+    val corner: HudCorner,
+    val opacity: Float,
+    val showFps: Boolean,
+    val showLatency: Boolean,
+    val showBitrate: Boolean,
+    val bitrateUnit: HudBitrateUnit
+)
 
 private data class MirrorCombinedInput(
     val coordinatorState: CoordinatorState,
     val metrics: SessionMetricsSnapshot,
-    val hudEnabled: Boolean,
-    val hudCorner: HudCorner,
-    val hudOpacity: Float
+    val hudConfig: HudConfig
 )
 
 private class MirrorViewerStateMapper(
     private val deviceId: String,
     private val deviceStore: DeviceStore,
     private val scope: CoroutineScope,
-    private val mutableState: MutableStateFlow<MirrorViewerUiState>
+    private val mutableState: MutableStateFlow<MirrorViewerUiState>,
+    private val nowMs: () -> Long
 ) {
     var latestVideoSize: VideoSize? = null
         private set
 
     private var countdownJob: Job? = null
+    private var lastHudUpdateMs: Long = 0L
     private var activeReconnectAttempt: Int = -1
 
     fun apply(input: MirrorCombinedInput) {
@@ -408,12 +462,14 @@ private class MirrorViewerStateMapper(
         val streaming = session as? SessionState.Streaming
         val reconnecting = session as? SessionState.Reconnecting
         val failed = session as? SessionState.Failed
-        val hud = resolveHudMetrics(input, streaming, current.hudLatencyMs)
+        val hudConfig = input.hudConfig
+        val isNowStreaming = streaming != null
+        val hudMetrics = resolveHudMetrics(current, input.metrics, streaming, hudConfig.enabled)
         return current.copy(
             deviceName = deviceName,
             streamWidth = latestVideoSize?.streamWidth ?: current.streamWidth,
             streamHeight = latestVideoSize?.streamHeight ?: current.streamHeight,
-            isStreaming = streaming != null,
+            isStreaming = isNowStreaming,
             isPaused = session is SessionState.Paused,
             isReconnecting = reconnecting != null,
             reconnectAttempt = reconnecting?.attempt ?: 0,
@@ -422,32 +478,57 @@ private class MirrorViewerStateMapper(
             isDisplayPowerOn = streaming?.isDisplayPowerOn ?: true,
             isScreenLocked = streaming?.isScreenLocked ?: false,
             unlockAttemptState = streaming?.unlockAttemptState ?: UnlockAttemptState.Idle,
-            hudVisible = input.hudEnabled,
-            hudCorner = input.hudCorner,
-            hudOpacity = input.hudOpacity,
-            hudLatencyMs = hud.latencyMs,
-            hudBitrateMbps = hud.bitrateMbps,
-            hudFps = hud.fps,
+            hudVisible = hudConfig.enabled,
+            hudCorner = hudConfig.corner,
+            hudOpacity = hudConfig.opacity,
+            hudShowFps = hudConfig.showFps,
+            hudShowLatency = hudConfig.showLatency,
+            hudShowBitrate = hudConfig.showBitrate,
+            hudBitrateUnit = hudConfig.bitrateUnit,
+            hudLatencyMs = hudMetrics.latencyMs,
+            hudBitrateMbps = hudMetrics.bitrateMbps,
+            hudFps = hudMetrics.fps,
             nonFatalError = streaming?.nonFatalError?.let { ViewerErrorMapper.map(it) },
             fatalError = failed?.error?.let { ViewerErrorMapper.map(it) }
         )
     }
 
     private fun resolveHudMetrics(
-        input: MirrorCombinedInput,
+        current: MirrorViewerUiState,
+        metrics: SessionMetricsSnapshot,
         streaming: SessionState.Streaming?,
-        fallbackLatencyMs: Int
-    ): HudOverlayMetrics {
-        if (!input.hudEnabled) {
-            return HudOverlayMetrics(latencyMs = 0, bitrateMbps = 0f, fps = 0)
+        hudEnabled: Boolean
+    ): HudMetricsSnapshot {
+        val now = nowMs()
+        val isNowStreaming = streaming != null
+        val turnedOn = !current.hudVisible && hudEnabled
+        val streamToggled = current.isStreaming != isNowStreaming
+        val intervalElapsed =
+            lastHudUpdateMs == 0L || now - lastHudUpdateMs >= HUD_REFRESH_INTERVAL_MS
+        return when {
+            !hudEnabled -> {
+                lastHudUpdateMs = 0L
+                HudMetricsSnapshot(latencyMs = 0, bitrateMbps = 0f, fps = 0)
+            }
+
+            !turnedOn && !streamToggled && !intervalElapsed -> HudMetricsSnapshot(
+                latencyMs = current.hudLatencyMs,
+                bitrateMbps = current.hudBitrateMbps,
+                fps = current.hudFps
+            )
+
+            else -> {
+                lastHudUpdateMs = now
+                HudMetricsSnapshot(
+                    latencyMs = resolveLatencyMs(metrics, streaming, current.hudLatencyMs),
+                    bitrateMbps = if (streaming != null) metrics.throughputMbps else 0f,
+                    fps = metrics.fps.roundToInt()
+                )
+            }
         }
-        return HudOverlayMetrics(
-            latencyMs = resolveLatencyMs(input.metrics, streaming, fallbackLatencyMs),
-            bitrateMbps = if (streaming != null) input.metrics.throughputMbps else 0f,
-            fps = input.metrics.fps.roundToInt()
-        )
     }
 
+    private data class HudMetricsSnapshot(val latencyMs: Int, val bitrateMbps: Float, val fps: Int)
     private fun resolveDeviceName(active: CoordinatorState.Active?, fallback: String): String =
         active?.device?.displayName ?: deviceStore.get(deviceId)?.displayName ?: fallback
 
@@ -491,5 +572,6 @@ private class MirrorViewerStateMapper(
         const val MICROS_PER_MILLI = 1_000L
         const val MILLIS_PER_SEC = 1_000L
         const val MILLIS_ROUND_UP = 999L
+        const val HUD_REFRESH_INTERVAL_MS = 1_000L
     }
 }

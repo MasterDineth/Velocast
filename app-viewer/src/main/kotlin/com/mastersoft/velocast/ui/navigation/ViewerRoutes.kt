@@ -52,6 +52,9 @@ data object SettingsRoute
 @Serializable
 data object DiagnosticsRoute
 
+@Serializable
+data object PrivacyAndLicencesRoute
+
 /** Top-level destinations hosted in the bottom NavigationBar / NavigationRail. */
 enum class TopLevelTab(
     val route: Any,

@@ -77,7 +77,8 @@ abstract class VerifyModuleDependenciesTask : DefaultTask() {
                     ":launcher-shizuku",
                     ":launcher-root",
                     ":designsystem"
-                )
+                ),
+            ":integration-tests" to setOf(":protocol", ":server-core", ":client-core")
         )
 
         val violations = mutableListOf<String>()
@@ -123,6 +124,12 @@ abstract class VerifyModuleDependenciesTask : DefaultTask() {
             val appDeps = actual.filter { it.startsWith(":app-") }
             if (appDeps.isNotEmpty()) {
                 violations += "$launcher must never depend on app modules (found: $appDeps)"
+            }
+        }
+
+        for ((modulePath, deps) in projectDepsByModule) {
+            if (modulePath != ":integration-tests" && ":integration-tests" in deps) {
+                violations += "$modulePath must never depend on :integration-tests"
             }
         }
 
@@ -179,7 +186,27 @@ gradle.projectsEvaluated {
     }
 }
 
+apply(from = "gradle/dependency-license-check.gradle.kts")
+apply(from = "gradle/release-versioning.gradle.kts")
+apply(from = "gradle/release-keep-check.gradle.kts")
+
+val verifyCoverage = tasks.register("verifyCoverage") {
+    group = "verification"
+    description =
+        "Generates and verifies JaCoCo coverage thresholds for :protocol, :client-core, and :server-core."
+    dependsOn(
+        ":protocol:jacocoTestReport",
+        ":protocol:jacocoTestCoverageVerification",
+        ":client-core:jacocoTestReport",
+        ":client-core:jacocoTestCoverageVerification",
+        ":server-core:jacocoTestReport",
+        ":server-core:jacocoTestCoverageVerification"
+    )
+}
+
 tasks.named("check") {
     dependsOn(verifyModuleDependencies)
     dependsOn(tasks.named("spotlessCheck"))
+    dependsOn(tasks.named("verifyDependenciesAndLicenses"))
+    dependsOn(tasks.named("verifyReleaseKeepRules"))
 }

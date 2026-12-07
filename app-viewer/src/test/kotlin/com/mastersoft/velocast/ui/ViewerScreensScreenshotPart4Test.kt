@@ -83,7 +83,7 @@ class ViewerScreensScreenshotPart4Test {
                 onUnlockAction = {},
                 onRequestRevoke = {},
                 onConfirmRevoke = {},
-                onSetLicencesVisible = {},
+                onOpenPrivacyAndLicences = {},
                 onReopenOnboarding = {},
                 onOpenDiagnostics = {}
             )
@@ -106,7 +106,7 @@ class ViewerScreensScreenshotPart4Test {
                 onUnlockAction = {},
                 onRequestRevoke = {},
                 onConfirmRevoke = {},
-                onSetLicencesVisible = {},
+                onOpenPrivacyAndLicences = {},
                 onReopenOnboarding = {},
                 onOpenDiagnostics = {}
             )

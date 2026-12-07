@@ -12,6 +12,16 @@ private const val FPS_60 = 60
 private const val SCALE_FULL = 1.0f
 private const val SCALE_BALANCED = 0.75f
 
+/** Bitrate display unit for the performance HUD (`S13B`). */
+enum class HudBitrateUnit(val key: String) {
+    MBPS("mbps"),
+    MB_PER_SEC("mb_per_sec");
+
+    companion object {
+        fun fromKey(key: String?): HudBitrateUnit = entries.firstOrNull { it.key == key } ?: MBPS
+    }
+}
+
 /** Stream quality presets exposed in Settings (`S13B`). */
 enum class StreamQualityPreset(
     val key: String,
@@ -57,6 +67,24 @@ class MirrorPreferences(context: Context) {
         set(v) = prefs.edit()
             .putFloat("hud_opacity_v2", v.coerceIn(MIN_HUD_OPACITY, MAX_HUD_OPACITY))
             .apply()
+
+    var hudShowFps: Boolean
+        get() = prefs.getBoolean("hud_show_fps", true)
+        set(v) = prefs.edit().putBoolean("hud_show_fps", v).apply()
+
+    var hudShowLatency: Boolean
+        get() = prefs.getBoolean("hud_show_latency", true)
+        set(v) = prefs.edit().putBoolean("hud_show_latency", v).apply()
+
+    var hudShowBitrate: Boolean
+        get() = prefs.getBoolean("hud_show_bitrate", true)
+        set(v) = prefs.edit().putBoolean("hud_show_bitrate", v).apply()
+
+    var hudBitrateUnit: HudBitrateUnit
+        get() = HudBitrateUnit.fromKey(
+            prefs.getString("hud_bitrate_unit", HudBitrateUnit.MBPS.key)
+        )
+        set(v) = prefs.edit().putString("hud_bitrate_unit", v.key).apply()
 
     var keepScreenAwake: Boolean
         get() = prefs.getBoolean("pref_keep_awake", true)

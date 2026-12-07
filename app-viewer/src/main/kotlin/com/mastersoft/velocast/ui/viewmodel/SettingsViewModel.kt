@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mastersoft.velocast.HudBitrateUnit
 import com.mastersoft.velocast.R
 import com.mastersoft.velocast.StreamQualityPreset
 import com.mastersoft.velocast.client.DeviceStore
@@ -66,13 +67,16 @@ data class SettingsUiState(
     val qualityPreset: StreamQualityPreset = StreamQualityPreset.AUTO,
     val hudEnabled: Boolean = false,
     val hudCorner: HudCorner = HudCorner.TopEnd,
+    val hudShowFps: Boolean = true,
+    val hudShowLatency: Boolean = true,
+    val hudShowBitrate: Boolean = true,
+    val hudBitrateUnit: HudBitrateUnit = HudBitrateUnit.MBPS,
     val clipboardHostToViewerEnabled: Boolean = false,
     val telemetry: SettingsTelemetryUi = SettingsTelemetryUi(),
     val pairedDevices: List<PairedDeviceSettingsItem> = emptyList(),
     val advancedExpanded: Boolean = false,
     val revokeDialogDevice: PairedDeviceSettingsItem? = null,
     val unlockSetupDialog: UnlockSetupDialogState? = null,
-    val showLicencesDialog: Boolean = false,
     val appVersion: String = "2.0.0"
 )
 
@@ -83,6 +87,10 @@ sealed interface SettingsPreferenceAction {
     data class SetQualityPreset(val preset: StreamQualityPreset) : SettingsPreferenceAction
     data class SetHudEnabled(val enabled: Boolean) : SettingsPreferenceAction
     data class SetHudCorner(val corner: HudCorner) : SettingsPreferenceAction
+    data class SetHudShowFps(val enabled: Boolean) : SettingsPreferenceAction
+    data class SetHudShowLatency(val enabled: Boolean) : SettingsPreferenceAction
+    data class SetHudShowBitrate(val enabled: Boolean) : SettingsPreferenceAction
+    data class SetHudBitrateUnit(val unit: HudBitrateUnit) : SettingsPreferenceAction
     data class SetClipboardHostToViewer(val enabled: Boolean) : SettingsPreferenceAction
     data object ToggleAdvanced : SettingsPreferenceAction
 }
@@ -105,6 +113,7 @@ sealed interface SettingsUnlockAction {
 sealed interface SettingsEvent {
     data object NavigateToOnboarding : SettingsEvent
     data object NavigateToDiagnostics : SettingsEvent
+    data object NavigateToPrivacyAndLicences : SettingsEvent
 }
 
 /**
@@ -149,6 +158,10 @@ class SettingsViewModel(
                     qualityPreset = prefs.qualityPreset,
                     hudEnabled = prefs.hudEnabled,
                     hudCorner = prefs.hudCorner,
+                    hudShowFps = prefs.hudShowFps,
+                    hudShowLatency = prefs.hudShowLatency,
+                    hudShowBitrate = prefs.hudShowBitrate,
+                    hudBitrateUnit = prefs.hudBitrateUnit,
                     clipboardHostToViewerEnabled = prefs.clipboardHostToViewerEnabled,
                     telemetry = telemetry,
                     pairedDevices = paired,
@@ -157,7 +170,6 @@ class SettingsViewModel(
                         paired.firstOrNull { it.id == id }
                     },
                     unlockSetupDialog = extras.unlockDialog,
-                    showLicencesDialog = extras.showLicencesDialog,
                     appVersion = appVersion
                 )
             }.collect { state ->
@@ -182,6 +194,18 @@ class SettingsViewModel(
 
             is SettingsPreferenceAction.SetHudCorner ->
                 settingsGateway.setHudCorner(action.corner)
+
+            is SettingsPreferenceAction.SetHudShowFps ->
+                settingsGateway.setHudShowFps(action.enabled)
+
+            is SettingsPreferenceAction.SetHudShowLatency ->
+                settingsGateway.setHudShowLatency(action.enabled)
+
+            is SettingsPreferenceAction.SetHudShowBitrate ->
+                settingsGateway.setHudShowBitrate(action.enabled)
+
+            is SettingsPreferenceAction.SetHudBitrateUnit ->
+                settingsGateway.setHudBitrateUnit(action.unit)
 
             is SettingsPreferenceAction.SetClipboardHostToViewer ->
                 settingsGateway.setClipboardHostToViewerEnabled(action.enabled)
@@ -212,16 +236,16 @@ class SettingsViewModel(
         }
     }
 
-    fun onSetLicencesDialogVisible(visible: Boolean) {
-        mutableUiExtras.update { it.copy(showLicencesDialog = visible) }
-    }
-
     fun onOpenOnboarding() {
         eventChannel.trySend(SettingsEvent.NavigateToOnboarding)
     }
 
     fun onOpenDiagnostics() {
         eventChannel.trySend(SettingsEvent.NavigateToDiagnostics)
+    }
+
+    fun onOpenPrivacyAndLicences() {
+        eventChannel.trySend(SettingsEvent.NavigateToPrivacyAndLicences)
     }
 
     override fun onCleared() {
@@ -251,7 +275,6 @@ class SettingsViewModel(
         val advancedExpanded: Boolean = false,
         val revokeDeviceId: String? = null,
         val unlockDialog: UnlockSetupDialogState? = null,
-        val showLicencesDialog: Boolean = false,
         val refreshTick: Int = 0
     )
 

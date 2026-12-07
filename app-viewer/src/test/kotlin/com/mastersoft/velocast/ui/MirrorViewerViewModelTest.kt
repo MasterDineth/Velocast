@@ -3,11 +3,13 @@
 package com.mastersoft.velocast.ui
 
 import androidx.compose.ui.unit.IntOffset
+import com.mastersoft.velocast.HudBitrateUnit
 import com.mastersoft.velocast.client.ConnectionLaunchSource
 import com.mastersoft.velocast.client.CoordinatorState
 import com.mastersoft.velocast.client.InMemoryDeviceStore
 import com.mastersoft.velocast.client.ServerEndpoint
 import com.mastersoft.velocast.client.SessionError
+import com.mastersoft.velocast.client.SessionMetricsSnapshot
 import com.mastersoft.velocast.client.SessionState
 import com.mastersoft.velocast.designsystem.components.ToolboxAction
 import com.mastersoft.velocast.protocol.DeviceAction
@@ -22,6 +24,7 @@ import com.mastersoft.velocast.ui.viewmodel.MirrorKeyboardAction
 import com.mastersoft.velocast.ui.viewmodel.MirrorSessionAction
 import com.mastersoft.velocast.ui.viewmodel.MirrorViewerEvent
 import com.mastersoft.velocast.ui.viewmodel.MirrorViewerViewModel
+import com.mastersoft.velocast.ui.viewmodel.ViewerMirrorGateway
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -236,7 +239,7 @@ class MirrorViewerViewModelTest {
                 runCurrent()
 
                 mirrorGateway.mutableMetricsState.value =
-                    com.mastersoft.velocast.client.SessionMetricsSnapshot(
+                    SessionMetricsSnapshot(
                         latestRttUs = 12_000L,
                         fps = 60.0f,
                         throughputMbps = 8.4f
@@ -253,6 +256,93 @@ class MirrorViewerViewModelTest {
                 assertEquals(12, vm.uiState.value.hudLatencyMs)
                 assertEquals(8.4f, vm.uiState.value.hudBitrateMbps, 0.001f)
                 assertEquals(60, vm.uiState.value.hudFps)
+            } finally {
+                secret.fill(0)
+                auth.close()
+            }
+        }
+
+    @Test
+    fun `disconnect still emits ReturnToDevices when gateway disconnect throws`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val device = sampleDevice(id = "dev-1")
+            val store = InMemoryDeviceStore().apply { upsert(device) }
+            val delegate = FakeViewerMirrorGateway()
+            val failingGateway = object : ViewerMirrorGateway by delegate {
+                override suspend fun disconnect(): Unit =
+                    throw java.io.IOException("teardown failed")
+            }
+            val vm = MirrorViewerViewModel(device.id, store, failingGateway)
+            runCurrent()
+
+            vm.onSessionAction(MirrorSessionAction.Disconnect)
+            runCurrent()
+            assertEquals(MirrorViewerEvent.ReturnToDevices, vm.events.first())
+        }
+
+    @Test
+    fun `hud metrics refresh at most once per second and reflect item and unit prefs`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val device = sampleDevice(id = "dev-1")
+            val store = InMemoryDeviceStore().apply { upsert(device) }
+            val mirrorGateway = FakeViewerMirrorGateway().apply {
+                mutableHudEnabled.value = true
+                mutableHudShowFps.value = false
+                mutableHudBitrateUnit.value = HudBitrateUnit.MB_PER_SEC
+            }
+            val secret = SessionSecrets.generate()
+            val auth = HkdfAuthenticator(secret)
+            val endpoint = ServerEndpoint("127.0.0.1", ProtocolV2.DEFAULT_PORT, auth)
+            var now = 1_000L
+
+            try {
+                mirrorGateway.sessionGateway.mutableCoordinatorState.value =
+                    CoordinatorState.Active(
+                        device = device,
+                        sessionState = SessionState.Streaming(
+                            endpoint = endpoint,
+                            negotiatedVersion = ProtocolV2.VERSION,
+                            negotiatedFeatures = Features.SECURE_CHANNEL
+                        ),
+                        launchSource = ConnectionLaunchSource.USER_SELECTION
+                    )
+                mirrorGateway.mutableMetricsState.value = SessionMetricsSnapshot(
+                    fps = 60f,
+                    throughputMbps = 8.0f,
+                    latestRttUs = 20_000L
+                )
+
+                val vm = MirrorViewerViewModel(device.id, store, mirrorGateway, nowMs = { now })
+                runCurrent()
+                assertEquals(60, vm.uiState.value.hudFps)
+                assertEquals(8.0f, vm.uiState.value.hudBitrateMbps, 0.01f)
+                assertEquals(20, vm.uiState.value.hudLatencyMs)
+                assertFalse(vm.uiState.value.hudShowFps)
+                assertEquals(HudBitrateUnit.MB_PER_SEC, vm.uiState.value.hudBitrateUnit)
+
+                // Within 1,000 ms window, metrics stay steady.
+                now = 1_500L
+                mirrorGateway.mutableMetricsState.value = SessionMetricsSnapshot(
+                    fps = 30f,
+                    throughputMbps = 4.0f,
+                    latestRttUs = 50_000L
+                )
+                runCurrent()
+                assertEquals(60, vm.uiState.value.hudFps)
+                assertEquals(8.0f, vm.uiState.value.hudBitrateMbps, 0.01f)
+                assertEquals(20, vm.uiState.value.hudLatencyMs)
+
+                // After 1,000 ms elapsed, metrics update.
+                now = 2_000L
+                mirrorGateway.mutableMetricsState.value = SessionMetricsSnapshot(
+                    fps = 58f,
+                    throughputMbps = 12.0f,
+                    latestRttUs = 15_000L
+                )
+                runCurrent()
+                assertEquals(58, vm.uiState.value.hudFps)
+                assertEquals(12.0f, vm.uiState.value.hudBitrateMbps, 0.01f)
+                assertEquals(15, vm.uiState.value.hudLatencyMs)
             } finally {
                 secret.fill(0)
                 auth.close()

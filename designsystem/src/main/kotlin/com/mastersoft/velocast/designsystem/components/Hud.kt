@@ -19,6 +19,8 @@ import com.mastersoft.velocast.designsystem.theme.VeloCastTheme
 private const val MIN_HUD_OPACITY = 0.2f
 private const val MAX_HUD_OPACITY = 1f
 private const val DEFAULT_HUD_OPACITY = 0.85f
+private const val BITS_PER_BYTE = 8f
+private const val HUD_SEPARATOR = " · "
 
 /**
  * Corner placement for the optional mirror performance [Hud].
@@ -42,22 +44,33 @@ fun Hud(
     fps: Int = 0,
     visible: Boolean = false,
     opacity: Float = DEFAULT_HUD_OPACITY,
-    corner: HudCorner = HudCorner.TopEnd
+    corner: HudCorner = HudCorner.TopEnd,
+    showFps: Boolean = true,
+    showLatency: Boolean = true,
+    showBitrate: Boolean = true,
+    useMegabytesPerSecond: Boolean = false
 ) {
-    if (!visible) return
+    val hasAnyMetric = showFps || showLatency || showBitrate
+    if (!visible || !hasAnyMetric) return
 
-    val alignment = when (corner) {
-        HudCorner.TopStart -> Alignment.TopStart
-        HudCorner.TopEnd -> Alignment.TopEnd
-        HudCorner.BottomStart -> Alignment.BottomStart
-        HudCorner.BottomEnd -> Alignment.BottomEnd
-    }
-    val readout = stringResource(R.string.vc_hud_metrics, fps, bitrateMbps, latencyMs)
-    val accessibilityLabel = stringResource(
-        R.string.vc_hud_description,
-        fps,
-        bitrateMbps,
-        latencyMs
+    val alignment = hudAlignment(corner)
+    val readout = formatHudReadout(
+        fps = fps,
+        bitrateMbps = bitrateMbps,
+        latencyMs = latencyMs,
+        showFps = showFps,
+        showLatency = showLatency,
+        showBitrate = showBitrate,
+        useMegabytesPerSecond = useMegabytesPerSecond
+    )
+    val accessibilityLabel = formatHudDescription(
+        fps = fps,
+        bitrateMbps = bitrateMbps,
+        latencyMs = latencyMs,
+        showFps = showFps,
+        showLatency = showLatency,
+        showBitrate = showBitrate,
+        useMegabytesPerSecond = useMegabytesPerSecond
     )
     val clampedOpacity = opacity.coerceIn(MIN_HUD_OPACITY, MAX_HUD_OPACITY)
 
@@ -80,4 +93,63 @@ fun Hud(
             )
         }
     }
+}
+
+private fun hudAlignment(corner: HudCorner): Alignment = when (corner) {
+    HudCorner.TopStart -> Alignment.TopStart
+    HudCorner.TopEnd -> Alignment.TopEnd
+    HudCorner.BottomStart -> Alignment.BottomStart
+    HudCorner.BottomEnd -> Alignment.BottomEnd
+}
+
+@Composable
+private fun formatHudReadout(
+    fps: Int,
+    bitrateMbps: Float,
+    latencyMs: Int,
+    showFps: Boolean,
+    showLatency: Boolean,
+    showBitrate: Boolean,
+    useMegabytesPerSecond: Boolean
+): String {
+    val parts = buildList {
+        if (showFps) add(stringResource(R.string.vc_hud_fps_part, fps))
+        if (showBitrate) {
+            add(
+                if (useMegabytesPerSecond) {
+                    stringResource(R.string.vc_hud_bitrate_mbs_part, bitrateMbps / BITS_PER_BYTE)
+                } else {
+                    stringResource(R.string.vc_hud_bitrate_mbps_part, bitrateMbps)
+                }
+            )
+        }
+        if (showLatency) add(stringResource(R.string.vc_hud_latency_part, latencyMs))
+    }
+    return parts.joinToString(HUD_SEPARATOR)
+}
+
+@Composable
+private fun formatHudDescription(
+    fps: Int,
+    bitrateMbps: Float,
+    latencyMs: Int,
+    showFps: Boolean,
+    showLatency: Boolean,
+    showBitrate: Boolean,
+    useMegabytesPerSecond: Boolean
+): String {
+    val parts = buildList {
+        if (showFps) add(stringResource(R.string.vc_hud_fps_desc, fps))
+        if (showBitrate) {
+            add(
+                if (useMegabytesPerSecond) {
+                    stringResource(R.string.vc_hud_bitrate_mbs_desc, bitrateMbps / BITS_PER_BYTE)
+                } else {
+                    stringResource(R.string.vc_hud_bitrate_mbps_desc, bitrateMbps)
+                }
+            )
+        }
+        if (showLatency) add(stringResource(R.string.vc_hud_latency_desc, latencyMs))
+    }
+    return stringResource(R.string.vc_hud_description_parts, parts.joinToString(", "))
 }

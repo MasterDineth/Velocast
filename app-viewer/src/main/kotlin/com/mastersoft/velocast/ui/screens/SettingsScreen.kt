@@ -24,6 +24,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mastersoft.velocast.HudBitrateUnit
 import com.mastersoft.velocast.R
 import com.mastersoft.velocast.StreamQualityPreset
 import com.mastersoft.velocast.designsystem.components.ChoiceOption
@@ -41,6 +42,7 @@ import com.mastersoft.velocast.ui.viewmodel.SettingsViewModel
 
 private val HudPreviewHeight = 76.dp
 private const val HUD_PREVIEW_OPACITY = 0.85f
+private const val BITS_PER_BYTE = 8f
 
 /** Stateful Settings destination wired to [SettingsViewModel] (`S13B`). */
 @Composable
@@ -48,6 +50,7 @@ fun SettingsScreen(
     viewModel: SettingsViewModel,
     onReopenOnboarding: () -> Unit,
     onOpenDiagnostics: () -> Unit,
+    onOpenPrivacyAndLicences: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -57,6 +60,7 @@ fun SettingsScreen(
             when (event) {
                 SettingsEvent.NavigateToOnboarding -> onReopenOnboarding()
                 SettingsEvent.NavigateToDiagnostics -> onOpenDiagnostics()
+                SettingsEvent.NavigateToPrivacyAndLicences -> onOpenPrivacyAndLicences()
             }
         }
     }
@@ -67,7 +71,7 @@ fun SettingsScreen(
         onUnlockAction = viewModel::onUnlockAction,
         onRequestRevoke = viewModel::onRequestRevoke,
         onConfirmRevoke = viewModel::onConfirmRevoke,
-        onSetLicencesVisible = viewModel::onSetLicencesDialogVisible,
+        onOpenPrivacyAndLicences = viewModel::onOpenPrivacyAndLicences,
         onReopenOnboarding = viewModel::onOpenOnboarding,
         onOpenDiagnostics = viewModel::onOpenDiagnostics,
         modifier = modifier
@@ -82,7 +86,7 @@ fun SettingsContent(
     onUnlockAction: (SettingsUnlockAction) -> Unit,
     onRequestRevoke: (String?) -> Unit,
     onConfirmRevoke: () -> Unit,
-    onSetLicencesVisible: (Boolean) -> Unit,
+    onOpenPrivacyAndLicences: () -> Unit,
     onReopenOnboarding: () -> Unit,
     onOpenDiagnostics: () -> Unit,
     modifier: Modifier = Modifier
@@ -106,18 +110,16 @@ fun SettingsContent(
         )
         AboutAndLicencesSection(
             appVersion = state.appVersion,
-            onOpenLicences = { onSetLicencesVisible(true) }
+            onOpenLicences = onOpenPrivacyAndLicences
         )
     }
 
     SettingsDialogs(
         unlockDialog = state.unlockSetupDialog,
         revokeDevice = state.revokeDialogDevice,
-        showLicencesDialog = state.showLicencesDialog,
         onUnlockAction = onUnlockAction,
         onConfirmRevoke = onConfirmRevoke,
-        onDismissRevoke = { onRequestRevoke(null) },
-        onDismissLicences = { onSetLicencesVisible(false) }
+        onDismissRevoke = { onRequestRevoke(null) }
     )
 }
 
@@ -182,16 +184,6 @@ private fun OverlayAndTelemetrySection(
     state: SettingsUiState,
     onPreferenceAction: (SettingsPreferenceAction) -> Unit
 ) {
-    val cornerOptions = listOf(
-        ChoiceOption(HudCorner.TopStart, stringResource(R.string.settings_hud_corner_top_start)),
-        ChoiceOption(HudCorner.TopEnd, stringResource(R.string.settings_hud_corner_top_end)),
-        ChoiceOption(
-            HudCorner.BottomStart,
-            stringResource(R.string.settings_hud_corner_bottom_start)
-        ),
-        ChoiceOption(HudCorner.BottomEnd, stringResource(R.string.settings_hud_corner_bottom_end))
-    )
-
     ElevatedCard(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium) {
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
             Text(
@@ -204,7 +196,11 @@ private fun OverlayAndTelemetrySection(
             TelemetryPreviewCard(
                 telemetry = state.telemetry,
                 hudCorner = state.hudCorner,
-                hudEnabled = state.hudEnabled
+                hudEnabled = state.hudEnabled,
+                hudShowFps = state.hudShowFps,
+                hudShowLatency = state.hudShowLatency,
+                hudShowBitrate = state.hudShowBitrate,
+                useMegabytesPerSecond = state.hudBitrateUnit == HudBitrateUnit.MB_PER_SEC
             )
             ToggleRow(
                 title = stringResource(R.string.settings_hud_title),
@@ -215,17 +211,69 @@ private fun OverlayAndTelemetrySection(
                 }
             )
             if (state.hudEnabled) {
-                HorizontalDivider()
-                ChoiceRow(
-                    title = stringResource(R.string.settings_hud_corner_title),
-                    options = cornerOptions,
-                    selectedValue = state.hudCorner,
-                    onSelect = {
-                        onPreferenceAction(SettingsPreferenceAction.SetHudCorner(it))
-                    }
-                )
+                HudCustomizationControls(state = state, onPreferenceAction = onPreferenceAction)
             }
         }
+    }
+}
+
+@Composable
+private fun HudCustomizationControls(
+    state: SettingsUiState,
+    onPreferenceAction: (SettingsPreferenceAction) -> Unit
+) {
+    val cornerOptions = listOf(
+        ChoiceOption(HudCorner.TopStart, stringResource(R.string.settings_hud_corner_top_start)),
+        ChoiceOption(HudCorner.TopEnd, stringResource(R.string.settings_hud_corner_top_end)),
+        ChoiceOption(
+            HudCorner.BottomStart,
+            stringResource(R.string.settings_hud_corner_bottom_start)
+        ),
+        ChoiceOption(HudCorner.BottomEnd, stringResource(R.string.settings_hud_corner_bottom_end))
+    )
+    val bitrateUnitOptions = listOf(
+        ChoiceOption(
+            HudBitrateUnit.MBPS,
+            stringResource(R.string.settings_hud_bitrate_unit_mbps)
+        ),
+        ChoiceOption(
+            HudBitrateUnit.MB_PER_SEC,
+            stringResource(R.string.settings_hud_bitrate_unit_mbs)
+        )
+    )
+    HorizontalDivider()
+    ChoiceRow(
+        title = stringResource(R.string.settings_hud_corner_title),
+        options = cornerOptions,
+        selectedValue = state.hudCorner,
+        onSelect = { onPreferenceAction(SettingsPreferenceAction.SetHudCorner(it)) }
+    )
+    HorizontalDivider()
+    ToggleRow(
+        title = stringResource(R.string.settings_hud_show_fps_title),
+        checked = state.hudShowFps,
+        onCheckedChange = { onPreferenceAction(SettingsPreferenceAction.SetHudShowFps(it)) }
+    )
+    HorizontalDivider()
+    ToggleRow(
+        title = stringResource(R.string.settings_hud_show_latency_title),
+        checked = state.hudShowLatency,
+        onCheckedChange = { onPreferenceAction(SettingsPreferenceAction.SetHudShowLatency(it)) }
+    )
+    HorizontalDivider()
+    ToggleRow(
+        title = stringResource(R.string.settings_hud_show_bitrate_title),
+        checked = state.hudShowBitrate,
+        onCheckedChange = { onPreferenceAction(SettingsPreferenceAction.SetHudShowBitrate(it)) }
+    )
+    if (state.hudShowBitrate) {
+        HorizontalDivider()
+        ChoiceRow(
+            title = stringResource(R.string.settings_hud_bitrate_unit_title),
+            options = bitrateUnitOptions,
+            selectedValue = state.hudBitrateUnit,
+            onSelect = { onPreferenceAction(SettingsPreferenceAction.SetHudBitrateUnit(it)) }
+        )
     }
 }
 
@@ -233,23 +281,17 @@ private fun OverlayAndTelemetrySection(
 private fun TelemetryPreviewCard(
     telemetry: SettingsTelemetryUi,
     hudCorner: HudCorner,
-    hudEnabled: Boolean
+    hudEnabled: Boolean,
+    hudShowFps: Boolean,
+    hudShowLatency: Boolean,
+    hudShowBitrate: Boolean,
+    useMegabytesPerSecond: Boolean
 ) {
     val titleRes = if (telemetry.isLive) {
         R.string.settings_telemetry_live_title
     } else {
         R.string.settings_telemetry_preview_title
     }
-    val dash = stringResource(R.string.settings_telemetry_dash)
-    val latencyText = telemetry.latencyMs?.let {
-        stringResource(R.string.settings_telemetry_ms_value, it)
-    } ?: dash
-    val fpsText = telemetry.fps?.let {
-        stringResource(R.string.settings_telemetry_fps_value, it)
-    } ?: dash
-    val bitrateText = telemetry.bitrateMbps?.let {
-        stringResource(R.string.settings_telemetry_mbps_value, it)
-    } ?: dash
 
     Surface(
         modifier = Modifier
@@ -267,29 +309,56 @@ private fun TelemetryPreviewCard(
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                TelemetryColumn(
-                    stringResource(R.string.settings_telemetry_latency_label),
-                    latencyText
-                )
-                TelemetryColumn(stringResource(R.string.settings_telemetry_fps_label), fpsText)
-                TelemetryColumn(
-                    stringResource(R.string.settings_telemetry_bitrate_label),
-                    bitrateText
-                )
-            }
+            TelemetryRow(telemetry = telemetry, useMegabytesPerSecond = useMegabytesPerSecond)
             if (hudEnabled) {
-                HudCornerPreviewBox(telemetry = telemetry, hudCorner = hudCorner)
+                HudCornerPreviewBox(
+                    telemetry = telemetry,
+                    hudCorner = hudCorner,
+                    showFps = hudShowFps,
+                    showLatency = hudShowLatency,
+                    showBitrate = hudShowBitrate,
+                    useMegabytesPerSecond = useMegabytesPerSecond
+                )
             }
         }
     }
 }
 
 @Composable
-private fun HudCornerPreviewBox(telemetry: SettingsTelemetryUi, hudCorner: HudCorner) {
+private fun TelemetryRow(telemetry: SettingsTelemetryUi, useMegabytesPerSecond: Boolean) {
+    val dash = stringResource(R.string.settings_telemetry_dash)
+    val latencyText = telemetry.latencyMs?.let {
+        stringResource(R.string.settings_telemetry_ms_value, it)
+    } ?: dash
+    val fpsText = telemetry.fps?.let {
+        stringResource(R.string.settings_telemetry_fps_value, it)
+    } ?: dash
+    val bitrateText = telemetry.bitrateMbps?.let {
+        if (useMegabytesPerSecond) {
+            stringResource(R.string.settings_telemetry_mbs_value, it / BITS_PER_BYTE)
+        } else {
+            stringResource(R.string.settings_telemetry_mbps_value, it)
+        }
+    } ?: dash
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        TelemetryColumn(stringResource(R.string.settings_telemetry_latency_label), latencyText)
+        TelemetryColumn(stringResource(R.string.settings_telemetry_fps_label), fpsText)
+        TelemetryColumn(stringResource(R.string.settings_telemetry_bitrate_label), bitrateText)
+    }
+}
+
+@Composable
+private fun HudCornerPreviewBox(
+    telemetry: SettingsTelemetryUi,
+    hudCorner: HudCorner,
+    showFps: Boolean,
+    showLatency: Boolean,
+    showBitrate: Boolean,
+    useMegabytesPerSecond: Boolean
+) {
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -301,9 +370,14 @@ private fun HudCornerPreviewBox(telemetry: SettingsTelemetryUi, hudCorner: HudCo
             Hud(
                 latencyMs = telemetry.latencyMs ?: 0,
                 bitrateMbps = telemetry.bitrateMbps ?: 0f,
+                fps = telemetry.fps ?: 0,
                 visible = true,
                 opacity = HUD_PREVIEW_OPACITY,
                 corner = hudCorner,
+                showFps = showFps,
+                showLatency = showLatency,
+                showBitrate = showBitrate,
+                useMegabytesPerSecond = useMegabytesPerSecond,
                 modifier = Modifier.fillMaxSize()
             )
         }

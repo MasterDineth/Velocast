@@ -361,7 +361,7 @@ Recommendation: Add LICENSE (needed before sharing), docs/protocol.md, docs/trou
 
 ---
 
-## Findings traceability (`S00`–`S15`)
+## Findings traceability (`S00`–`S17`)
 
 | Finding | Status | Evidence / Where closed |
 | --- | --- | --- |
@@ -395,15 +395,18 @@ Recommendation: Add LICENSE (needed before sharing), docs/protocol.md, docs/trou
 | `PERF-09` | Closed (`S03B`) | Long GOP paired with on-demand `PARAMETER_KEY_REQUEST_SYNC_FRAME` (`EncoderSettingsAndNalTest`). |
 | `PERF-10` | Closed (`S15`) | Server `AdaptiveBitrateController` + `PingRttTokenCodec` lowering bitrate rapidly on queue depth/drops/rising EWMA RTT and raising conservatively within the viewer ceiling (`AdaptiveBitrateControllerTest`, `PingRttTokenCodecTest`). |
 | `PERF-11` | Closed (`S15`) | Optional hardware-backed H.265 negotiated via `Features.HEVC` (`CodecSupport`, `HardwareCodecSupport`, `HevcNalHelper`, `HevcSpsParser`) with H.264 fallback, benchmarked against H.264 in [perf-report.md](perf-report.md) (`HevcNegotiationAndNalTest`, `HevcDecoderAndSpsTest`). |
+| `CQ-01` | Closed (`S01`, `S16`) | Full automated test pyramid (unit tests across all modules, 1M+ fuzz tests, `:integration-tests` loopback fault-injection harness & security suite, `:app-viewer` / `:app-host` instrumentation smoke tests + Gradle Managed Device `pixel6Api34`), Spotless ktlint, Detekt, Android Lint, JaCoCo coverage thresholds (`:protocol`, `:client-core`, `:server-core`), dependency & licence scan (`verifyDependenciesAndLicenses`), soak/chaos scripts (`tools/soak/`), and CI artifact uploads ([device-lab.md](device-lab.md), [rescue-test-plan.md](rescue-test-plan.md)). |
 | `CQ-02` | Closed (`S02`) | Shared pure-JVM `:protocol` module with golden vectors and 1M+ fuzz inputs (`GoldenVectorTest`, `FuzzTest`). |
 | `CQ-03` | Closed for `:server-core` (`S05A`, `S05B`); emulator/lab matrix in `S07`/`S16` | Hidden APIs isolated in `server-core/.../platform/` (`PlatformApiPolicy`, `FakeContext`, `DisplayPowerShim`, `ClipboardShim`, `VirtualDisplayBridge`, `BinderInjectorSink`, `RotationWatcherShim`), verified by `CapabilityProbe` and reported to the viewer via `STATUS` ([spike-shell-user.md](spike-shell-user.md)). |
 | `CQ-04` | Closed in `:server-core` & `:client-core` (`S03A`, `S04A`, `S04B`) | Single-owner `ServerSession` and coroutine-confined `SessionEngine` `StateFlow`. |
 | `CQ-06` | Closed (`S02`, `S03A`, `S03B`, `S05B`) | Structured `Logger`, typed `ERROR`/`STATUS` frames (`INJECTION_DENIED`, `SERVER_START_FAILED`, `StatusKind.DEGRADED`), and viewer `SessionState.Streaming` capability tracking. |
 | `CQ-07` | Closed (`S00`, `S03A`, `S05B`) | Deleted `magisk/mirror.sh`, legacy `SurfaceControl` display capture fallback, and raw `service call statusbar` transaction numbers. |
 | `CQ-10` | Closed (`S01`, `S05A`) | Lean `:server-core` module assembled as standalone `velocast-server.jar` (`:server-core:assembleDexJar`) with zero UI dependencies (`verifyModuleDependencies`). |
+| `SEC-08` | Closed (`S13B`, `S17`) | Deleted legacy `MirrorActivity`, `SettingsActivity`, and XML layouts (`S13B`); `ConnectActivity` only parses safe internal action contracts (`ACTION_AUTO_CONNECT`, `ACTION_CONNECT_DEVICE` by `deviceId`, `ACTION_RETRY_NOW`, `ACTION_DISCONNECT`) with zero arbitrary host/port extras (`ViewerLaunchRouter`). |
 | `BLD-01` | Closed (`S00`) | Build outputs and IDE files untracked and guarded by `.gitignore`. |
-| `BLD-02` | Partial (`S01`; release Play checks in `S17`) | `compileSdk` and `targetSdk` raised to `36` across modules. |
+| `BLD-02` | Closed (`S01`, `S17`) | `compileSdk` and `targetSdk` raised to `36` across modules; `docs/play-policy-notes.md` and `docs/targeting-37.md` document Play policy review areas and API 37 migration steps. |
+| `BLD-03` | Closed (`S17`) | Enabled R8 minification & resource shrinking in `:app-viewer` and `:app-host`, R8-minified deterministic `velocast-server.jar` (`assembleDexJar`), keep-rule regression tests (`KeepRulesRegressionTest`, `verifyReleaseKeepRules`), CI-secret release signing & tag versioning (`gradle/release-versioning.gradle.kts`), reproducible-build verification (`tools/release/check-reproducible.sh`), and `.github/workflows/release.yml` with SBOM & SHA-256 checksums. |
 | `BLD-04` | Closed (`S01`) | Centralized `gradle/libs.versions.toml` and non-deprecated Gradle DSL. |
 | `BLD-05` | Closed (`S01`) | Toolchain pinned and documented in CI and Gradle config. |
-| `DOC-01` | Partial (`S00`, `S02`, `S05B`; final audit in `S17`) | `README.md`, `docs/protocol.md`, `docs/architecture.md`, and `docs/spike-shell-user.md` match code constants and behaviour. |
-| `DOC-02` | Partial (`S00`, `S02`, `S05B`; troubleshooting guide in `S17`) | Added `LICENSE`, `SECURITY.md`, `CONTRIBUTING.md`, `docs/protocol.md`, and `docs/spike-shell-user.md`. |
+| `DOC-01` | Closed (`S00`, `S02`, `S05B`, `S17`) | Audited `README.md`, `docs/user-guide.md`, `docs/troubleshooting.md`, `docs/privacy.md`, `SECURITY.md`, `CHANGELOG.md`, and Fastlane metadata against current code constants, security architecture, and error catalogue. |
+| `DOC-02` | Closed (`S00`, `S02`, `S05B`, `S17`) | Added `LICENSE`, final `SECURITY.md`, `CONTRIBUTING.md`, `CHANGELOG.md`, `docs/protocol.md`, `docs/spike-shell-user.md`, `docs/user-guide.md`, `docs/troubleshooting.md`, `docs/privacy.md`, and in-app Privacy & Licences screens in both apps. |

@@ -33,7 +33,8 @@ data class HostAppDependencies(
     val launchIntent: (Intent) -> Boolean,
     val openUrl: (String) -> Boolean,
     val copyText: (String, String) -> Unit,
-    val shareText: (String) -> Unit
+    val shareText: (String) -> Unit,
+    val appVersion: String = "2.1.0"
 )
 
 internal inline fun <reified VM : ViewModel> hostVmFactory(

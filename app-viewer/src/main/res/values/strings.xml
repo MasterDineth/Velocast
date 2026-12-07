@@ -302,6 +302,7 @@
     <string name="action_disconnect">Disconnect</string>
     <!-- Button to return to the Devices screen from a fatal mirror error. -->
     <string name="viewer_action_return_devices">Back to devices</string>
+    <string name="viewer_action_dismiss">Dismiss</string>
     <!-- Keyboard and paste sheet title. -->
     <string name="viewer_keyboard_title">Type &amp; paste</string>
     <!-- Text field label inside the keyboard and paste sheet. -->
@@ -444,6 +445,13 @@
     <string name="settings_hud_corner_bottom_start">Bottom left</string>
     <!-- HUD corner option: Bottom right. -->
     <string name="settings_hud_corner_bottom_end">Bottom right</string>
+    <string name="settings_hud_show_fps_title">Show frame rate (FPS)</string>
+    <string name="settings_hud_show_latency_title">Show latency (ms)</string>
+    <string name="settings_hud_show_bitrate_title">Show bitrate</string>
+    <string name="settings_hud_bitrate_unit_title">Bitrate unit</string>
+    <string name="settings_hud_bitrate_unit_mbps">Mbps</string>
+    <string name="settings_hud_bitrate_unit_mbs">MB/s</string>
+    <string name="settings_telemetry_mbs_value">%1$.2f MB/s</string>
     <!-- Settings telemetry card header when a session is actively streaming. -->
     <string name="settings_telemetry_live_title">Live session</string>
     <!-- Settings telemetry card header when no session has run yet (FUN-12). -->
@@ -520,12 +528,46 @@
     <string name="settings_about_version">VeloCast Viewer %1$s</string>
     <!-- Settings licence summary. -->
     <string name="settings_about_licence_summary">Licensed under Apache-2.0. Built for rescue-first mirroring with end-to-end authenticated encryption.</string>
-    <!-- Button to open open-source licences dialog. -->
-    <string name="settings_about_open_licences">Open-source licences</string>
-    <!-- Open-source licences dialog title. -->
-    <string name="settings_licences_dialog_title">Open-source licences</string>
-    <!-- Open-source licences list. -->
-    <string name="settings_licences_dialog_body">Jetpack Compose &amp; AndroidX (Apache-2.0)\nMaterial Components (Apache-2.0)\nKotlin Coroutines &amp; Serialization (Apache-2.0)\nConscrypt (Apache-2.0)\nBouncy Castle (MIT / Bouncy Castle Licence)\ncurve25519-kotlin (Apache-2.0)\nZXing Core (Apache-2.0)</string>
+    <!-- Button to open Privacy and Licences screen. -->
+    <string name="settings_about_open_licences">Privacy &amp; licences</string>
+    <!-- Top bar title for Privacy and Licences screen. -->
+    <string name="privacy_licences_title">Privacy &amp; licences</string>
+    <!-- Section heading for privacy summary on Privacy and Licences screen. -->
+    <string name="privacy_section_title">Privacy guarantees</string>
+    <!-- Privacy highlight title: offline / no telemetry. -->
+    <string name="privacy_item_offline_title">No accounts, analytics, or cloud servers</string>
+    <!-- Privacy highlight body: offline / no telemetry. -->
+    <string name="privacy_item_offline_body">VeloCast never collects analytics, telemetry, crash uploads, or advertising identifiers. Nothing leaves your local Wi-Fi network or USB cable.</string>
+    <!-- Privacy highlight title: on-device storage. -->
+    <string name="privacy_item_storage_title">Encrypted on-device credentials</string>
+    <!-- Privacy highlight body: on-device storage. -->
+    <string name="privacy_item_storage_body">Paired phone secrets, ADB keys, and optional Unlock helper PINs stay in noBackupFilesDir encrypted with AndroidKeyStore. Cloud backups are disabled.</string>
+    <!-- Privacy highlight title: transport encryption. -->
+    <string name="privacy_item_transport_title">End-to-end authenticated encryption</string>
+    <!-- Privacy highlight body: transport encryption. -->
+    <string name="privacy_item_transport_body">Every mirror stream, touch event, and clipboard message is authenticated with HKDF-SHA256 and encrypted with AES-256-GCM over TCP or an ADB USB tunnel.</string>
+    <!-- Privacy highlight title: diagnostics export. -->
+    <string name="privacy_item_diagnostics_title">Redacted diagnostics</string>
+    <!-- Privacy highlight body: diagnostics export. -->
+    <string name="privacy_item_diagnostics_body">Secrets, keys, and PINs are scrubbed from logs before display. Diagnostics are shared only when you explicitly tap Copy or Share.</string>
+    <!-- Section heading for third-party open-source licences. -->
+    <string name="licences_section_title">Third-party open-source licences</string>
+    <!-- Third-party library label for AndroidX libraries. -->
+    <string name="licence_androidx_name">AndroidX Core, AppCompat, Activity, Navigation &amp; Lifecycle</string>
+    <!-- Third-party library label for Jetpack Compose. -->
+    <string name="licence_compose_name">Jetpack Compose &amp; Material 3</string>
+    <!-- Third-party library label for Material Components. -->
+    <string name="licence_material_name">Material Components for Android</string>
+    <!-- Third-party library label for Kotlin libraries. -->
+    <string name="licence_kotlin_name">Kotlin Coroutines &amp; Serialization</string>
+    <!-- Third-party library label for Conscrypt. -->
+    <string name="licence_conscrypt_name">Conscrypt Android</string>
+    <!-- Third-party library label for Bouncy Castle. -->
+    <string name="licence_bouncycastle_name">Bouncy Castle Provider &amp; PKIX</string>
+    <!-- Third-party library label for curve25519-kotlin. -->
+    <string name="licence_curve25519_name">curve25519-kotlin</string>
+    <!-- Third-party library label for ZXing Core. -->
+    <string name="licence_zxing_name">ZXing Core</string>
 
     <!-- Diagnostics screen title. -->
     <string name="diagnostics_title">Diagnostics</string>

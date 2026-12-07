@@ -1,49 +1,74 @@
 # VeloCast (`com.mastersoft.velocast`) & VeloCast Host (`com.mastersoft.velocast.host`)
 
-Android-to-Android screen mirroring and remote control suite written in Kotlin for a **rooted Android host** (`minSdk` 30) and a **non-rooted Android viewer** (`minSdk` 26) over TCP (default port `27183`).
+**Rescue-first Android-to-Android screen mirroring and remote control.**
 
-## Status
+VeloCast lets a working Android phone (**Viewer**, `minSdk` 26) mirror and control an older or damaged Android phone (**Host**, `minSdk` 30) over local Wi-Fi or a USB OTG cable—with **zero interaction needed on the old phone** after a one-time **Prepare** step.
 
-> **Pre-release — not safe on shared or untrusted networks.**
->
-> VeloCast is under active hardening. The `:server-core` entry point (`com.mastersoft.velocast.server.Main`) now enforces a protocol v2 HMAC-SHA256 handshake (`SessionGuard`) before accepting session traffic, while transport encryption (AEAD) arrives in S06 and the `:app-viewer` client is updated to protocol v2 in S04. Only run on a trusted private network until S06 is complete. See [SECURITY.md](SECURITY.md) and [docs/findings.md](docs/findings.md).
+- **ADB first**: Wireless Debugging (QR or 6-digit pairing code) and automatic USB OTG fallback (`:launcher-adb`) start the headless shell-user mirror server without root.
+- **Optional Shizuku & Root**: `:app-host` supports optional Shizuku (`uid 2000`, `:launcher-shizuku`) and optional Magisk root (`uid 0`, `:launcher-root`) for background / boot-time readiness.
+- **End-to-end authenticated encryption**: Mandatory `HKDF-SHA256` + `HMAC-SHA256` handshake (`HELLO` / `SERVER_HELLO` / `AUTH_PROOF`) and `AES-256-GCM` framing (`Features.SECURE_CHANNEL`) over TCP port `27183` or an ADB USB tunnel (`ADB_TUNNEL`). Secrets are stored only in `AndroidKeyStore`-backed storage under `noBackupFilesDir`.
+- **Zero cloud / zero telemetry**: Everything runs directly between your two phones. See [docs/privacy.md](docs/privacy.md).
 
-## Modules
+---
 
-- **`:protocol`** — Pure Kotlin/JVM module for shared wire protocol v2 formats, handshake, and strict validators.
-- **`:server-core`** — Android library (`minSdk` 30, `compileSdk` 36) containing the headless `app_process` server (`com.mastersoft.velocast.server.Main`), `SessionGuard` / `ServerSession` state machine, hardware H.264 encoder (`ScreenEncoder`), bounded latest-wins `FrameQueue` & priority writer (`SessionFrameSink`), rotation/size state machine (`RotationStateMachine`), strict multi-touch/Binder input injector (`InputInjector`), `VirtualDisplayBridge`, state restoration (`CleanUp` `setsid` guardian), and ring-buffered `Logger`:
-  - `--port`, `--bind IP|loopback`, `--state-dir`, `--secret-from-stdin`, `--log-level`, `--bitrate-mode CBR|VBR` (default `CBR`), and `--send-buffer-bytes` (default `65536` / 64 KB) CLI options; prints `READY port=<p> nonce=<n>` on stdout.
-  - 3 s handshake deadline, per-IP exponential back-off, authenticated session replacement, and strict `:protocol` input validation.
-  - Encoder defaults: `KEY_BITRATE_MODE = CBR` (with `VBR` benchmark switch), `KEY_MAX_B_FRAMES = 0`, `AVCProfileConstrainedBaseline` when supported by `MediaCodecInfo`, `KEY_PREPEND_HEADER_TO_SYNC_FRAMES = 1`, `KEY_I_FRAME_INTERVAL = 5`, `KEY_REPEAT_PREVIOUS_FRAME_AFTER = 250_000L`, `KEY_PRIORITY = 0`, and `KEY_LOW_LATENCY = 1` (API 30+); settings and capability status (`rotation_watcher`, `display_power`, `notification_shade`, `wake`) reported in `STATUS`, monotonic `captureUs` in every `VIDEO` frame header, and on-demand IDR on `KEYFRAME_REQ`, `RESUME`, size change, and dropped frames.
-  - Bounded 3-frame latest-wins `FrameQueue` (`DEFAULT_CAPACITY = 3`, dropping oldest non-keyframes first and requesting an IDR), dedicated writer thread prioritizing `PONG`/`STATUS`/`ERROR` over video, `TCP_NODELAY`, and 64 KB default `SO_SNDBUF`.
-  - Rotation & size tracking (`IWindowManager.watchRotation` + `500 ms` `VirtualDisplayBridge` polling) rebuilding capture/encoder with `VIDEO_SIZE` -> `CONFIG` -> `IDR` ordering and atomic `InputInjector` updates; session-start capture & teardown restore of rotation lock and display power plus out-of-process `setsid` `com.mastersoft.velocast.server.CleanUp` guardian; non-fatal `INJECTION_DENIED` reporting.
-  - 20 s server-side socket read watchdog (`DEFAULT_SESSION_IDLE_TIMEOUT_MS = 20_000L`) to clean up dropped sessions while keeping the acceptor open.
-  - Binder IPC via reflection (`BinderInjectorSink`) for expanding/collapsing the notification shade (`IStatusBarService`, with `cmd` fallback) and toggling rotation (`IWindowManager`, with `settings` fallback).
-- **`:client-core`** — Android library (`minSdk` 26, `compileSdk` 36) containing `SessionEngine`, reusable protocol v2 `MirrorClient` transport, `FrameBufferPool` / `ControlPacketPool` rings, capacity-6 `DROP_OLDEST` `VideoFrameQueue` with `waitForKeyframe` + `KEYFRAME_REQ`, asynchronous `MediaCodec` `VideoDecoder` (`KEY_MAX_WIDTH`/`KEY_MAX_HEIGHT`, `CONFIG` recreation, `CodecException` recovery, dedicated render thread), `TouchPipeline` / `ViewportMapper`, and `SessionMetrics` (`StateFlow` + `DiagnosticsRingBuffer`).
-- **`:launcher-adb`**, **`:launcher-shizuku`**, **`:launcher-root`**, **`:designsystem`** — Modular libraries scaffolded for S07–S12.
-- **`:app-host` (`com.mastersoft.velocast.host`, VeloCast Host)** — Installable Android app (`minSdk` 30, `targetSdk` 36, `compileSdk` 36):
-  - Requests Magisk root access (`su -c`) from the app, displays the host Wi-Fi IP and port, toggles **Start / Stop Server**, tails server logs (`/data/adb/velocast/server.log`), and manages **Auto-Start on Boot (Magisk)** (`/data/adb/service.d/velocast.sh`, resolving the APK path via `pm path`).
-- **`:app-viewer` (`com.mastersoft.velocast`, VeloCast)** — Non-rooted Android viewer app (`minSdk` 26, `targetSdk` 36, `compileSdk` 36):
-  - Wired to `:client-core` (`ClientMediaSession`, protocol v2 async `VideoDecoder`, capacity-6 `DROP_OLDEST` queue, `TouchPipeline`).
-  - Real-time stats HUD, draggable Floating Quick Toolbox (FAB) with 7 actions (`POWER`, `VOL_UP`, `VOL_DOWN`, `SHADE`, `ROTATE`, `BACK`, `SCREENSHOT`), and Mirror Settings.
+## Architecture & Modules
 
-## Quick Setup
+| Module | Role | Target / Min SDK |
+| --- | --- | --- |
+| `:protocol` | Pure Kotlin/JVM wire format (`VLC2`), handshake, `HKDF-SHA256`, `AES-256-GCM` framing, validators, `ErrorCode`, `SecretRedactor` | JVM 17 |
+| `:server-core` | Headless `app_process` server (`Main`, `CapabilityProbeMain`, `CleanUp`), `ScreenEncoder` (H.264 CBR/VBR), 3-frame `FrameQueue`, `RotationStateMachine`, `BinderInjectorSink`, `platform/` hidden-API shims, built into deterministic R8-minified `velocast-server.jar` | `minSdk` 30, `compileSdk` 36 |
+| `:client-core` | `SessionEngine` state machine, `MirrorClient`, `FrameBufferPool` / `ControlPacketPool`, capacity-6 `DROP_OLDEST` `VideoFrameQueue`, async `VideoDecoder`, `TouchPipeline`, `DeviceStore`, `UnlockPinStore`, `ConnectionCoordinator` | `minSdk` 26, `compileSdk` 36 |
+| `:launcher-adb` | In-house Wireless Debugging SPAKE2+ / TLS 1.3 (`STLS`) client, `_adb-tls-*` NSD discovery, `AdbUsbTransport` (USB OTG), `AdbLauncher`, 5-step `PrepareRunner` | `minSdk` 26, `compileSdk` 36 |
+| `:launcher-shizuku` | Shizuku state machine, `ServerUserService` (`uid 2000` Binder service), `_velocast._tcp` NSD advertiser | `minSdk` 30, `compileSdk` 36 |
+| `:launcher-root` | Persistent `libsu` root shell, `flock`/`setsid` command builder, capped `60 s` crash supervisor, Magisk `service.d` boot script | `minSdk` 30, `compileSdk` 36 |
+| `:designsystem` | Material 3 Compose theme (`VeloCastTheme`), tokens, 13 UI components, accessibility & Roborazzi screenshot tests | `minSdk` 26, `compileSdk` 36 |
+| `:app-viewer` | **VeloCast** viewer app (`com.mastersoft.velocast`): onboarding, device list, QR/code/USB pairing, Prepare check, mirror viewer + toolbox + screenshots, Settings, Diagnostics, Rescue guide, Privacy & licences | `minSdk` 26, `targetSdk` 36 |
+| `:app-host` | **VeloCast Host** companion app (`com.mastersoft.velocast.host`): First run, 12-item Prepare checklist, Pairing helper, Status home, Keep-alive FGS, Direct-Boot recovery, Advanced (ADB/Shizuku/Root), Privacy & licences | `minSdk` 30, `targetSdk` 36 |
+| `:integration-tests` | Test-only loopback fault-injection proxy (`FaultInjectingTcpProxy`) and security test suite (`SecuritySuiteTest`) | JVM 17 / Android |
 
-1. Run checks and build both debug APKs:
-   ```bash
-   ./gradlew check assembleDebug
-   ```
-2. Install **VeloCast Host** on your rooted host device:
-   ```bash
-   adb install app-host/build/outputs/apk/debug/app-host-debug.apk
-   ```
-   Open **VeloCast Host**, grant Magisk root when prompted, optionally toggle **Auto-Start on Boot**, and tap **Start Server**.
-3. Install **VeloCast** on your non-rooted client device:
-   ```bash
-   adb install app-viewer/build/outputs/apk/debug/app-viewer-debug.apk
-   ```
-   Enter the Host IP shown in VeloCast Host and tap **Connect**.
+---
+
+## Quick Start
+
+1. Follow the **[User Guide](docs/user-guide.md)** to install **VeloCast Host** on the old phone and **VeloCast** on the viewer phone while the old phone's screen still works.
+2. Complete the **Prepare** checklist on the old phone and pair the viewer (QR code, 6-digit pairing code, or USB OTG cable).
+3. If the old phone's screen or touch later breaks, connect from the viewer over Wi-Fi or plug in a USB OTG cable (`A`–`C` / `C`–`C`) to rescue automatically.
+
+---
+
+## Building from Source
+
+Prerequisites: JDK 17, Android SDK (`compileSdk 36`, `build-tools` 36.0.0+).
+
+```bash
+# Run formatting, module dependency rules, licence scan, detekt, lint, unit/integration tests, and release R8 keep-rule verification:
+./gradlew check --console=plain
+
+# Build debug APKs for both apps:
+./gradlew assembleDebug
+
+# Build R8-minified standalone server dex jar (server-core/build/outputs/dex/velocast-server.jar):
+./gradlew :server-core:assembleDexJar
+
+# Build R8-minified & shrunk release APKs (unsigned locally unless signing env vars are set):
+./gradlew :app-viewer:assembleRelease :app-host:assembleRelease
+
+# Verify bit-for-bit reproducible dex jar & release APKs:
+./tools/release/check-reproducible.sh
+```
+
+Release signing uses `VELOCAST_KEYSTORE_PATH`, `VELOCAST_KEYSTORE_PASSWORD`, `VELOCAST_KEY_ALIAS`, and `VELOCAST_KEY_PASSWORD` environment variables (or CI secrets). `versionName` and `versionCode` are derived from `v*` git tags via [gradle/release-versioning.gradle.kts](gradle/release-versioning.gradle.kts).
+
+---
 
 ## Documentation
 
-See [docs/README.md](docs/README.md) for the architecture, product requirements, design spec, audit findings, and step-by-step roadmap.
+- **[User Guide](docs/user-guide.md)** — installation, one-time Prepare, rescue flows, reboot recovery, and FAQ
+- **[Troubleshooting](docs/troubleshooting.md)** — remedies keyed to every error in the Error Catalogue
+- **[Privacy Policy](docs/privacy.md)** — exact data inventory, storage guarantees, and permissions
+- **[Security Policy](SECURITY.md)** & **[Security Architecture](docs/security.md)** — threat model, crypto, and vulnerability disclosure
+- **[Protocol Specification](docs/protocol.md)** — Protocol v2 (`VLC2`) wire format and control packets
+- **[Architecture](docs/architecture.md)** & **[Shell-User Spike](docs/spike-shell-user.md)** — module boundaries and hidden-API capability matrix
+- **[Changelog](CHANGELOG.md)** — release history
+- **[Contributing](CONTRIBUTING.md)** — coding standards, tests, and PR checklist
+- **[Targeting Android 17 (API 37)](docs/targeting-37.md)** & **[Play Policy Notes](docs/play-policy-notes.md)** — forward compatibility and distribution notes

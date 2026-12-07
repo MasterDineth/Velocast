@@ -17,5 +17,13 @@
 - [shizuku-launcher-test-plan.md](shizuku-launcher-test-plan.md) - manual real-device test plan for `:launcher-shizuku` (`ShizukuLauncher`, `ServerUserService`), `_velocast._tcp` mDNS discovery, and post-reboot Shizuku binder wait (`S09`)
 - [root-launcher-test-plan.md](root-launcher-test-plan.md) - manual real-device test plan for `:launcher-root` (`RootLauncher`, `RootSupervisor`, `ProcessMatcher`, `MagiskBootScriptGenerator`), persistent `libsu` shell, and `MY_PACKAGE_REPLACED` script regeneration (`S10`)
 - [rescue-session-test-plan.md](rescue-session-test-plan.md) - manual real-device test plan for wake-on-connect, stream keep-awake, per-API display power off/on, `CleanUp` crash recovery, and opt-in Unlock Helper (`S11A`)
+- [device-lab.md](device-lab.md) - physical device matrix, Gradle Managed Device (`pixel6Api34`), hardware/network setup, and lab run commands (`S16`)
+- [rescue-test-plan.md](rescue-test-plan.md) - master rescue test plan (`R1`–`R10`, `RS-01`–`RS-09`, `RQ-01`–`RQ-17`), `S03`–`S11` acceptance traceability matrix, and device results table template (`S16`)
+- [user-guide.md](user-guide.md) - end-user setup, one-time Prepare, rescue flows, reboot recovery, and FAQ (`S17`)
+- [troubleshooting.md](troubleshooting.md) - troubleshooting guide keyed to the error catalogue (`S17`)
+- [privacy.md](privacy.md) - exact on-device storage inventory, permissions, and zero-telemetry guarantees (`S17`)
+- [reproducible-builds.md](reproducible-builds.md) - deterministic R8 dex jar & APK verification and caveats (`S17`)
+- [play-policy-notes.md](play-policy-notes.md) - Google Play policy review notes (out of scope for S17)
+- [targeting-37.md](targeting-37.md) - Android 17 (API 37) `ACCESS_LOCAL_NETWORK` and platform migration notes (`S17`)
 - [dependencies.md](dependencies.md) - dependency, version and licence record (agents keep it current)
 - ../prompts/ - one prompt file per step and prompts/templates.md

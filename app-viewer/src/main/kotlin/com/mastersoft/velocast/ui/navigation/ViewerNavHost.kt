@@ -42,6 +42,7 @@ import com.mastersoft.velocast.ui.screens.DiagnosticsScreen
 import com.mastersoft.velocast.ui.screens.MirrorViewerScreen
 import com.mastersoft.velocast.ui.screens.OnboardingScreen
 import com.mastersoft.velocast.ui.screens.PrepareCheckScreen
+import com.mastersoft.velocast.ui.screens.PrivacyAndLicencesScreen
 import com.mastersoft.velocast.ui.screens.RescueGuideScreen
 import com.mastersoft.velocast.ui.screens.SettingsScreen
 import com.mastersoft.velocast.ui.viewmodel.AddDeviceViewModel
@@ -74,7 +75,12 @@ fun ViewerNavHost(
     val context = LocalContext.current
     val copiedMessage = stringResource(R.string.diagnostics_copied_feedback)
     val showMessage: (String) -> Unit = { message ->
-        scope.launch { snackbarHostState.showSnackbar(message) }
+        scope.launch {
+            snackbarHostState.showSnackbar(
+                message = message,
+                withDismissAction = true
+            )
+        }
     }
     val notifyDiagnosticsCopied: () -> Unit = {
         dependencies.sessionGateway.copyDiagnostics()
@@ -381,8 +387,12 @@ private fun NavGraphBuilder.utilityDestinations(
         SettingsScreen(
             viewModel = vm,
             onReopenOnboarding = { navController.navigate(OnboardingRoute) },
-            onOpenDiagnostics = { navController.navigate(DiagnosticsRoute) }
+            onOpenDiagnostics = { navController.navigate(DiagnosticsRoute) },
+            onOpenPrivacyAndLicences = { navController.navigate(PrivacyAndLicencesRoute) }
         )
+    }
+    composable<PrivacyAndLicencesRoute> {
+        PrivacyAndLicencesScreen(appVersion = dependencies.appVersion)
     }
     composable<DiagnosticsRoute> {
         val vm: DiagnosticsViewModel = viewModel(
