@@ -44,7 +44,7 @@ jobs:
           rm -rf /tmp/soak-check
 
       - name: Run check, debug APKs, and androidTest APKs
-        run: ./gradlew check assembleDebug :app-viewer:assembleDebugAndroidTest :app-host:assembleDebugAndroidTest --build-cache --parallel --console=plain
+        run: ./gradlew check assembleDebug :app-viewer:assembleDebugAndroidTest :app-host:assembleDebugAndroidTest --build-cache --console=plain
 
       - name: Upload test, lint, detekt & licence reports
         if: always()
@@ -78,7 +78,7 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Verify coverage thresholds
-        run: ./gradlew verifyCoverage --build-cache --parallel --console=plain
+        run: ./gradlew verifyCoverage --build-cache --console=plain
 
       - name: Upload JaCoCo coverage reports
         if: always()
