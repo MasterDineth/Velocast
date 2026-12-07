@@ -3,7 +3,7 @@
 Update this file whenever you stop. The owner will say "Continue" and you resume from here.
 
 ## Current step
-S15 — Performance and adaptive bitrate (`step/S15-performance`, synced with `origin/main` containing `fix/viewer-mirror-polish`, `S16`, and `S17`).
+Post-S15/S16/S17 (`docs/pre-release-polish` off `main`) — `S15`, `S16`, and `S17` are all merged into `main`; repository is ready for final physical-device release verification and tagging `v2.1.0`.
 
 ## Done
 - S15 — Performance, adaptive bitrate, H.265 & benchmark suite (`:protocol`, `:server-core`, `:client-core`, `:app-viewer`, `:app-host`, `tools/bench`) (complete on `step/S15-performance`, closing `PERF-05`, `PERF-10`, `PERF-11`, `PERF-08` in-app validation, and `PERF-03` follow-up; rebased/merged with `origin/main`):
@@ -156,7 +156,7 @@ S15 — Performance and adaptive bitrate (`step/S15-performance`, synced with `o
   - Added unit tests (`TextInputMappingTest`, `ServerClipboardRoutingTest`, `ClipboardSyncControllerTest`, `ConnectionCoordinatorTest`, `ViewerLaunchWiringTest`) and device test plan `docs/input-connect-test-plan.md` (`M-S11B-01`..`M-S11B-05`, **Confirm on device**).
 
 ## Next
-- Merge `step/S15-performance` into `main` after review; run remaining on-device checks below.
+- Complete the remaining physical-device release verification checks below, verify reproducible release artifacts, and tag `v2.1.0`.
 
 ## Open questions
 - None.
