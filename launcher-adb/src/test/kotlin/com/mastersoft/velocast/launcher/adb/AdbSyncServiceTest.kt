@@ -674,11 +674,18 @@ private class FakeSyncUsbBulkConnection(
         if (closed.get()) throw EOFException("closed")
         if (length == 0) return 0
         outStream.write(buffer, offset, length)
-        while (true) {
-            val raw = outStream.toByteArray()
-            val hdr = pendingHeader
-            if (hdr == null) {
-                if (raw.size < AdbPacket.HEADER_BYTES) break
+        while (drainNextPacket()) {
+            // Drain all coalesced packets.
+        }
+        return length
+    }
+
+    private fun drainNextPacket(): Boolean {
+        val raw = outStream.toByteArray()
+        val hdr = pendingHeader
+        var drained = false
+        if (hdr == null) {
+            if (raw.size >= AdbPacket.HEADER_BYTES) {
                 val decoded = AdbPacket.decodeHeader(raw.copyOfRange(0, AdbPacket.HEADER_BYTES))
                 outStream.reset()
                 outStream.write(raw.copyOfRange(AdbPacket.HEADER_BYTES, raw.size))
@@ -690,17 +697,18 @@ private class FakeSyncUsbBulkConnection(
                     pendingHeader = decoded
                     expectedPayloadLen = decoded.payloadLength
                 }
-            } else {
-                if (raw.size < expectedPayloadLen) break
-                val payload = raw.copyOfRange(0, expectedPayloadLen)
-                outStream.reset()
-                outStream.write(raw.copyOfRange(expectedPayloadLen, raw.size))
-                pendingHeader = null
-                expectedPayloadLen = -1
-                handlePacket(AdbPacket(hdr.command, hdr.arg0, hdr.arg1, payload))
+                drained = true
             }
+        } else if (raw.size >= expectedPayloadLen) {
+            val payload = raw.copyOfRange(0, expectedPayloadLen)
+            outStream.reset()
+            outStream.write(raw.copyOfRange(expectedPayloadLen, raw.size))
+            pendingHeader = null
+            expectedPayloadLen = -1
+            handlePacket(AdbPacket(hdr.command, hdr.arg0, hdr.arg1, payload))
+            drained = true
         }
-        return length
+        return drained
     }
 
     private fun handlePacket(pkt: AdbPacket) {
