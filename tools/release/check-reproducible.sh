@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Always verify unsigned APKs so non-deterministic ECDSA signatures never cause false mismatches.
+unset VELOCAST_KEYSTORE_PATH VELOCAST_KEYSTORE_PASSWORD VELOCAST_KEY_ALIAS VELOCAST_KEY_PASSWORD
+
 # Verifies reproducible release builds by building twice and comparing SHA-256 hashes.
 # Usage: ./tools/release/check-reproducible.sh [--version-tag v2.1.0]
 

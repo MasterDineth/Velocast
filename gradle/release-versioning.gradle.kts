@@ -18,7 +18,14 @@ fun parseVeloCastTag(rawTag: String): VeloCastVersionInfo? {
     val minor = match.groupValues[2].toIntOrNull() ?: return null
     val patch = match.groupValues[3].toIntOrNull() ?: return null
     val suffix = match.groupValues[4].takeIf { it.isNotBlank() }
-    val code = major * 10_000 + minor * 100 + patch
+    val suffixOffset = when {
+        suffix == null -> 99
+        else -> {
+            val rcMatch = Regex("""^rc\.(\d+)$""", RegexOption.IGNORE_CASE).matchEntire(suffix)
+            rcMatch?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(1, 98) ?: 0
+        }
+    }
+    val code = major * 1_000_000 + minor * 10_000 + patch * 100 + suffixOffset
     val name = if (suffix != null) "$major.$minor.$patch-$suffix" else "$major.$minor.$patch"
     return VeloCastVersionInfo(versionCode = code, versionName = name)
 }
@@ -45,7 +52,7 @@ fun resolveGitTagOrNull(): String? {
 }
 
 val resolvedVersion = resolveGitTagOrNull()?.let(::parseVeloCastTag)
-    ?: VeloCastVersionInfo(versionCode = 20100, versionName = "2.1.0-dev")
+    ?: VeloCastVersionInfo(versionCode = 2010000, versionName = "2.1.0-dev")
 
 val keystorePath = providers.environmentVariable("VELOCAST_KEYSTORE_PATH").orNull
     ?: providers.gradleProperty("velocast.keystorePath").orNull

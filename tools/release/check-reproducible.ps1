@@ -52,6 +52,18 @@ function Invoke-BuildPass {
     Copy-Item $hostApk.FullName (Join-Path $outDir $hostApk.Name)
 }
 
+$signingEnvVars = @(
+    'VELOCAST_KEYSTORE_PATH',
+    'VELOCAST_KEYSTORE_PASSWORD',
+    'VELOCAST_KEY_ALIAS',
+    'VELOCAST_KEY_PASSWORD'
+)
+$savedSigningEnv = @{}
+foreach ($varName in $signingEnvVars) {
+    $savedSigningEnv[$varName] = [Environment]::GetEnvironmentVariable($varName, 'Process')
+    [Environment]::SetEnvironmentVariable($varName, $null, 'Process')
+}
+
 try {
     Write-Host "==> Reproducible build pass 1..."
     Invoke-BuildPass -Label 'build1'
@@ -77,6 +89,9 @@ try {
     }
     Write-Host "==> All checked release artefacts are bit-for-bit reproducible."
 } finally {
+    foreach ($varName in $signingEnvVars) {
+        [Environment]::SetEnvironmentVariable($varName, $savedSigningEnv[$varName], 'Process')
+    }
     if (Test-Path $TempDir) {
         Remove-Item -Recurse -Force $TempDir
     }

@@ -108,7 +108,9 @@ jobs:
           ./tools/release/check-reproducible.sh --version-tag "${{ steps.meta.outputs.tag }}"
 
       - name: Assemble signed release APKs and server dex jar
-        run: ./gradlew :server-core:assembleDexJar :app-viewer:assembleRelease :app-host:assembleRelease -Pvelocast.versionTag="${{ steps.meta.outputs.tag }}" -Pvelocast.requireReleaseSigning=true --console=plain
+        run: |
+          rm -rf app-viewer/build/outputs/apk/release app-host/build/outputs/apk/release
+          ./gradlew :server-core:assembleDexJar :app-viewer:assembleRelease :app-host:assembleRelease -Pvelocast.versionTag="${{ steps.meta.outputs.tag }}" -Pvelocast.requireReleaseSigning=true --console=plain
 
       - name: Package release artefacts, SBOM, and SHA-256 checksums
         run: |
@@ -117,8 +119,8 @@ jobs:
           rm -rf "$DIST"
           mkdir -p "$DIST"
 
-          VIEWER_APK="$(find app-viewer/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' | sort | head -n 1)"
-          HOST_APK="$(find app-host/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' | sort | head -n 1)"
+          VIEWER_APK="app-viewer/build/outputs/apk/release/app-viewer-release.apk"
+          HOST_APK="app-host/build/outputs/apk/release/app-host-release.apk"
           SERVER_JAR="server-core/build/outputs/dex/velocast-server.jar"
 
           test -f "$VIEWER_APK"
