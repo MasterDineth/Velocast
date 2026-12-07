@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -23,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -76,7 +78,8 @@ fun MirrorViewerScreen(
     onNavigateToAddDevice: (PairingOption) -> Unit,
     onShowMessage: (String) -> Unit,
     onShowDiagnosticsCopied: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onNavigateToFileRecovery: (String) -> Unit = {}
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -106,6 +109,7 @@ fun MirrorViewerScreen(
         onReturnToDevices = onReturnToDevices,
         onNavigateToRescueGuide = onNavigateToRescueGuide,
         onNavigateToSettings = onNavigateToSettings,
+        onNavigateToFileRecovery = onNavigateToFileRecovery,
         onNavigateToAddDevice = onNavigateToAddDevice,
         onShowMessage = onShowMessage,
         onShowDiagnosticsCopied = onShowDiagnosticsCopied
@@ -145,6 +149,7 @@ private fun MirrorViewerEventsEffect(
     onReturnToDevices: () -> Unit,
     onNavigateToRescueGuide: () -> Unit,
     onNavigateToSettings: () -> Unit,
+    onNavigateToFileRecovery: (String) -> Unit,
     onNavigateToAddDevice: (PairingOption) -> Unit,
     onShowMessage: (String) -> Unit,
     onShowDiagnosticsCopied: () -> Unit
@@ -157,6 +162,9 @@ private fun MirrorViewerEventsEffect(
                 MirrorViewerEvent.NavigateToRescueGuide -> onNavigateToRescueGuide()
 
                 MirrorViewerEvent.NavigateToSettings -> onNavigateToSettings()
+
+                is MirrorViewerEvent.NavigateToFileRecovery ->
+                    onNavigateToFileRecovery(event.deviceId)
 
                 is MirrorViewerEvent.NavigateToAddDevice -> onNavigateToAddDevice(event.option)
 
@@ -336,12 +344,11 @@ private fun MirrorControlsOverlay(
             horizontalAlignment = Alignment.End
         ) {
             if (state.isToolboxExpanded) {
-                ToolboxSheet(
-                    onAction = onToolboxAction,
-                    savedOffset = IntOffset.Zero,
-                    onOffsetChange = null,
-                    dragBounds = viewportSize,
-                    onDisconnect = { onSessionAction(MirrorSessionAction.Disconnect) }
+                MirrorExpandedToolbox(
+                    fileRecoveryEnabled = state.fileRecoveryEnabled,
+                    viewportSize = viewportSize,
+                    onToolboxAction = onToolboxAction,
+                    onSessionAction = onSessionAction
                 )
             }
             MirrorControlsToggleButton(
@@ -350,6 +357,44 @@ private fun MirrorControlsOverlay(
             )
         }
     }
+}
+
+@Composable
+private fun MirrorExpandedToolbox(
+    fileRecoveryEnabled: Boolean,
+    viewportSize: IntSize,
+    onToolboxAction: (ToolboxAction) -> Unit,
+    onSessionAction: (MirrorSessionAction) -> Unit
+) {
+    if (fileRecoveryEnabled) {
+        Surface(
+            onClick = { onSessionAction(MirrorSessionAction.OpenFileRecovery) },
+            shape = MaterialTheme.shapes.large,
+            color = VeloCastTheme.colors.hudScrim,
+            contentColor = VeloCastTheme.colors.onHudScrim,
+            modifier = Modifier.defaultMinSize(
+                minWidth = Spacing.minTouchTarget,
+                minHeight = Spacing.minTouchTarget
+            )
+        ) {
+            Box(
+                modifier = Modifier.padding(horizontal = Spacing.sm, vertical = Spacing.xs),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = stringResource(R.string.action_recover_files),
+                    style = MaterialTheme.typography.labelLarge
+                )
+            }
+        }
+    }
+    ToolboxSheet(
+        onAction = onToolboxAction,
+        savedOffset = IntOffset.Zero,
+        onOffsetChange = null,
+        dragBounds = viewportSize,
+        onDisconnect = { onSessionAction(MirrorSessionAction.Disconnect) }
+    )
 }
 
 private fun clampControlsOffset(

@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mastersoft.velocast.FeatureFlags
 import com.mastersoft.velocast.HudBitrateUnit
 import com.mastersoft.velocast.R
 import com.mastersoft.velocast.StreamQualityPreset
@@ -72,6 +73,7 @@ data class SettingsUiState(
     val hudShowBitrate: Boolean = true,
     val hudBitrateUnit: HudBitrateUnit = HudBitrateUnit.MBPS,
     val clipboardHostToViewerEnabled: Boolean = false,
+    val fileRecoveryEnabled: Boolean = FeatureFlags.FILE_RECOVERY,
     val telemetry: SettingsTelemetryUi = SettingsTelemetryUi(),
     val pairedDevices: List<PairedDeviceSettingsItem> = emptyList(),
     val advancedExpanded: Boolean = false,
@@ -92,6 +94,7 @@ sealed interface SettingsPreferenceAction {
     data class SetHudShowBitrate(val enabled: Boolean) : SettingsPreferenceAction
     data class SetHudBitrateUnit(val unit: HudBitrateUnit) : SettingsPreferenceAction
     data class SetClipboardHostToViewer(val enabled: Boolean) : SettingsPreferenceAction
+    data class SetFileRecoveryEnabled(val enabled: Boolean) : SettingsPreferenceAction
     data object ToggleAdvanced : SettingsPreferenceAction
 }
 
@@ -163,6 +166,7 @@ class SettingsViewModel(
                     hudShowBitrate = prefs.hudShowBitrate,
                     hudBitrateUnit = prefs.hudBitrateUnit,
                     clipboardHostToViewerEnabled = prefs.clipboardHostToViewerEnabled,
+                    fileRecoveryEnabled = prefs.fileRecoveryEnabled,
                     telemetry = telemetry,
                     pairedDevices = paired,
                     advancedExpanded = extras.advancedExpanded,
@@ -209,6 +213,9 @@ class SettingsViewModel(
 
             is SettingsPreferenceAction.SetClipboardHostToViewer ->
                 settingsGateway.setClipboardHostToViewerEnabled(action.enabled)
+
+            is SettingsPreferenceAction.SetFileRecoveryEnabled ->
+                settingsGateway.featureFlags.setFileRecoveryEnabled(action.enabled)
 
             SettingsPreferenceAction.ToggleAdvanced ->
                 mutableUiExtras.update { it.copy(advancedExpanded = !it.advancedExpanded) }

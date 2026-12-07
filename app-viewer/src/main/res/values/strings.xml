@@ -670,4 +670,72 @@
     <string name="error_cause_protocol_violation">The connection received an unexpected response.</string>
     <!-- Primary fix label for unexpected protocol errors. -->
     <string name="error_fix_protocol_violation">Copy diagnostics</string>
+
+    <!-- Settings Advanced toggle title for experimental File & Photo Recovery. -->
+    <string name="settings_file_recovery_title">File &amp; photo recovery</string>
+    <!-- Settings Advanced toggle subtitle for File & Photo Recovery. -->
+    <string name="settings_file_recovery_subtitle">Browse and recover photos, downloads, and messaging media over ADB without extra storage permissions.</string>
+
+    <!-- Action button on Device Details and Mirror Toolbox to open File & Photo Recovery. -->
+    <string name="action_recover_files">Recover files</string>
+    <!-- Top bar title for the File & Photo Recovery screen. -->
+    <string name="file_recovery_title">File &amp; photo recovery</string>
+    <!-- Section heading for One-Tap Rescue Presets. -->
+    <string name="file_recovery_presets_heading">One-tap rescue presets</string>
+    <!-- Preset 1 title: DCIM photos and videos. -->
+    <string name="file_recovery_preset_photos_title">Photos &amp; Videos</string>
+    <!-- Preset 1 folder hint. -->
+    <string name="file_recovery_preset_photos_paths">DCIM</string>
+    <!-- Preset 2 title: Downloads and Documents. -->
+    <string name="file_recovery_preset_docs_title">Downloads &amp; Documents</string>
+    <!-- Preset 2 folder hint. -->
+    <string name="file_recovery_preset_docs_paths">Download, Documents</string>
+    <!-- Preset 3 title: WhatsApp and Telegram media. -->
+    <string name="file_recovery_preset_messaging_title">Messaging Media</string>
+    <!-- Preset 3 folder hint. -->
+    <string name="file_recovery_preset_messaging_paths">WhatsApp Media, Telegram</string>
+    <!-- Destination folder card label when a folder is selected; %1$s is the folder name. -->
+    <string name="file_recovery_dest_selected">Saving to: %1$s</string>
+    <!-- Destination folder card label when no folder has been chosen yet. -->
+    <string name="file_recovery_dest_unset">No destination folder chosen yet</string>
+    <!-- Button to pick or change the SAF destination folder. -->
+    <string name="file_recovery_choose_folder">Choose folder</string>
+    <!-- Button to change an already chosen SAF destination folder. -->
+    <string name="file_recovery_change_folder">Change</string>
+    <!-- Selection summary formatted with count and total size; %1$d is count, %2$s is formatted size. -->
+    <string name="file_recovery_selection_summary">%1$d selected · %2$s</string>
+    <!-- Button to select all discovered files. -->
+    <string name="file_recovery_select_all">Select all</string>
+    <!-- Button to clear file selection. -->
+    <string name="file_recovery_clear_selection">Clear</string>
+    <!-- View mode toggle content description for grid view. -->
+    <string name="file_recovery_view_grid">Grid view</string>
+    <!-- View mode toggle content description for list view. -->
+    <string name="file_recovery_view_list">List view</string>
+    <!-- Status message while scanning remote directories over ADB. -->
+    <string name="file_recovery_scanning">Scanning old phone folders…</string>
+    <!-- Empty state message before any preset is scanned. -->
+    <string name="file_recovery_empty_initial">Tap a one-tap rescue preset above to browse photos, documents, or messaging media on your old phone.</string>
+    <!-- Empty state message when a scanned preset has zero files. -->
+    <string name="file_recovery_empty_preset">No recoverable files were found in this preset on the old phone.</string>
+    <!-- Primary button to start recovering selected files; %1$d is file count, %2$s is size. -->
+    <string name="file_recovery_start_action">Recover %1$d files (%2$s)</string>
+    <!-- Primary button to resume remaining files after pause or disconnect; %1$d is remaining count. -->
+    <string name="file_recovery_resume_action">Resume (%1$d remaining)</string>
+    <!-- Transfer card title showing file counts; %1$d completed, %2$d total. -->
+    <string name="file_recovery_progress_title">Recovering %1$d of %2$d files</string>
+    <!-- Transfer card subtitle showing overall bytes; %1$s transferred, %2$s total. -->
+    <string name="file_recovery_progress_bytes">%1$s of %2$s</string>
+    <!-- Transfer card paused summary; %1$d completed, %2$d total. -->
+    <string name="file_recovery_paused_summary">Paused after %1$d of %2$d files. Partial files are saved and ready to resume.</string>
+    <!-- Transfer card completed summary; %1$d total files, %2$d SHA-256 verified. -->
+    <string name="file_recovery_completed_summary">Recovered %1$d files (%2$d verified with SHA-256).</string>
+    <!-- Badge label for SHA-256 verified file. -->
+    <string name="file_recovery_badge_verified">Verified</string>
+    <!-- Badge label for paused partial file. -->
+    <string name="file_recovery_badge_partial">Partial</string>
+    <!-- Badge label for failed file. -->
+    <string name="file_recovery_badge_failed">Failed</string>
+    <!-- Subtitle in list mode showing folder and byte size; %1$s folder, %2$s size. -->
+    <string name="file_recovery_item_meta">%1$s · %2$s</string>
 </resources>

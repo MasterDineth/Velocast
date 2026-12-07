@@ -31,6 +31,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mastersoft.velocast.FeatureFlags
 import com.mastersoft.velocast.R
 import com.mastersoft.velocast.designsystem.components.DeviceCard
 import com.mastersoft.velocast.designsystem.components.DeviceStatus
@@ -69,7 +70,9 @@ fun DevicesScreen(
     onNavigateToRescueGuide: () -> Unit,
     onNavigateToSettings: () -> Unit,
     onShowDiagnosticsCopied: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    fileRecoveryEnabled: Boolean = FeatureFlags.FILE_RECOVERY,
+    onNavigateToFileRecovery: (String) -> Unit = {}
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
@@ -112,7 +115,9 @@ fun DevicesScreen(
         onOpenPrepareCheck = onNavigateToPrepareCheck,
         onOpenUnlockHelper = onNavigateToSettings,
         onOpenRescueGuide = onNavigateToRescueGuide,
-        modifier = modifier
+        modifier = modifier,
+        fileRecoveryEnabled = fileRecoveryEnabled,
+        onOpenFileRecovery = onNavigateToFileRecovery
     )
 }
 
@@ -137,7 +142,9 @@ fun DevicesContent(
     onOpenPrepareCheck: (String) -> Unit,
     onOpenUnlockHelper: () -> Unit,
     modifier: Modifier = Modifier,
-    onOpenRescueGuide: () -> Unit = {}
+    onOpenRescueGuide: () -> Unit = {},
+    fileRecoveryEnabled: Boolean = FeatureFlags.FILE_RECOVERY,
+    onOpenFileRecovery: (String) -> Unit = {}
 ) {
     Box(modifier = modifier.fillMaxSize()) {
         DevicesBody(
@@ -158,7 +165,9 @@ fun DevicesContent(
             onCopyDiagnostics = onCopyDiagnostics,
             onOpenPrepareCheck = onOpenPrepareCheck,
             onOpenUnlockHelper = onOpenUnlockHelper,
-            onOpenRescueGuide = onOpenRescueGuide
+            onOpenRescueGuide = onOpenRescueGuide,
+            fileRecoveryEnabled = fileRecoveryEnabled,
+            onOpenFileRecovery = onOpenFileRecovery
         )
 
         if (!state.isLoading && state.devices.isNotEmpty()) {
@@ -206,7 +215,9 @@ private fun DevicesBody(
     onCopyDiagnostics: () -> Unit,
     onOpenPrepareCheck: (String) -> Unit,
     onOpenUnlockHelper: () -> Unit,
-    onOpenRescueGuide: () -> Unit
+    onOpenRescueGuide: () -> Unit,
+    fileRecoveryEnabled: Boolean,
+    onOpenFileRecovery: (String) -> Unit
 ) {
     when {
         state.isLoading -> DevicesLoadingSkeleton()
@@ -252,7 +263,9 @@ private fun DevicesBody(
             onErrorFix = onErrorFix,
             onCopyDiagnostics = onCopyDiagnostics,
             onOpenPrepareCheck = onOpenPrepareCheck,
-            onOpenUnlockHelper = onOpenUnlockHelper
+            onOpenUnlockHelper = onOpenUnlockHelper,
+            fileRecoveryEnabled = fileRecoveryEnabled,
+            onOpenFileRecovery = onOpenFileRecovery
         )
 
         else -> DevicesListColumn(
@@ -364,7 +377,9 @@ private fun ExpandedDevicesPane(
     onErrorFix: (ErrorFixAction) -> Unit,
     onCopyDiagnostics: () -> Unit,
     onOpenPrepareCheck: (String) -> Unit,
-    onOpenUnlockHelper: () -> Unit
+    onOpenUnlockHelper: () -> Unit,
+    fileRecoveryEnabled: Boolean,
+    onOpenFileRecovery: (String) -> Unit
 ) {
     val selected = state.devices.firstOrNull { it.id == state.selectedDeviceId }
     Row(modifier = Modifier.fillMaxSize()) {
@@ -402,7 +417,10 @@ private fun ExpandedDevicesPane(
                 }
             } else {
                 DeviceDetailsContent(
-                    state = selected.toEmbeddedDetailsState(state.activeError),
+                    state = selected.toEmbeddedDetailsState(
+                        state.activeError,
+                        fileRecoveryEnabled
+                    ),
                     onConnect = { onConnect(selected.id) },
                     onWake = {},
                     onOpenPrepareCheck = { onOpenPrepareCheck(selected.id) },
@@ -415,7 +433,8 @@ private fun ExpandedDevicesPane(
                     onDismissForget = onDismissForget,
                     onErrorFix = onErrorFix,
                     onCopyDiagnostics = onCopyDiagnostics,
-                    onBackToDevices = {}
+                    onBackToDevices = {},
+                    onOpenFileRecovery = { onOpenFileRecovery(selected.id) }
                 )
             }
         }
@@ -423,7 +442,8 @@ private fun ExpandedDevicesPane(
 }
 
 private fun DeviceListItemUi.toEmbeddedDetailsState(
-    activeError: com.mastersoft.velocast.ui.error.ViewerErrorUiModel?
+    activeError: com.mastersoft.velocast.ui.error.ViewerErrorUiModel?,
+    fileRecoveryEnabled: Boolean
 ): DeviceDetailsUiState = DeviceDetailsUiState(
     isLoading = false,
     deviceFound = true,
@@ -435,7 +455,8 @@ private fun DeviceListItemUi.toEmbeddedDetailsState(
     lastSeenMs = lastSeenMs,
     unresolvedPrepareCount = unresolvedPrepareCount,
     isOffline = status == DeviceStatus.Offline,
-    activeError = activeError
+    activeError = activeError,
+    fileRecoveryEnabled = fileRecoveryEnabled
 )
 
 @Composable

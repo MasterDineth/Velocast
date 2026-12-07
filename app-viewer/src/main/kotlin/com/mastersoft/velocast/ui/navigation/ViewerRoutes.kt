@@ -5,7 +5,11 @@ import androidx.annotation.StringRes
 import com.mastersoft.velocast.R
 import com.mastersoft.velocast.client.DeviceStore
 import com.mastersoft.velocast.designsystem.theme.VeloCastIcons
+import com.mastersoft.velocast.launcher.adb.AdbSyncPullResult
+import com.mastersoft.velocast.ui.viewmodel.FileRecoveryGateway
 import com.mastersoft.velocast.ui.viewmodel.OnboardingGateway
+import com.mastersoft.velocast.ui.viewmodel.RecoverableFileItem
+import com.mastersoft.velocast.ui.viewmodel.RescuePreset
 import com.mastersoft.velocast.ui.viewmodel.ViewerDiagnosticsGateway
 import com.mastersoft.velocast.ui.viewmodel.ViewerMirrorGateway
 import com.mastersoft.velocast.ui.viewmodel.ViewerPairingGateway
@@ -42,6 +46,9 @@ data class ConnectingRoute(val deviceId: String)
 
 @Serializable
 data class ViewerRoute(val deviceId: String)
+
+@Serializable
+data class FileRecoveryRoute(val deviceId: String)
 
 @Serializable
 data object RescueGuideRoute
@@ -88,5 +95,27 @@ data class ViewerAppDependencies(
     val mirrorGateway: ViewerMirrorGateway,
     val settingsGateway: ViewerSettingsGateway,
     val diagnosticsGateway: ViewerDiagnosticsGateway,
+    val fileRecoveryGateway: FileRecoveryGateway = NoOpFileRecoveryGateway,
     val appVersion: String = "2.0.0"
 )
+
+private object NoOpFileRecoveryGateway : FileRecoveryGateway {
+    override suspend fun scanPreset(
+        deviceId: String,
+        preset: RescuePreset
+    ): List<RecoverableFileItem> = emptyList()
+
+    override suspend fun fetchThumbnail(deviceId: String, item: RecoverableFileItem): ByteArray? =
+        null
+
+    override suspend fun pullFile(
+        deviceId: String,
+        item: RecoverableFileItem,
+        destinationTreeUri: String,
+        onProgress: (bytesTransferred: Long, totalBytes: Long) -> Unit
+    ): AdbSyncPullResult = error("FileRecoveryGateway not configured")
+
+    override fun readSavedDestination(): Pair<String, String>? = null
+
+    override fun saveDestination(treeUri: String, displayName: String) = Unit
+}

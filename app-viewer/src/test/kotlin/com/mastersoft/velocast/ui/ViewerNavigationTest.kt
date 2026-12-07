@@ -35,6 +35,7 @@ import com.mastersoft.velocast.protocol.Features
 import com.mastersoft.velocast.protocol.HkdfAuthenticator
 import com.mastersoft.velocast.protocol.ProtocolV2
 import com.mastersoft.velocast.protocol.SessionSecrets
+import com.mastersoft.velocast.ui.navigation.DeviceDetailsRoute
 import com.mastersoft.velocast.ui.navigation.DevicesRoute
 import com.mastersoft.velocast.ui.navigation.OnboardingRoute
 import com.mastersoft.velocast.ui.navigation.ViewerAppDependencies
@@ -45,6 +46,7 @@ import java.io.File
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -388,6 +390,120 @@ class ViewerNavigationTest {
         composeRule.onNodeWithText("Bouncy Castle Provider & PKIX (1.87)")
             .performScrollTo()
             .assertIsDisplayed()
+    }
+
+    @Test
+    fun fileRecoveryIsHiddenByDefaultAndReachableFromDetailsAndMirrorWhenEnabled() {
+        val store = InMemoryDeviceStore()
+        val device = sampleDevice(id = "dev-rec", displayName = "Rescue Pixel")
+        store.upsert(device)
+        val settingsGateway = FakeViewerSettingsGateway()
+        val sessionGateway = FakeViewerSessionGateway()
+        val deps = testDependencies(
+            store = store,
+            sessionGateway = sessionGateway,
+            settingsGateway = settingsGateway
+        )
+        val compactSize = WindowSizeClass.calculateFromSize(DpSize(412.dp, 915.dp))
+
+        composeRule.setContent {
+            VeloCastTheme(reduceMotion = true) {
+                ViewerNavHost(
+                    windowSizeClass = compactSize,
+                    dependencies = deps,
+                    startDestination = DeviceDetailsRoute(device.id)
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertEquals(0, composeRule.onAllNodesWithText("Recover files").fetchSemanticsNodes().size)
+
+        settingsGateway.featureFlags.setFileRecoveryEnabled(true)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Recover files").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("One-tap rescue presets").assertIsDisplayed()
+        assertTrue(
+            composeRule.onAllNodesWithText("Photos & Videos").fetchSemanticsNodes().isNotEmpty()
+        )
+        composeRule.onNodeWithText("Downloads & Documents").assertIsDisplayed()
+        composeRule.onNodeWithText("Messaging Media").assertIsDisplayed()
+
+        val secret = SessionSecrets.generate()
+        val auth = HkdfAuthenticator(secret)
+        val endpoint = ServerEndpoint("127.0.0.1", ProtocolV2.DEFAULT_PORT, auth)
+        try {
+            sessionGateway.mutableCoordinatorState.value = CoordinatorState.Active(
+                device = device,
+                sessionState = SessionState.Streaming(
+                    endpoint = endpoint,
+                    negotiatedVersion = ProtocolV2.VERSION,
+                    negotiatedFeatures = Features.SECURE_CHANNEL
+                ),
+                launchSource = ConnectionLaunchSource.USER_SELECTION
+            )
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("One-tap rescue presets").assertIsDisplayed()
+        } finally {
+            secret.fill(0)
+            auth.close()
+        }
+    }
+
+    @Test
+    fun mirrorViewerToolboxOpensFileRecoveryWhenEnabled() {
+        val store = InMemoryDeviceStore()
+        val device = sampleDevice(id = "dev-mir", displayName = "Mirror Pixel")
+        store.upsert(device)
+        val settingsGateway = FakeViewerSettingsGateway().apply {
+            featureFlags.setFileRecoveryEnabled(true)
+        }
+        val sessionGateway = FakeViewerSessionGateway()
+        val deps = testDependencies(
+            store = store,
+            sessionGateway = sessionGateway,
+            settingsGateway = settingsGateway
+        )
+        val compactSize = WindowSizeClass.calculateFromSize(DpSize(412.dp, 915.dp))
+        val secret = SessionSecrets.generate()
+        val auth = HkdfAuthenticator(secret)
+        val endpoint = ServerEndpoint("127.0.0.1", ProtocolV2.DEFAULT_PORT, auth)
+
+        try {
+            sessionGateway.mutableCoordinatorState.value = CoordinatorState.Active(
+                device = device,
+                sessionState = SessionState.Streaming(
+                    endpoint = endpoint,
+                    negotiatedVersion = ProtocolV2.VERSION,
+                    negotiatedFeatures = Features.SECURE_CHANNEL
+                ),
+                launchSource = ConnectionLaunchSource.USER_SELECTION
+            )
+            composeRule.setContent {
+                VeloCastTheme(reduceMotion = true) {
+                    ViewerNavHost(
+                        windowSizeClass = compactSize,
+                        dependencies = deps,
+                        startDestination = ViewerRoute(device.id)
+                    )
+                }
+            }
+
+            composeRule.waitForIdle()
+            composeRule.onNodeWithContentDescription("Toggle mirror controls toolbox")
+                .assertIsDisplayed()
+                .performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("Recover files").performClick()
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithText("One-tap rescue presets").assertIsDisplayed()
+        } finally {
+            secret.fill(0)
+            auth.close()
+        }
     }
 }
 

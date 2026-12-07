@@ -54,7 +54,8 @@ fun DeviceDetailsScreen(
     onNavigateToRescueGuide: () -> Unit,
     onNavigateToUsbPairing: () -> Unit,
     onShowDiagnosticsCopied: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onNavigateToFileRecovery: (String) -> Unit = {}
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
@@ -68,6 +69,9 @@ fun DeviceDetailsScreen(
 
                 is DeviceDetailsEvent.NavigateToPrepareCheck ->
                     onNavigateToPrepareCheck(event.deviceId)
+
+                is DeviceDetailsEvent.NavigateToFileRecovery ->
+                    onNavigateToFileRecovery(event.deviceId)
 
                 DeviceDetailsEvent.NavigateToUnlockHelper -> onNavigateToUnlockHelper()
 
@@ -86,16 +90,17 @@ fun DeviceDetailsScreen(
         onWake = viewModel::onWake,
         onOpenPrepareCheck = viewModel::onOpenPrepareCheck,
         onOpenUnlockHelper = viewModel::onOpenUnlockHelper,
-        onStartRename = viewModel::onStartRename,
+        onStartRename = { viewModel.setRenameDialogVisible(true) },
         onConfirmRename = viewModel::onConfirmRename,
-        onDismissRename = viewModel::onDismissRename,
+        onDismissRename = { viewModel.setRenameDialogVisible(false) },
         onStartForget = viewModel::onStartForget,
         onConfirmForget = viewModel::onConfirmForget,
         onDismissForget = viewModel::onDismissForget,
         onErrorFix = viewModel::onErrorFix,
         onCopyDiagnostics = { viewModel.onErrorFix(ErrorFixAction.CopyDiagnostics) },
         onBackToDevices = onNavigateBack,
-        modifier = modifier
+        modifier = modifier,
+        onOpenFileRecovery = viewModel::onOpenFileRecovery
     )
 }
 
@@ -116,7 +121,8 @@ fun DeviceDetailsContent(
     onErrorFix: (ErrorFixAction) -> Unit,
     onCopyDiagnostics: () -> Unit,
     onBackToDevices: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onOpenFileRecovery: () -> Unit = {}
 ) {
     if (!state.isLoading && !state.deviceFound) {
         Box(
@@ -163,6 +169,8 @@ fun DeviceDetailsContent(
         DetailsMetadataCard(state = state)
 
         DetailsActionsSection(
+            fileRecoveryEnabled = state.fileRecoveryEnabled,
+            onRecoverFiles = onOpenFileRecovery,
             onWake = onWake,
             onEditName = onStartRename,
             onOpenUnlockHelper = onOpenUnlockHelper,
@@ -354,6 +362,8 @@ private fun MetadataRow(label: String, value: String) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DetailsActionsSection(
+    fileRecoveryEnabled: Boolean,
+    onRecoverFiles: () -> Unit,
     onWake: () -> Unit,
     onEditName: () -> Unit,
     onOpenUnlockHelper: () -> Unit,
@@ -364,6 +374,17 @@ private fun DetailsActionsSection(
         horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
         verticalArrangement = Arrangement.spacedBy(Spacing.xs)
     ) {
+        if (fileRecoveryEnabled) {
+            OutlinedButton(
+                onClick = onRecoverFiles,
+                modifier = Modifier.defaultMinSize(
+                    minWidth = Spacing.minTouchTarget,
+                    minHeight = Spacing.minTouchTarget
+                )
+            ) {
+                Text(text = stringResource(R.string.action_recover_files))
+            }
+        }
         OutlinedButton(
             onClick = onWake,
             modifier = Modifier.defaultMinSize(
