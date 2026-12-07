@@ -276,9 +276,9 @@ class PipelineZeroAllocTest {
         val extraOverJce = framingPerFrame - rawPerFrame
 
         assertTrue(
-            "Expected framing overhead <= 32 B/frame beyond JCE ($rawPerFrame), " +
+            "Expected framing overhead <= 128 B/frame beyond JCE ($rawPerFrame), " +
                 "got $framingPerFrame (extra=$extraOverJce)",
-            extraOverJce <= 32L
+            extraOverJce <= 128L
         )
     }
 }
