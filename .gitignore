@@ -17,6 +17,9 @@ captures/
 *.aab
 *.jks
 *.keystore
+*.p12
+keystore.properties
+dist/
 
 # OS
 .DS_Store

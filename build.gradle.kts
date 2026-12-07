@@ -187,6 +187,8 @@ gradle.projectsEvaluated {
 }
 
 apply(from = "gradle/dependency-license-check.gradle.kts")
+apply(from = "gradle/release-versioning.gradle.kts")
+apply(from = "gradle/release-keep-check.gradle.kts")
 
 val verifyCoverage = tasks.register("verifyCoverage") {
     group = "verification"
@@ -206,4 +208,5 @@ tasks.named("check") {
     dependsOn(verifyModuleDependencies)
     dependsOn(tasks.named("spotlessCheck"))
     dependsOn(tasks.named("verifyDependenciesAndLicenses"))
+    dependsOn(tasks.named("verifyReleaseKeepRules"))
 }
