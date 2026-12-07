@@ -31,10 +31,10 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Verify soak and security scripts
+      - name: Verify soak, security, and release scripts
         run: |
-          bash -n tools/soak/*.sh tools/security/*.sh
-          python3 -m py_compile tools/security/security_probe.py
+          bash -n tools/soak/*.sh tools/security/*.sh tools/release/*.sh
+          python3 -m py_compile tools/security/security_probe.py tools/release/generate_sbom.py
           mkdir -p /tmp/soak-check
           javac --release 17 -d /tmp/soak-check tools/soak/VeloCastCycleClient.java
           rm -rf /tmp/soak-check

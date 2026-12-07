@@ -14,9 +14,21 @@ android {
         applicationId = "com.mastersoft.velocast.host"
         minSdk = 30
         targetSdk = 36
-        versionCode = 3
-        versionName = "2.1.0"
+        versionCode = rootProject.extra["velocastVersionCode"] as Int
+        versionName = rootProject.extra["velocastVersionName"] as String
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    val releaseKeystoreFile = rootProject.extra["velocastSigningKeystoreFile"] as java.io.File?
+    if (releaseKeystoreFile != null) {
+        signingConfigs {
+            create("release") {
+                storeFile = releaseKeystoreFile
+                storePassword = rootProject.extra["velocastSigningKeystorePassword"] as String
+                keyAlias = rootProject.extra["velocastSigningKeyAlias"] as String
+                keyPassword = rootProject.extra["velocastSigningKeyPassword"] as String
+            }
+        }
     }
 
     buildTypes {
@@ -24,8 +36,19 @@ android {
             isPseudoLocalesEnabled = true
         }
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+            signingConfigs.findByName("release")?.let { signingConfig = it }
         }
+    }
+
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
     }
 
     buildFeatures {
