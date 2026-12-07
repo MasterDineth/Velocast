@@ -123,6 +123,54 @@ class HostSmokeInstrumentedTest {
         composeRule.onNodeWithText("Cancel").performClick()
     }
 
+    @Test
+    fun checklistDisplaysNeedsActionAndDoneStatesFromFakeSettingsReader() {
+        val appContext =
+            InstrumentationRegistry.getInstrumentation().targetContext.applicationContext
+        val fakeReader = SmokeFakeSettingsReader().apply {
+            configureAllReady()
+            globalInts[ChecklistEngine.SETTING_ADB_WIFI_ENABLED] = SettingReadResult.Found(0)
+            globalInts[ChecklistEngine.SETTING_STAY_ON_WHILE_PLUGGED_IN] =
+                SettingReadResult.Found(0)
+        }
+        val noOpNotifier = object : RegressionNotifier {
+            override fun notifyRegressions(
+                newlyRegressed: Set<ChecklistItemId>,
+                allRegressed: Set<ChecklistItemId>
+            ) = Unit
+
+            override fun clearNotification() = Unit
+        }
+        val fakeStatusClient = object : ServerStatusClient {
+            override suspend fun queryStatus(port: Int): ServerProcessState =
+                ServerProcessState.Stopped
+        }
+        val noOpGuideFactory = object : GuideIntentFactory {
+            override fun createIntent(target: GuideTarget): Intent? = null
+        }
+        HostPreferences(appContext).firstRunCompleted = true
+        HostTestOverrides.statusRepository = HostStatusRepository(
+            engine = ChecklistEngine(fakeReader, noOpGuideFactory),
+            settingsReader = fakeReader,
+            serverStatusClient = fakeStatusClient,
+            statusStore = InMemoryHostStatusStore(),
+            regressionNotifier = noOpNotifier
+        )
+
+        composeRule.activityRule.scenario.recreate()
+        composeRule.waitUntil(timeoutMillis = WAIT_TIMEOUT_MS) {
+            hasNodeWithText("Fix next item")
+        }
+        composeRule.onNodeWithText("Wireless debugging").assertIsDisplayed()
+        composeRule.onNodeWithText("Keep awake while charging").assertIsDisplayed()
+        composeRule.onNodeWithText("Fix next item").performClick()
+        composeRule.onNodeWithText("Fix next item").performClick()
+
+        composeRule.waitUntil(timeoutMillis = WAIT_TIMEOUT_MS) {
+            hasNodeWithText("View status")
+        }
+    }
+
     private fun hasNodeWithText(text: String): Boolean = runCatching {
         composeRule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
     }.getOrDefault(false)
