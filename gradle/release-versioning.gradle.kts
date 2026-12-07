@@ -20,6 +20,7 @@ fun parseVeloCastTag(rawTag: String): VeloCastVersionInfo? {
     val suffix = match.groupValues[4].takeIf { it.isNotBlank() }
     val suffixOffset = when {
         suffix == null -> 99
+
         else -> {
             val rcMatch = Regex("""^rc\.(\d+)$""", RegexOption.IGNORE_CASE).matchEntire(suffix)
             rcMatch?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(1, 98) ?: 0
