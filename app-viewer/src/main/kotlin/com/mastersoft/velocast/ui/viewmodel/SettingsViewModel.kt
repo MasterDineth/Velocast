@@ -77,7 +77,6 @@ data class SettingsUiState(
     val advancedExpanded: Boolean = false,
     val revokeDialogDevice: PairedDeviceSettingsItem? = null,
     val unlockSetupDialog: UnlockSetupDialogState? = null,
-    val showLicencesDialog: Boolean = false,
     val appVersion: String = "2.0.0"
 )
 
@@ -114,6 +113,7 @@ sealed interface SettingsUnlockAction {
 sealed interface SettingsEvent {
     data object NavigateToOnboarding : SettingsEvent
     data object NavigateToDiagnostics : SettingsEvent
+    data object NavigateToPrivacyAndLicences : SettingsEvent
 }
 
 /**
@@ -170,7 +170,6 @@ class SettingsViewModel(
                         paired.firstOrNull { it.id == id }
                     },
                     unlockSetupDialog = extras.unlockDialog,
-                    showLicencesDialog = extras.showLicencesDialog,
                     appVersion = appVersion
                 )
             }.collect { state ->
@@ -237,16 +236,16 @@ class SettingsViewModel(
         }
     }
 
-    fun onSetLicencesDialogVisible(visible: Boolean) {
-        mutableUiExtras.update { it.copy(showLicencesDialog = visible) }
-    }
-
     fun onOpenOnboarding() {
         eventChannel.trySend(SettingsEvent.NavigateToOnboarding)
     }
 
     fun onOpenDiagnostics() {
         eventChannel.trySend(SettingsEvent.NavigateToDiagnostics)
+    }
+
+    fun onOpenPrivacyAndLicences() {
+        eventChannel.trySend(SettingsEvent.NavigateToPrivacyAndLicences)
     }
 
     override fun onCleared() {
@@ -276,7 +275,6 @@ class SettingsViewModel(
         val advancedExpanded: Boolean = false,
         val revokeDeviceId: String? = null,
         val unlockDialog: UnlockSetupDialogState? = null,
-        val showLicencesDialog: Boolean = false,
         val refreshTick: Int = 0
     )
 

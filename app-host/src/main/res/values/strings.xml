@@ -423,4 +423,51 @@
     <string name="advanced_reset_confirm">Reset everything</string>
     <!-- Generic cancel button for confirmation dialogs -->
     <string name="dialog_cancel">Cancel</string>
+
+    <!-- Host navigation back button content description -->
+    <string name="host_nav_back">Navigate back</string>
+    <!-- Advanced About, privacy & licences card title -->
+    <string name="host_about_section_title">About, privacy &amp; licences</string>
+    <!-- Host version label; %1$s is the app version name -->
+    <string name="host_about_version">VeloCast Host %1$s</string>
+    <!-- Host licence summary -->
+    <string name="host_about_licence_summary">Licensed under Apache-2.0. Rescue-first companion preparing and maintaining old-phone debugging readiness.</string>
+    <!-- Button in Advanced opening the Privacy and Licences screen -->
+    <string name="host_about_open_privacy_licences">Privacy &amp; licences</string>
+    <!-- Title of Host Privacy and Licences screen -->
+    <string name="host_privacy_licences_title">Privacy &amp; licences</string>
+    <!-- Section heading for Host privacy guarantees -->
+    <string name="host_privacy_section_title">Privacy guarantees</string>
+    <!-- Host privacy highlight title: offline / no telemetry -->
+    <string name="host_privacy_item_offline_title">No accounts, analytics, or cloud servers</string>
+    <!-- Host privacy highlight body: offline / no telemetry -->
+    <string name="host_privacy_item_offline_body">VeloCast Host sends zero analytics, telemetry, crash reports, or advertising identifiers. Network traffic stays on your local Wi-Fi or USB cable.</string>
+    <!-- Host privacy highlight title: on-device storage -->
+    <string name="host_privacy_item_storage_title">Encrypted pairing credentials</string>
+    <!-- Host privacy highlight body: on-device storage -->
+    <string name="host_privacy_item_storage_body">Pairing secrets stay in noBackupFilesDir encrypted with AndroidKeyStore (or 0700/0600 root state when enabled). Cloud backups are disabled.</string>
+    <!-- Host privacy highlight title: FLAG_SECURE protection -->
+    <string name="host_privacy_item_screen_title">Protected host screens &amp; Direct Boot</string>
+    <!-- Host privacy highlight body: FLAG_SECURE protection -->
+    <string name="host_privacy_item_screen_body">Host screens use FLAG_SECURE against accidental capture, and Direct-Boot storage records only readiness flags—never secrets.</string>
+    <!-- Host privacy highlight title: redacted diagnostics -->
+    <string name="host_privacy_item_diagnostics_title">Redacted diagnostics</string>
+    <!-- Host privacy highlight body: redacted diagnostics -->
+    <string name="host_privacy_item_diagnostics_body">Secrets, keys, and PINs are scrubbed before viewing or exporting logs. Reports are shared only when you tap Copy or Share.</string>
+    <!-- Section heading for Host third-party licences -->
+    <string name="host_licences_section_title">Third-party open-source licences</string>
+    <!-- Third-party library label for AndroidX -->
+    <string name="host_licence_androidx_name">AndroidX Core, AppCompat, Activity, Navigation &amp; Lifecycle</string>
+    <!-- Third-party library label for Jetpack Compose -->
+    <string name="host_licence_compose_name">Jetpack Compose &amp; Material 3</string>
+    <!-- Third-party library label for Material Components -->
+    <string name="host_licence_material_name">Material Components for Android</string>
+    <!-- Third-party library label for Kotlin -->
+    <string name="host_licence_kotlin_name">Kotlin Coroutines &amp; Serialization</string>
+    <!-- Third-party library label for HiddenApiBypass -->
+    <string name="host_licence_hiddenapibypass_name">HiddenApiBypass</string>
+    <!-- Third-party library label for Shizuku -->
+    <string name="host_licence_shizuku_name">Shizuku API &amp; Provider</string>
+    <!-- Third-party library label for libsu -->
+    <string name="host_licence_libsu_name">libsu Core</string>
 </resources>

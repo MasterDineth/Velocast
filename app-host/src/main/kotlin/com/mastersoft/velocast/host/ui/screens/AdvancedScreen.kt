@@ -57,7 +57,9 @@ fun AdvancedScreen(
     onCopyDiagnostics: (String) -> Unit,
     onShareDiagnostics: (String) -> Unit,
     onResetCompleted: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    appVersion: String = "2.1.0",
+    onOpenPrivacyAndLicences: () -> Unit = {}
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -111,7 +113,9 @@ fun AdvancedScreen(
         onConfirmReset = viewModel::confirmResetAll,
         onDiagnosticsAction = viewModel::onDiagnosticsAction,
         onOpenUrl = onOpenUrl,
-        modifier = modifier
+        modifier = modifier,
+        appVersion = appVersion,
+        onOpenPrivacyAndLicences = onOpenPrivacyAndLicences
     )
 }
 
@@ -130,7 +134,9 @@ fun AdvancedContent(
     onConfirmReset: () -> Unit,
     onDiagnosticsAction: (DiagnosticsAction) -> Unit,
     onOpenUrl: (String) -> Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    appVersion: String = "2.1.0",
+    onOpenPrivacyAndLicences: () -> Unit = {}
 ) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -150,7 +156,9 @@ fun AdvancedContent(
                 onToggleRootServer = onToggleRootServer,
                 onToggleRootAutoStart = onToggleRootAutoStart,
                 onDialogVisible = onDialogVisible,
-                onDiagnosticsAction = onDiagnosticsAction
+                onDiagnosticsAction = onDiagnosticsAction,
+                appVersion = appVersion,
+                onOpenPrivacyAndLicences = onOpenPrivacyAndLicences
             )
         }
     }
@@ -182,7 +190,9 @@ private fun AdvancedBodyColumn(
     onToggleRootServer: () -> Unit,
     onToggleRootAutoStart: (Boolean) -> Unit,
     onDialogVisible: (AdvancedDialog, Boolean) -> Unit,
-    onDiagnosticsAction: (DiagnosticsAction) -> Unit
+    onDiagnosticsAction: (DiagnosticsAction) -> Unit,
+    appVersion: String,
+    onOpenPrivacyAndLicences: () -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -232,6 +242,10 @@ private fun AdvancedBodyColumn(
         ResetSetupCard(
             isBusy = state.isBusy,
             onRequestReset = { onDialogVisible(AdvancedDialog.RESET, true) }
+        )
+        AboutAndLicencesCard(
+            appVersion = appVersion,
+            onOpenPrivacyAndLicences = onOpenPrivacyAndLicences
         )
     }
 }
@@ -352,6 +366,43 @@ private fun ResetSetupCard(isBusy: Boolean, onRequestReset: () -> Unit) {
                     .defaultMinSize(minHeight = Spacing.minTouchTarget)
             ) {
                 Text(text = stringResource(R.string.advanced_reset_button))
+            }
+        }
+    }
+}
+
+@Composable
+private fun AboutAndLicencesCard(appVersion: String, onOpenPrivacyAndLicences: () -> Unit) {
+    ElevatedCard(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(Spacing.md),
+            verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+        ) {
+            Text(
+                text = stringResource(R.string.host_about_section_title),
+                style = MaterialTheme.typography.titleMedium
+            )
+            Text(
+                text = stringResource(R.string.host_about_version, appVersion),
+                style = MaterialTheme.typography.bodyLarge
+            )
+            Text(
+                text = stringResource(R.string.host_about_licence_summary),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            OutlinedButton(
+                onClick = onOpenPrivacyAndLicences,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = Spacing.minTouchTarget)
+            ) {
+                Text(text = stringResource(R.string.host_about_open_privacy_licences))
             }
         }
     }

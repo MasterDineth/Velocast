@@ -26,6 +26,7 @@ import androidx.navigation.toRoute
 import com.mastersoft.velocast.host.R
 import com.mastersoft.velocast.host.ui.screens.AdvancedScreen
 import com.mastersoft.velocast.host.ui.screens.FirstRunScreen
+import com.mastersoft.velocast.host.ui.screens.HostPrivacyAndLicencesScreen
 import com.mastersoft.velocast.host.ui.screens.PairingHelperScreen
 import com.mastersoft.velocast.host.ui.screens.PrepareChecklistScreen
 import com.mastersoft.velocast.host.ui.screens.StatusHomeScreen
@@ -110,6 +111,7 @@ private fun HostNavGraph(
         addPairingDestination(navController, dependencies)
         addStatusDestination(navController, dependencies)
         addAdvancedDestination(navController, dependencies)
+        addPrivacyAndLicencesDestination(navController, dependencies)
     }
 }
 
@@ -233,7 +235,25 @@ private fun NavGraphBuilder.addAdvancedDestination(
                     popUpTo(0) { inclusive = true }
                     launchSingleTop = true
                 }
+            },
+            appVersion = dependencies.appVersion,
+            onOpenPrivacyAndLicences = {
+                navController.navigate(HostPrivacyAndLicencesRoute) {
+                    launchSingleTop = true
+                }
             }
+        )
+    }
+}
+
+private fun NavGraphBuilder.addPrivacyAndLicencesDestination(
+    navController: NavHostController,
+    dependencies: HostAppDependencies
+) {
+    composable<HostPrivacyAndLicencesRoute> {
+        HostPrivacyAndLicencesScreen(
+            appVersion = dependencies.appVersion,
+            onBack = { navController.popBackStack() }
         )
     }
 }
