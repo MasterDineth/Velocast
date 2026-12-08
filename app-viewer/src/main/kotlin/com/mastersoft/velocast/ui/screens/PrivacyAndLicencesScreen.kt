@@ -1,25 +1,297 @@
 package com.mastersoft.velocast.ui.screens
 
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
 import com.mastersoft.velocast.R
-import com.mastersoft.velocast.designsystem.components.PrivacyAndLicencesView
 import com.mastersoft.velocast.designsystem.components.PrivacyHighlightItem
 import com.mastersoft.velocast.designsystem.components.ThirdPartyLicenceItem
+import com.mastersoft.velocast.designsystem.theme.Spacing
+import com.mastersoft.velocast.designsystem.theme.VeloCastIcons
+
+private val ContentMaxWidth = 640.dp
+private val HeroBadgeSize = 48.dp
+private val HeroIconSize = 26.dp
+private val PrivacyIconBoxSize = 40.dp
+private val PrivacyIconSize = 20.dp
+private val CardBorderWidth = 1.dp
+private const val CARD_BORDER_ALPHA = 0.6f
+private const val DIVIDER_ALPHA = 0.4f
 
 /** Dedicated in-app Privacy and Third-Party Licences screen for `:app-viewer` (`DOC-02`, `S17`). */
 @Composable
 fun PrivacyAndLicencesScreen(appVersion: String, modifier: Modifier = Modifier) {
-    PrivacyAndLicencesView(
-        appNameAndVersion = stringResource(R.string.settings_about_version, appVersion),
-        appLicenceSummary = stringResource(R.string.settings_about_licence_summary),
-        privacySectionTitle = stringResource(R.string.privacy_section_title),
-        privacyItems = viewerPrivacyItems(),
-        licencesSectionTitle = stringResource(R.string.licences_section_title),
-        thirdPartyLicences = viewerThirdPartyLicences(),
+    val privacyItems = viewerPrivacyItems()
+    val thirdPartyLicences = viewerThirdPartyLicences()
+
+    Column(
         modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(
+                start = Spacing.md,
+                end = Spacing.md,
+                top = Spacing.md,
+                bottom = Spacing.xxl
+            ),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Column(
+            modifier = Modifier
+                .widthIn(max = ContentMaxWidth)
+                .fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(Spacing.lg)
+        ) {
+            PrivacyHeroCard(
+                appNameAndVersion = stringResource(R.string.settings_about_version, appVersion),
+                appLicenceSummary = stringResource(R.string.settings_about_licence_summary)
+            )
+            PrivacyGuaranteesSection(
+                sectionTitle = stringResource(R.string.privacy_section_title),
+                items = privacyItems
+            )
+            ThirdPartyLicencesSection(
+                sectionTitle = stringResource(R.string.licences_section_title),
+                items = thirdPartyLicences
+            )
+        }
+    }
+}
+
+@Composable
+private fun PrivacyHeroCard(appNameAndVersion: String, appLicenceSummary: String) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+    ) {
+        Column(
+            modifier = Modifier.padding(Spacing.md),
+            verticalArrangement = Arrangement.spacedBy(Spacing.md)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.md)
+            ) {
+                Surface(
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.size(HeroBadgeSize)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            painter = painterResource(VeloCastIcons.CheckCircle),
+                            contentDescription = null,
+                            modifier = Modifier.size(HeroIconSize)
+                        )
+                    }
+                }
+                Text(
+                    text = appNameAndVersion,
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.semantics { heading() }
+                )
+            }
+            Text(
+                text = appLicenceSummary,
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+    }
+}
+
+@Composable
+private fun PrivacyGuaranteesSection(sectionTitle: String, items: List<PrivacyHighlightItem>) {
+    val icons = listOf(
+        VeloCastIcons.CloudOff,
+        VeloCastIcons.CheckCircle,
+        VeloCastIcons.Info,
+        VeloCastIcons.ScreenOff
     )
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+        Text(
+            text = sectionTitle,
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.semantics { heading() }
+        )
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.extraLarge,
+            color = MaterialTheme.colorScheme.surfaceContainerLowest,
+            border = BorderStroke(
+                width = CardBorderWidth,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = CARD_BORDER_ALPHA)
+            ),
+            shadowElevation = Spacing.xxs
+        ) {
+            Column {
+                items.forEachIndexed { index, item ->
+                    if (index > 0) {
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(
+                                alpha = DIVIDER_ALPHA
+                            )
+                        )
+                    }
+                    PrivacyGuaranteeRow(
+                        iconRes = icons.getOrElse(index) { VeloCastIcons.Info },
+                        item = item
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PrivacyGuaranteeRow(@DrawableRes iconRes: Int, item: PrivacyHighlightItem) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(Spacing.md),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+        verticalAlignment = Alignment.Top
+    ) {
+        Surface(
+            shape = MaterialTheme.shapes.medium,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            contentColor = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(PrivacyIconBoxSize)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    painter = painterResource(iconRes),
+                    contentDescription = null,
+                    modifier = Modifier.size(PrivacyIconSize)
+                )
+            }
+        }
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(Spacing.xxs)
+        ) {
+            Text(text = item.title, style = MaterialTheme.typography.labelLarge)
+            Text(
+                text = item.body,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+private fun ThirdPartyLicencesSection(sectionTitle: String, items: List<ThirdPartyLicenceItem>) {
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = sectionTitle,
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier
+                    .weight(1f)
+                    .semantics { heading() }
+            )
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+            ) {
+                Text(
+                    text = items.size.toString(),
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = FontFamily.Monospace
+                    ),
+                    modifier = Modifier.padding(horizontal = Spacing.sm, vertical = Spacing.xxs)
+                )
+            }
+        }
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.extraLarge,
+            color = MaterialTheme.colorScheme.surfaceContainerLowest,
+            border = BorderStroke(
+                width = CardBorderWidth,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = CARD_BORDER_ALPHA)
+            ),
+            shadowElevation = Spacing.xxs
+        ) {
+            Column {
+                items.forEachIndexed { index, item ->
+                    if (index > 0) {
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(
+                                alpha = DIVIDER_ALPHA
+                            )
+                        )
+                    }
+                    ThirdPartyLicenceRow(item = item)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ThirdPartyLicenceRow(item: ThirdPartyLicenceItem) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(Spacing.md),
+        verticalArrangement = Arrangement.spacedBy(Spacing.xxs)
+    ) {
+        Text(
+            text = "${item.name} (${item.version})",
+            style = MaterialTheme.typography.labelLarge
+        )
+        Text(
+            text = item.coordinate,
+            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            contentColor = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(top = Spacing.xxs)
+        ) {
+            Text(
+                text = item.licence,
+                style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier.padding(horizontal = Spacing.sm, vertical = Spacing.xxs)
+            )
+        }
+    }
 }
 
 @Composable

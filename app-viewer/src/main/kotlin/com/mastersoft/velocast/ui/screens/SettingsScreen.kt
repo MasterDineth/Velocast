@@ -1,5 +1,6 @@
 package com.mastersoft.velocast.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,8 +10,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -18,10 +19,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mastersoft.velocast.HudBitrateUnit
@@ -33,6 +37,7 @@ import com.mastersoft.velocast.designsystem.components.Hud
 import com.mastersoft.velocast.designsystem.components.HudCorner
 import com.mastersoft.velocast.designsystem.components.ToggleRow
 import com.mastersoft.velocast.designsystem.theme.Spacing
+import com.mastersoft.velocast.designsystem.theme.VeloCastTheme
 import com.mastersoft.velocast.ui.viewmodel.SettingsEvent
 import com.mastersoft.velocast.ui.viewmodel.SettingsPreferenceAction
 import com.mastersoft.velocast.ui.viewmodel.SettingsTelemetryUi
@@ -41,6 +46,9 @@ import com.mastersoft.velocast.ui.viewmodel.SettingsUnlockAction
 import com.mastersoft.velocast.ui.viewmodel.SettingsViewModel
 
 private val HudPreviewHeight = 76.dp
+private val CardBorderWidth = 1.dp
+private const val CARD_BORDER_ALPHA = 0.6f
+private const val DIVIDER_ALPHA = 0.4f
 private const val HUD_PREVIEW_OPACITY = 0.85f
 private const val BITS_PER_BYTE = 8f
 
@@ -95,7 +103,12 @@ fun SettingsContent(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(Spacing.md),
+            .padding(
+                start = Spacing.md,
+                end = Spacing.md,
+                top = Spacing.md,
+                bottom = Spacing.xxl
+            ),
         verticalArrangement = Arrangement.spacedBy(Spacing.md)
     ) {
         ConnectionAndQualitySection(state = state, onPreferenceAction = onPreferenceAction)
@@ -146,7 +159,7 @@ private fun ConnectionAndQualitySection(
         )
     )
 
-    ElevatedCard(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium) {
+    SettingsExpressiveCard {
         Column {
             ToggleRow(
                 title = stringResource(R.string.settings_auto_connect_title),
@@ -156,7 +169,7 @@ private fun ConnectionAndQualitySection(
                     onPreferenceAction(SettingsPreferenceAction.SetAutoConnect(it))
                 }
             )
-            HorizontalDivider()
+            SettingsSubtleDivider()
             ToggleRow(
                 title = stringResource(R.string.settings_keep_awake_title),
                 supportingText = stringResource(R.string.settings_keep_awake_subtitle),
@@ -165,7 +178,7 @@ private fun ConnectionAndQualitySection(
                     onPreferenceAction(SettingsPreferenceAction.SetKeepOldPhoneAwake(it))
                 }
             )
-            HorizontalDivider()
+            SettingsSubtleDivider()
             ChoiceRow(
                 title = stringResource(R.string.settings_quality_title),
                 supportingText = stringResource(R.string.settings_quality_subtitle),
@@ -184,15 +197,9 @@ private fun OverlayAndTelemetrySection(
     state: SettingsUiState,
     onPreferenceAction: (SettingsPreferenceAction) -> Unit
 ) {
-    ElevatedCard(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium) {
+    SettingsExpressiveCard {
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-            Text(
-                text = stringResource(R.string.settings_overlay_section),
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier
-                    .padding(start = Spacing.md, top = Spacing.md, end = Spacing.md)
-                    .semantics { heading() }
-            )
+            OverlaySectionHeader(isLive = state.telemetry.isLive)
             TelemetryPreviewCard(
                 telemetry = state.telemetry,
                 hudCorner = state.hudCorner,
@@ -213,6 +220,47 @@ private fun OverlayAndTelemetrySection(
             if (state.hudEnabled) {
                 HudCustomizationControls(state = state, onPreferenceAction = onPreferenceAction)
             }
+        }
+    }
+}
+
+@Composable
+private fun OverlaySectionHeader(isLive: Boolean) {
+    val statusRes = if (isLive) {
+        R.string.settings_telemetry_live_title
+    } else {
+        R.string.settings_telemetry_preview_title
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = Spacing.md, top = Spacing.md, end = Spacing.md),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = stringResource(R.string.settings_overlay_section),
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.semantics { heading() }
+        )
+        Surface(
+            shape = CircleShape,
+            color = if (isLive) {
+                VeloCastTheme.colors.infoContainer
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerHigh
+            },
+            contentColor = if (isLive) {
+                VeloCastTheme.colors.onInfoContainer
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            }
+        ) {
+            Text(
+                text = stringResource(statusRes),
+                style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier.padding(horizontal = Spacing.sm, vertical = Spacing.xxs)
+            )
         }
     }
 }
@@ -241,33 +289,33 @@ private fun HudCustomizationControls(
             stringResource(R.string.settings_hud_bitrate_unit_mbs)
         )
     )
-    HorizontalDivider()
+    SettingsSubtleDivider()
     ChoiceRow(
         title = stringResource(R.string.settings_hud_corner_title),
         options = cornerOptions,
         selectedValue = state.hudCorner,
         onSelect = { onPreferenceAction(SettingsPreferenceAction.SetHudCorner(it)) }
     )
-    HorizontalDivider()
+    SettingsSubtleDivider()
     ToggleRow(
         title = stringResource(R.string.settings_hud_show_fps_title),
         checked = state.hudShowFps,
         onCheckedChange = { onPreferenceAction(SettingsPreferenceAction.SetHudShowFps(it)) }
     )
-    HorizontalDivider()
+    SettingsSubtleDivider()
     ToggleRow(
         title = stringResource(R.string.settings_hud_show_latency_title),
         checked = state.hudShowLatency,
         onCheckedChange = { onPreferenceAction(SettingsPreferenceAction.SetHudShowLatency(it)) }
     )
-    HorizontalDivider()
+    SettingsSubtleDivider()
     ToggleRow(
         title = stringResource(R.string.settings_hud_show_bitrate_title),
         checked = state.hudShowBitrate,
         onCheckedChange = { onPreferenceAction(SettingsPreferenceAction.SetHudShowBitrate(it)) }
     )
     if (state.hudShowBitrate) {
-        HorizontalDivider()
+        SettingsSubtleDivider()
         ChoiceRow(
             title = stringResource(R.string.settings_hud_bitrate_unit_title),
             options = bitrateUnitOptions,
@@ -287,28 +335,17 @@ private fun TelemetryPreviewCard(
     hudShowBitrate: Boolean,
     useMegabytesPerSecond: Boolean
 ) {
-    val titleRes = if (telemetry.isLive) {
-        R.string.settings_telemetry_live_title
-    } else {
-        R.string.settings_telemetry_preview_title
-    }
-
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = Spacing.md),
-        shape = MaterialTheme.shapes.small,
+        shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Column(
-            modifier = Modifier.padding(Spacing.sm),
-            verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+            modifier = Modifier.padding(Spacing.md),
+            verticalArrangement = Arrangement.spacedBy(Spacing.sm)
         ) {
-            Text(
-                text = stringResource(titleRes),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
             TelemetryRow(telemetry = telemetry, useMegabytesPerSecond = useMegabytesPerSecond)
             if (hudEnabled) {
                 HudCornerPreviewBox(
@@ -363,7 +400,7 @@ private fun HudCornerPreviewBox(
         modifier = Modifier
             .fillMaxWidth()
             .height(HudPreviewHeight),
-        shape = MaterialTheme.shapes.small,
+        shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceContainerHighest
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
@@ -389,9 +426,15 @@ private fun TelemetryColumn(label: String, value: String) {
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
         Text(
             text = label,
-            style = MaterialTheme.typography.labelMedium,
+            style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        Text(text = value, style = MaterialTheme.typography.titleMedium)
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleMedium.copy(
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.SemiBold
+            )
+        )
     }
 }

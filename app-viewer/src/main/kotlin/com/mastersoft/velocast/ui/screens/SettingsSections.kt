@@ -1,5 +1,6 @@
 package com.mastersoft.velocast.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -8,34 +9,73 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
 import com.mastersoft.velocast.R
 import com.mastersoft.velocast.designsystem.components.ToggleRow
 import com.mastersoft.velocast.designsystem.theme.Spacing
+import com.mastersoft.velocast.designsystem.theme.VeloCastIcons
 import com.mastersoft.velocast.ui.viewmodel.PairedDeviceSettingsItem
 import com.mastersoft.velocast.ui.viewmodel.SettingsPreferenceAction
 import com.mastersoft.velocast.ui.viewmodel.SettingsUiState
 import com.mastersoft.velocast.ui.viewmodel.SettingsUnlockAction
+
+private val CardBorderWidth = 1.dp
+private val ChevronIconSize = 18.dp
+private const val CARD_BORDER_ALPHA = 0.6f
+private const val DIVIDER_ALPHA = 0.4f
+
+@Composable
+internal fun SettingsExpressiveCard(
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        border = BorderStroke(
+            width = CardBorderWidth,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = CARD_BORDER_ALPHA)
+        ),
+        shadowElevation = Spacing.xxs,
+        content = content
+    )
+}
+
+@Composable
+internal fun SettingsSubtleDivider(modifier: Modifier = Modifier) {
+    HorizontalDivider(
+        modifier = modifier,
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = DIVIDER_ALPHA)
+    )
+}
 
 @Composable
 internal fun UnlockHelperSection(
     devices: List<PairedDeviceSettingsItem>,
     onUnlockAction: (SettingsUnlockAction) -> Unit
 ) {
-    ElevatedCard(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium) {
+    SettingsExpressiveCard {
         Column(
             modifier = Modifier.padding(Spacing.md),
             verticalArrangement = Arrangement.spacedBy(Spacing.sm)
@@ -47,7 +87,7 @@ internal fun UnlockHelperSection(
             )
             Text(
                 text = stringResource(R.string.settings_unlock_subtitle),
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             if (devices.isEmpty()) {
@@ -57,11 +97,8 @@ internal fun UnlockHelperSection(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             } else {
-                devices.forEachIndexed { index, device ->
+                devices.forEach { device ->
                     UnlockDeviceRow(device = device, onUnlockAction = onUnlockAction)
-                    if (index < devices.lastIndex) {
-                        HorizontalDivider()
-                    }
                 }
             }
         }
@@ -78,30 +115,39 @@ private fun UnlockDeviceRow(
         device.unlockPinEnabled -> R.string.settings_unlock_status_enabled
         else -> R.string.settings_unlock_status_paused
     }
-    Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerLow
+    ) {
+        Column(
+            modifier = Modifier.padding(Spacing.md),
+            verticalArrangement = Arrangement.spacedBy(Spacing.xs)
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(text = device.displayName, style = MaterialTheme.typography.bodyLarge)
-                Text(
-                    text = stringResource(statusRes),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(text = device.displayName, style = MaterialTheme.typography.labelLarge)
+                    Text(
+                        text = stringResource(statusRes),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (device.hasUnlockPin) {
+                    Switch(
+                        checked = device.unlockPinEnabled,
+                        onCheckedChange = {
+                            onUnlockAction(SettingsUnlockAction.TogglePinEnabled(device.id, it))
+                        }
+                    )
+                }
             }
-            if (device.hasUnlockPin) {
-                Switch(
-                    checked = device.unlockPinEnabled,
-                    onCheckedChange = {
-                        onUnlockAction(SettingsUnlockAction.TogglePinEnabled(device.id, it))
-                    }
-                )
-            }
+            UnlockDeviceActions(device = device, onUnlockAction = onUnlockAction)
         }
-        UnlockDeviceActions(device = device, onUnlockAction = onUnlockAction)
     }
 }
 
@@ -115,8 +161,9 @@ private fun UnlockDeviceActions(
         horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
         verticalArrangement = Arrangement.spacedBy(Spacing.xs)
     ) {
-        OutlinedButton(
+        FilledTonalButton(
             onClick = { onUnlockAction(SettingsUnlockAction.StartSetup(device.id)) },
+            shape = CircleShape,
             modifier = Modifier.defaultMinSize(
                 minWidth = Spacing.minTouchTarget,
                 minHeight = Spacing.minTouchTarget
@@ -135,6 +182,7 @@ private fun UnlockDeviceActions(
         if (device.hasUnlockPin) {
             TextButton(
                 onClick = { onUnlockAction(SettingsUnlockAction.RequestRemovePin(device.id)) },
+                shape = CircleShape,
                 colors = ButtonDefaults.textButtonColors(
                     contentColor = MaterialTheme.colorScheme.error
                 ),
@@ -154,7 +202,7 @@ internal fun PairedPhonesSection(
     devices: List<PairedDeviceSettingsItem>,
     onRequestRevoke: (String?) -> Unit
 ) {
-    ElevatedCard(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium) {
+    SettingsExpressiveCard {
         Column(
             modifier = Modifier.padding(Spacing.md),
             verticalArrangement = Arrangement.spacedBy(Spacing.sm)
@@ -171,9 +219,8 @@ internal fun PairedPhonesSection(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             } else {
-                devices.forEachIndexed { index, device ->
+                devices.forEach { device ->
                     PairedPhoneRow(device = device, onRequestRevoke = onRequestRevoke)
-                    if (index < devices.lastIndex) HorizontalDivider()
                 }
             }
         }
@@ -182,30 +229,42 @@ internal fun PairedPhonesSection(
 
 @Composable
 private fun PairedPhoneRow(device: PairedDeviceSettingsItem, onRequestRevoke: (String?) -> Unit) {
-    Row(
+    Surface(
         modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(text = device.displayName, style = MaterialTheme.typography.bodyLarge)
-            Text(
-                text = device.modelName ?: stringResource(R.string.devices_unknown_model),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        TextButton(
-            onClick = { onRequestRevoke(device.id) },
-            colors = ButtonDefaults.textButtonColors(
-                contentColor = MaterialTheme.colorScheme.error
-            ),
-            modifier = Modifier.defaultMinSize(
-                minWidth = Spacing.minTouchTarget,
-                minHeight = Spacing.minTouchTarget
-            )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(Spacing.md),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text(text = stringResource(R.string.settings_paired_revoke))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(text = device.displayName, style = MaterialTheme.typography.labelLarge)
+                Text(
+                    text = device.modelName ?: stringResource(R.string.devices_unknown_model),
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontFamily = FontFamily.Monospace
+                    ),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            FilledTonalButton(
+                onClick = { onRequestRevoke(device.id) },
+                shape = CircleShape,
+                colors = ButtonDefaults.filledTonalButtonColors(
+                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                    contentColor = MaterialTheme.colorScheme.onErrorContainer
+                ),
+                modifier = Modifier.defaultMinSize(
+                    minWidth = Spacing.minTouchTarget,
+                    minHeight = Spacing.minTouchTarget
+                )
+            ) {
+                Text(text = stringResource(R.string.settings_paired_revoke))
+            }
         }
     }
 }
@@ -217,7 +276,7 @@ internal fun ToolsAndAdvancedSection(
     onOpenDiagnostics: () -> Unit,
     onReopenOnboarding: () -> Unit
 ) {
-    ElevatedCard(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium) {
+    SettingsExpressiveCard {
         Column(
             modifier = Modifier.padding(Spacing.md),
             verticalArrangement = Arrangement.spacedBy(Spacing.xs)
@@ -232,41 +291,70 @@ internal fun ToolsAndAdvancedSection(
                 outlined = false,
                 onClick = onReopenOnboarding
             )
-            HorizontalDivider()
-            SettingsActionButton(
-                label = stringResource(R.string.settings_advanced_section),
-                outlined = false,
-                onClick = { onPreferenceAction(SettingsPreferenceAction.ToggleAdvanced) }
-            )
-            if (state.advancedExpanded) {
-                ToggleRow(
-                    title = stringResource(R.string.settings_clipboard_host_to_viewer_title),
-                    supportingText = stringResource(
-                        R.string.settings_clipboard_host_to_viewer_subtitle
+            SettingsSubtleDivider()
+            TextButton(
+                onClick = { onPreferenceAction(SettingsPreferenceAction.ToggleAdvanced) },
+                shape = CircleShape,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(
+                        minWidth = Spacing.minTouchTarget,
+                        minHeight = Spacing.minTouchTarget
+                    )
+            ) {
+                Text(text = stringResource(R.string.settings_advanced_section))
+                Icon(
+                    painter = painterResource(
+                        if (state.advancedExpanded) {
+                            VeloCastIcons.ExpandLess
+                        } else {
+                            VeloCastIcons.ExpandMore
+                        }
                     ),
-                    checked = state.clipboardHostToViewerEnabled,
-                    onCheckedChange = {
-                        onPreferenceAction(SettingsPreferenceAction.SetClipboardHostToViewer(it))
-                    }
+                    contentDescription = null,
+                    modifier = Modifier
+                        .padding(start = Spacing.xxs)
+                        .size(ChevronIconSize)
                 )
-                HorizontalDivider()
-                ToggleRow(
-                    title = stringResource(R.string.settings_file_recovery_title),
-                    supportingText = stringResource(R.string.settings_file_recovery_subtitle),
-                    checked = state.fileRecoveryEnabled,
-                    onCheckedChange = {
-                        onPreferenceAction(SettingsPreferenceAction.SetFileRecoveryEnabled(it))
-                    }
-                )
-                Text(
-                    text = stringResource(R.string.settings_advanced_methods_note),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs)
+            }
+            if (state.advancedExpanded) {
+                AdvancedSettingsOptions(
+                    state = state,
+                    onPreferenceAction = onPreferenceAction
                 )
             }
         }
     }
+}
+
+@Composable
+private fun AdvancedSettingsOptions(
+    state: SettingsUiState,
+    onPreferenceAction: (SettingsPreferenceAction) -> Unit
+) {
+    ToggleRow(
+        title = stringResource(R.string.settings_clipboard_host_to_viewer_title),
+        supportingText = stringResource(R.string.settings_clipboard_host_to_viewer_subtitle),
+        checked = state.clipboardHostToViewerEnabled,
+        onCheckedChange = {
+            onPreferenceAction(SettingsPreferenceAction.SetClipboardHostToViewer(it))
+        }
+    )
+    SettingsSubtleDivider()
+    ToggleRow(
+        title = stringResource(R.string.settings_file_recovery_title),
+        supportingText = stringResource(R.string.settings_file_recovery_subtitle),
+        checked = state.fileRecoveryEnabled,
+        onCheckedChange = {
+            onPreferenceAction(SettingsPreferenceAction.SetFileRecoveryEnabled(it))
+        }
+    )
+    Text(
+        text = stringResource(R.string.settings_advanced_methods_note),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs)
+    )
 }
 
 @Composable
@@ -275,15 +363,26 @@ private fun SettingsActionButton(label: String, outlined: Boolean, onClick: () -
         .fillMaxWidth()
         .defaultMinSize(minWidth = Spacing.minTouchTarget, minHeight = Spacing.minTouchTarget)
     if (outlined) {
-        OutlinedButton(onClick = onClick, modifier = modifier) { Text(text = label) }
+        OutlinedButton(
+            onClick = onClick,
+            shape = CircleShape,
+            colors = ButtonDefaults.outlinedButtonColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+            ),
+            modifier = modifier
+        ) {
+            Text(text = label)
+        }
     } else {
-        TextButton(onClick = onClick, modifier = modifier) { Text(text = label) }
+        TextButton(onClick = onClick, shape = CircleShape, modifier = modifier) {
+            Text(text = label)
+        }
     }
 }
 
 @Composable
 internal fun AboutAndLicencesSection(appVersion: String, onOpenLicences: () -> Unit) {
-    ElevatedCard(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium) {
+    SettingsExpressiveCard {
         Column(
             modifier = Modifier.padding(Spacing.md),
             verticalArrangement = Arrangement.spacedBy(Spacing.xs)
@@ -295,17 +394,25 @@ internal fun AboutAndLicencesSection(appVersion: String, onOpenLicences: () -> U
             )
             Text(
                 text = stringResource(R.string.settings_about_version, appVersion),
-                style = MaterialTheme.typography.bodyLarge
+                style = MaterialTheme.typography.bodySmall.copy(
+                    fontFamily = FontFamily.Monospace
+                ),
+                color = MaterialTheme.colorScheme.primary
             )
             Text(
                 text = stringResource(R.string.settings_about_licence_summary),
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             OutlinedButton(
                 onClick = onOpenLicences,
+                shape = CircleShape,
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .padding(top = Spacing.xs)
                     .defaultMinSize(
                         minWidth = Spacing.minTouchTarget,
                         minHeight = Spacing.minTouchTarget

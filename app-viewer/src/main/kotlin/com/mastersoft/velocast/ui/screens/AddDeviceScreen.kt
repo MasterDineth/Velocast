@@ -1,25 +1,29 @@
 package com.mastersoft.velocast.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -27,14 +31,24 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mastersoft.velocast.R
 import com.mastersoft.velocast.designsystem.components.StepIndicator
 import com.mastersoft.velocast.designsystem.theme.Spacing
+import com.mastersoft.velocast.designsystem.theme.VeloCastIcons
 import com.mastersoft.velocast.ui.components.QrCodeSurface
 import com.mastersoft.velocast.ui.components.SecureWindowEffect
 import com.mastersoft.velocast.ui.components.ViewerErrorPanel
@@ -43,6 +57,12 @@ import com.mastersoft.velocast.ui.navigation.PairingOption
 import com.mastersoft.velocast.ui.viewmodel.AddDeviceEvent
 import com.mastersoft.velocast.ui.viewmodel.AddDeviceUiState
 import com.mastersoft.velocast.ui.viewmodel.AddDeviceViewModel
+
+private val CardBorderWidth = 1.dp
+private val SegmentCheckIconSize = 16.dp
+private val ProgressTrackHeight = 8.dp
+private const val CARD_BORDER_ALPHA = 0.6f
+private const val QR_FRAME_BORDER_ALPHA = 0.4f
 
 /** Stateful Add Old Phone pairing wizard collecting [AddDeviceViewModel]. */
 @Composable
@@ -113,8 +133,13 @@ fun AddDeviceContent(
             .fillMaxSize()
             .imePadding()
             .verticalScroll(rememberScrollState())
-            .padding(Spacing.md),
-        verticalArrangement = Arrangement.spacedBy(Spacing.md)
+            .padding(
+                start = Spacing.md,
+                end = Spacing.md,
+                top = Spacing.md,
+                bottom = Spacing.xl
+            ),
+        verticalArrangement = Arrangement.spacedBy(Spacing.lg)
     ) {
         StepIndicator(
             currentStep = state.currentStep,
@@ -136,31 +161,20 @@ fun AddDeviceContent(
             )
         }
 
-        when (state.selectedOption) {
-            PairingOption.QR -> QrPairingSection(
-                qrPayloadText = state.qrPayloadText,
-                isListening = state.isListeningQr,
-                onRegenerate = onStartQrPairing
-            )
-
-            PairingOption.CODE -> CodePairingSection(
-                state = state,
-                onHostChanged = onHostChanged,
-                onPortChanged = onPortChanged,
-                onCodeChanged = onCodeChanged,
-                onPairWithCode = onPairWithCode
-            )
-
-            PairingOption.USB -> UsbPairingSection(
-                usbState = state.usbState,
-                isBusy = state.isBusy,
-                onRequestPermission = onRequestUsbPermission,
-                onConnectUsb = onConnectUsb
-            )
-        }
+        AddDeviceOptionContent(
+            state = state,
+            onStartQrPairing = onStartQrPairing,
+            onHostChanged = onHostChanged,
+            onPortChanged = onPortChanged,
+            onCodeChanged = onCodeChanged,
+            onPairWithCode = onPairWithCode,
+            onRequestUsbPermission = onRequestUsbPermission,
+            onConnectUsb = onConnectUsb
+        )
 
         TextButton(
             onClick = onOpenRescueGuide,
+            shape = CircleShape,
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(
@@ -174,28 +188,117 @@ fun AddDeviceContent(
 }
 
 @Composable
+private fun AddDeviceOptionContent(
+    state: AddDeviceUiState,
+    onStartQrPairing: () -> Unit,
+    onHostChanged: (String) -> Unit,
+    onPortChanged: (String) -> Unit,
+    onCodeChanged: (String) -> Unit,
+    onPairWithCode: () -> Unit,
+    onRequestUsbPermission: () -> Unit,
+    onConnectUsb: () -> Unit
+) {
+    when (state.selectedOption) {
+        PairingOption.QR -> QrPairingSection(
+            qrPayloadText = state.qrPayloadText,
+            isListening = state.isListeningQr,
+            onRegenerate = onStartQrPairing
+        )
+
+        PairingOption.CODE -> CodePairingSection(
+            state = state,
+            onHostChanged = onHostChanged,
+            onPortChanged = onPortChanged,
+            onCodeChanged = onCodeChanged,
+            onPairWithCode = onPairWithCode
+        )
+
+        PairingOption.USB -> UsbPairingSection(
+            usbState = state.usbState,
+            isBusy = state.isBusy,
+            onRequestPermission = onRequestUsbPermission,
+            onConnectUsb = onConnectUsb
+        )
+    }
+}
+
+@Composable
 private fun PairingOptionSelector(selected: PairingOption, onSelect: (PairingOption) -> Unit) {
     val options = listOf(
         PairingOption.QR to R.string.add_device_option_qr,
         PairingOption.CODE to R.string.add_device_option_code,
         PairingOption.USB to R.string.add_device_option_usb
     )
-    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-        options.forEachIndexed { index, (option, labelRes) ->
-            SegmentedButton(
-                selected = selected == option,
-                onClick = { onSelect(option) },
-                shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
-                modifier = Modifier.defaultMinSize(minHeight = Spacing.minTouchTarget)
-            ) {
-                Text(
-                    text = stringResource(labelRes),
-                    style = MaterialTheme.typography.labelMedium,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .selectableGroup()
+                .padding(Spacing.xxs),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xxs),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            options.forEach { (option, labelRes) ->
+                PairingOptionChip(
+                    label = stringResource(labelRes),
+                    selected = selected == option,
+                    onClick = { onSelect(option) },
+                    modifier = Modifier.weight(1f)
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun PairingOptionChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        selected = selected,
+        onClick = onClick,
+        shape = CircleShape,
+        color = if (selected) {
+            MaterialTheme.colorScheme.secondaryContainer
+        } else {
+            Color.Transparent
+        },
+        contentColor = if (selected) {
+            MaterialTheme.colorScheme.onSecondaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        modifier = modifier
+            .defaultMinSize(minHeight = Spacing.minTouchTarget)
+            .semantics { role = Role.Tab }
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = Spacing.xs, vertical = Spacing.xs),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xxs, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (selected) {
+                Icon(
+                    painter = painterResource(VeloCastIcons.Check),
+                    contentDescription = null,
+                    modifier = Modifier.size(SegmentCheckIconSize)
+                )
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
@@ -206,10 +309,7 @@ private fun QrPairingSection(
     isListening: Boolean,
     onRegenerate: () -> Unit
 ) {
-    ElevatedCard(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium
-    ) {
+    AddDeviceExpressiveCard {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -220,21 +320,20 @@ private fun QrPairingSection(
             Text(
                 text = stringResource(R.string.add_device_qr_instructions),
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurface
             )
             if (qrPayloadText != null) {
-                QrCodeSurface(payload = qrPayloadText)
+                QrPayloadFrame(qrPayloadText = qrPayloadText)
             }
             if (isListening) {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                Text(
-                    text = stringResource(R.string.add_device_qr_listening),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.primary
-                )
+                QrListeningIndicator()
             }
             OutlinedButton(
                 onClick = onRegenerate,
+                shape = CircleShape,
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(
@@ -257,6 +356,40 @@ private fun QrPairingSection(
 }
 
 @Composable
+private fun QrPayloadFrame(qrPayloadText: String) {
+    Surface(
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(
+            width = CardBorderWidth,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = QR_FRAME_BORDER_ALPHA)
+        )
+    ) {
+        QrCodeSurface(payload = qrPayloadText, modifier = Modifier.padding(Spacing.md))
+    }
+}
+
+@Composable
+private fun QrListeningIndicator() {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+    ) {
+        LinearProgressIndicator(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(ProgressTrackHeight)
+                .clip(CircleShape)
+        )
+        Text(
+            text = stringResource(R.string.add_device_qr_listening),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary
+        )
+    }
+}
+
+@Composable
 private fun CodePairingSection(
     state: AddDeviceUiState,
     onHostChanged: (String) -> Unit,
@@ -264,20 +397,17 @@ private fun CodePairingSection(
     onCodeChanged: (String) -> Unit,
     onPairWithCode: () -> Unit
 ) {
-    ElevatedCard(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium
-    ) {
+    AddDeviceExpressiveCard {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(Spacing.md),
-            verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+            verticalArrangement = Arrangement.spacedBy(Spacing.md)
         ) {
             Text(
                 text = stringResource(R.string.add_device_code_instructions),
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurface
             )
             HostAndPortFields(
                 state = state,
@@ -288,6 +418,10 @@ private fun CodePairingSection(
                 value = state.codeInput,
                 onValueChange = onCodeChanged,
                 label = { Text(text = stringResource(R.string.add_device_code_label)) },
+                textStyle = MaterialTheme.typography.bodyLarge.copy(
+                    fontFamily = FontFamily.Monospace
+                ),
+                shape = MaterialTheme.shapes.medium,
                 isError = state.codeErrorRes != null,
                 supportingText = state.codeErrorRes?.let { res -> { Text(stringResource(res)) } },
                 singleLine = true,
@@ -298,11 +432,17 @@ private fun CodePairingSection(
                 modifier = Modifier.fillMaxWidth()
             )
             if (state.isBusy) {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                LinearProgressIndicator(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(ProgressTrackHeight)
+                        .clip(CircleShape)
+                )
             }
             Button(
                 onClick = onPairWithCode,
                 enabled = !state.isBusy,
+                shape = CircleShape,
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(
@@ -330,6 +470,8 @@ private fun HostAndPortFields(
             value = state.hostInput,
             onValueChange = onHostChanged,
             label = { Text(text = stringResource(R.string.add_device_host_label)) },
+            textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+            shape = MaterialTheme.shapes.medium,
             isError = state.hostErrorRes != null,
             supportingText = state.hostErrorRes?.let { res ->
                 { Text(stringResource(res)) }
@@ -342,6 +484,8 @@ private fun HostAndPortFields(
             value = state.portInput,
             onValueChange = onPortChanged,
             label = { Text(text = stringResource(R.string.add_device_port_label)) },
+            textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+            shape = MaterialTheme.shapes.medium,
             isError = state.portErrorRes != null,
             supportingText = state.portErrorRes?.let { res ->
                 { Text(stringResource(res)) }
