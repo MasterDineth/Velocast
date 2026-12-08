@@ -1,0 +1,270 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Add Old Phone — QR Code</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'success': '#146C2E',
+        'on-success': '#FFFFFF',
+        'success-container': '#C4EED0',
+        'on-success-container': '#072711',
+        'light-primary': '#005590',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#006EB8',
+        'light-on-primary-container': '#E2EDFF',
+        'light-secondary': '#386472',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#BCEAFA',
+        'light-on-secondary-container': '#3E6A78',
+        'light-tertiary': '#834000',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#A75401',
+        'light-on-tertiary-container': '#FFE8DA',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#F8F9FF',
+        'light-on-background': '#181C21',
+        'light-surface': '#F8F9FF',
+        'light-surface-dim': '#D8DAE0',
+        'light-surface-bright': '#F8F9FF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F1F3FA',
+        'light-surface-container': '#ECEEF4',
+        'light-surface-container-high': '#E6E8EF',
+        'light-surface-container-highest': '#E0E2E9',
+        'light-on-surface': '#181C21',
+        'light-surface-variant': '#DCE3EF',
+        'light-on-surface-variant': '#404751',
+        'light-outline': '#717782',
+        'light-outline-variant': '#C0C7D3',
+        'light-inverse-surface': '#2D3136',
+        'light-inverse-on-surface': '#EFF0F7',
+        'light-inverse-primary': '#9ECAFF',
+        'light-shadow': '#000000',
+        'light-scrim': '#000000',
+        'dark-primary': '#9ECAFF',
+        'dark-on-primary': '#003258',
+        'dark-primary-container': '#006EB8',
+        'dark-on-primary-container': '#E2EDFF',
+        'dark-secondary': '#A1CDDD',
+        'dark-on-secondary': '#003642',
+        'dark-secondary-container': '#1E4C5A',
+        'dark-on-secondary-container': '#8FBCCC',
+        'dark-tertiary': '#FFB785',
+        'dark-on-tertiary': '#502500',
+        'dark-tertiary-container': '#A75401',
+        'dark-on-tertiary-container': '#FFE8DA',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#101418',
+        'dark-on-background': '#E0E2E9',
+        'dark-surface': '#101418',
+        'dark-surface-dim': '#101418',
+        'dark-surface-bright': '#36393F',
+        'dark-surface-container-lowest': '#0B0E13',
+        'dark-surface-container-low': '#181C21',
+        'dark-surface-container': '#1C2025',
+        'dark-surface-container-high': '#272A2F',
+        'dark-surface-container-highest': '#32353A',
+        'dark-on-surface': '#E0E2E9',
+        'dark-surface-variant': '#404751',
+        'dark-on-surface-variant': '#C0C7D3',
+        'dark-outline': '#8A919C',
+        'dark-outline-variant': '#404751',
+        'dark-inverse-surface': '#E0E2E9',
+        'dark-inverse-on-surface': '#2D3136',
+        'dark-inverse-primary': '#0061A4',
+        'dark-shadow': '#000000',
+        'dark-scrim': '#000000',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '16px',
+        'lg': '20px',
+        'xl': '28px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        '2xl': '32px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Outfit"', 'sans-serif'],
+        'headline': ['"Outfit"', 'sans-serif'],
+        'title': ['"Outfit"', 'sans-serif'],
+        'body': ['"Ubuntu"', 'sans-serif'],
+        'label': ['"Ubuntu"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['40px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '36px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-md': ['24px', { lineHeight: '30px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-sm': ['20px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.25px', fontWeight: '500' }],
+        'mono-md': ['14px', { lineHeight: '18px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '180ms',
+        'sheet-enter': '320ms',
+        'progress-morph': '280ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'sheet-enter': '0ms',
+        'progress-morph': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'cubic-bezier(0.2, 0, 0, 1)',
+        'sheet-enter': 'cubic-bezier(0.05, 0.7, 0.1, 1)',
+        'progress-morph': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700&amp;family=Ubuntu:wght@400;500;700&amp;family=Spline+Sans+Mono:wght@500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+
+    @keyframes m3-wave-indeterminate {
+      0% { transform: translateX(-60%); }
+      100% { transform: translateX(120%); }
+    }
+
+    .m3-indeterminate-wave {
+      animation: m3-wave-indeterminate 1.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+    }
+  </style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased selection:bg-light-secondary-container selection:text-light-on-secondary-container">
+  <div class="relative min-h-[884px] w-full max-w-[390px] mx-auto bg-light-surface flex flex-col justify-between pb-xl" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Contextual Header -->
+    <header class="px-page-margin pt-lg pb-md flex items-center gap-md">
+      <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Back to Paired Devices" class="w-10 h-10 rounded-full bg-light-surface-container-low text-light-on-surface-variant flex items-center justify-center shrink-0 hover:bg-light-surface-container-high transition-colors duration-state-change ease-state-change">
+        <span class="material-symbols-outlined text-title-md" aria-hidden="true">arrow_back</span>
+      </button>
+      <h1 data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface">
+        Add old phone
+      </h1>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-1 px-page-margin flex flex-col gap-lg">
+      <!-- 3-Step Indicator -->
+      <div class="flex flex-col items-center gap-xs">
+        <div class="flex items-center gap-sm">
+          <span data-design-text-token="mono-sm" class="font-mono text-mono-sm w-8 h-8 rounded-full bg-light-primary text-light-on-primary flex items-center justify-center">1</span>
+          <span class="w-4 h-0.5 rounded-full bg-light-primary"></span>
+          <span data-design-text-token="mono-sm" class="font-mono text-mono-sm w-8 h-8 rounded-full bg-light-primary text-light-on-primary flex items-center justify-center">2</span>
+          <span class="w-4 h-0.5 rounded-full bg-light-outline-variant"></span>
+          <span data-design-text-token="mono-sm" class="font-mono text-mono-sm w-8 h-8 rounded-full bg-light-surface-container-highest text-light-on-surface-variant flex items-center justify-center">3</span>
+        </div>
+        <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Step 2 of 3</span>
+      </div>
+
+      <!-- 3-Way Segmented Method Selector -->
+      <nav aria-label="Pairing method" class="grid grid-cols-3 p-xs rounded-full bg-light-surface-container-high gap-xs">
+        <span aria-current="page" class="py-sm px-xs rounded-full bg-light-secondary-container text-light-on-secondary-container flex items-center justify-center gap-xs">
+          <span class="material-symbols-outlined text-body-md" aria-hidden="true">check</span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm">QR code</span>
+        </span>
+        <span class="py-sm px-xs rounded-full text-light-on-surface-variant flex items-center justify-center">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm">Code</span>
+        </span>
+        <span class="py-sm px-xs rounded-full text-light-on-surface-variant flex items-center justify-center">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm">USB</span>
+        </span>
+      </nav>
+
+      <!-- QR Code Card -->
+      <article class="rounded-xl bg-light-surface-container-lowest p-lg border border-light-outline-variant/60 shadow-sm flex flex-col gap-lg">
+        <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface text-pretty">
+          On the other device, open Settings, Developer options, Wireless debugging, Pair device with QR code, and scan this code.
+        </p>
+
+        <!-- QR Code Frame -->
+        <div class="mx-auto p-md rounded-xl bg-light-surface-container-low border border-light-outline-variant/40">
+          <div class="w-48 h-48 rounded-md bg-light-surface-container-lowest p-md flex items-center justify-center text-light-on-surface">
+            <svg viewBox="0 0 21 21" class="w-full h-full" fill="currentColor" aria-label="Pairing QR code">
+              <!-- Top-left finder -->
+              <path d="M0 0h7v7H0V0zm1 1v5h5V1H1zm1 1h3v3H2V2z"></path>
+              <!-- Top-right finder -->
+              <path d="M14 0h7v7h-7V0zm1 1v5h5V1h-5zm1 1h3v3h-3V2z"></path>
+              <!-- Bottom-left finder -->
+              <path d="M0 14h7v7H0v-7zm1 1v5h5v-5H1zm1 1h3v3H2v-3z"></path>
+              <!-- Data modules -->
+              <rect x="9" y="1" width="1" height="2"></rect><rect x="11" y="0" width="2" height="1"></rect><rect x="9" y="4" width="3" height="1"></rect>
+              <rect x="8" y="6" width="2" height="2"></rect><rect x="11" y="6" width="2" height="1"></rect><rect x="1" y="9" width="2" height="1"></rect>
+              <rect x="4" y="8" width="2" height="2"></rect><rect x="7" y="9" width="3" height="2"></rect><rect x="11" y="8" width="2" height="2"></rect>
+              <rect x="14" y="9" width="2" height="1"></rect><rect x="17" y="8" width="3" height="2"></rect><rect x="0" y="11" width="3" height="2"></rect>
+              <rect x="5" y="11" width="2" height="1"></rect><rect x="9" y="12" width="2" height="2"></rect><rect x="12" y="11" width="3" height="2"></rect>
+              <rect x="16" y="11" width="2" height="1"></rect><rect x="19" y="11" width="2" height="2"></rect><rect x="9" y="15" width="1" height="2"></rect>
+              <rect x="11" y="14" width="3" height="1"></rect><rect x="15" y="14" width="2" height="2"></rect><rect x="18" y="14" width="3" height="1"></rect>
+              <rect x="8" y="18" width="2" height="3"></rect><rect x="11" y="17" width="2" height="2"></rect><rect x="14" y="18" width="2" height="2"></rect>
+              <rect x="17" y="17" width="2" height="3"></rect><rect x="19" y="19" width="2" height="2"></rect>
+            </svg>
+          </div>
+        </div>
+
+        <!-- Animated Indeterminate Progress Track -->
+        <div class="flex flex-col gap-sm">
+          <div class="w-full h-2 rounded-full bg-light-surface-container-highest overflow-hidden relative">
+            <div class="m3-indeterminate-wave w-2/5 h-full rounded-full bg-light-primary"></div>
+          </div>
+          <p data-design-text-token="label-lg" class="font-label text-label-lg text-light-primary text-pretty">
+            Waiting for the old phone to scan and pair...
+          </p>
+        </div>
+
+        <!-- Refresh QR Button -->
+        <button id="new-qr-btn" data-component-id="button-tertiary" data-component-type="button" data-component-variant="tertiary" type="button" class="w-full py-md px-lg rounded-full border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-label text-label-lg transition-transform duration-state-change ease-state-change active:scale-95 hover:bg-light-surface-container-low">
+          <span data-design-text-token="label-lg">New QR code</span>
+        </button>
+      </article>
+    </main>
+
+    <!-- Footer Help Link -->
+    <footer class="px-page-margin pt-lg text-center">
+      <button type="button" class="font-label text-label-lg text-light-primary hover:underline">
+        <span data-design-text-token="label-lg">Broken screen? Open Rescue guide</span>
+      </button>
+    </footer>
+  </div>
+
+
+</body></html>

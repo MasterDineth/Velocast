@@ -42,7 +42,12 @@ import com.mastersoft.velocast.ui.navigation.OnboardingRoute
 import com.mastersoft.velocast.ui.navigation.ViewerAppDependencies
 import com.mastersoft.velocast.ui.navigation.ViewerNavHost
 import com.mastersoft.velocast.ui.navigation.ViewerRoute
+import com.mastersoft.velocast.ui.screens.FileRecoveryContent
 import com.mastersoft.velocast.ui.viewmodel.AdbViewerPairingGateway
+import com.mastersoft.velocast.ui.viewmodel.FileRecoveryAction
+import com.mastersoft.velocast.ui.viewmodel.FileRecoveryUiState
+import com.mastersoft.velocast.ui.viewmodel.RecoveryProgressUi
+import com.mastersoft.velocast.ui.viewmodel.RecoveryTransferPhase
 import java.io.File
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.runTest
@@ -413,11 +418,11 @@ class ViewerNavigationTest {
             }
         }
         composeRule.waitForIdle()
-        assertEquals(0, composeRule.onAllNodesWithText("Rescue").fetchSemanticsNodes().size)
+        assertEquals(0, composeRule.onAllNodesWithText("Files").fetchSemanticsNodes().size)
 
         settingsGateway.featureFlags.setFileRecoveryEnabled(true)
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("Rescue").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("Files").assertIsDisplayed().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Rescue Pixel").assertIsDisplayed()
         composeRule.onNodeWithText("Photos & Videos").assertIsDisplayed()
@@ -509,6 +514,59 @@ class ViewerNavigationTest {
             secret.fill(0)
             auth.close()
         }
+    }
+
+    @Test
+    fun fileRecoveryTopBarTransferIndicatorShowsAllPhasesAndReopensSheet() {
+        val phase = androidx.compose.runtime.mutableStateOf(RecoveryTransferPhase.TRANSFERRING)
+        var reopenedCount = 0
+        composeRule.setContent {
+            VeloCastTheme(reduceMotion = true) {
+                FileRecoveryContent(
+                    state = FileRecoveryUiState(
+                        deviceId = "dev-1",
+                        deviceName = "Pixel 4a",
+                        transferPhase = phase.value,
+                        progress = RecoveryProgressUi(
+                            completedFiles = 1,
+                            totalFiles = 2,
+                            overallBytesTransferred = 500L,
+                            overallTotalBytes = 1_000L
+                        )
+                    ),
+                    onAction = { action ->
+                        if (action == FileRecoveryAction.OpenTransferSheet) reopenedCount += 1
+                    },
+                    onThumbnailRequested = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithContentDescription("File transfer in progress, 50%. Tap to view.")
+            .assertIsDisplayed()
+            .performClick()
+        assertEquals(1, reopenedCount)
+
+        phase.value = RecoveryTransferPhase.PAUSED
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription("File transfer paused at 50%. Tap to resume.")
+            .assertIsDisplayed()
+            .performClick()
+        assertEquals(2, reopenedCount)
+
+        phase.value = RecoveryTransferPhase.COMPLETED
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription("File transfer complete. Tap to view summary.")
+            .assertIsDisplayed()
+            .performClick()
+        assertEquals(3, reopenedCount)
+
+        phase.value = RecoveryTransferPhase.ERROR
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription(
+            "File transfer interrupted. Tap to view or retry."
+        ).assertIsDisplayed().performClick()
+        assertEquals(4, reopenedCount)
     }
 }
 

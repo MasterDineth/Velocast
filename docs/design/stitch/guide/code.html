@@ -1,0 +1,448 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Guide — Restore</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'success': '#146C2E',
+        'on-success': '#FFFFFF',
+        'success-container': '#C4EED0',
+        'on-success-container': '#072711',
+        'light-primary': '#005590',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#006EB8',
+        'light-on-primary-container': '#E2EDFF',
+        'light-secondary': '#386472',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#BCEAFA',
+        'light-on-secondary-container': '#3E6A78',
+        'light-tertiary': '#834000',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#A75401',
+        'light-on-tertiary-container': '#FFE8DA',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#F8F9FF',
+        'light-on-background': '#181C21',
+        'light-surface': '#F8F9FF',
+        'light-surface-dim': '#D8DAE0',
+        'light-surface-bright': '#F8F9FF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F1F3FA',
+        'light-surface-container': '#ECEEF4',
+        'light-surface-container-high': '#E6E8EF',
+        'light-surface-container-highest': '#E0E2E9',
+        'light-on-surface': '#181C21',
+        'light-surface-variant': '#DCE3EF',
+        'light-on-surface-variant': '#404751',
+        'light-outline': '#717782',
+        'light-outline-variant': '#C0C7D3',
+        'light-inverse-surface': '#2D3136',
+        'light-inverse-on-surface': '#EFF0F7',
+        'light-inverse-primary': '#9ECAFF',
+        'light-shadow': '#000000',
+        'light-scrim': '#000000',
+        'dark-primary': '#9ECAFF',
+        'dark-on-primary': '#003258',
+        'dark-primary-container': '#006EB8',
+        'dark-on-primary-container': '#E2EDFF',
+        'dark-secondary': '#A1CDDD',
+        'dark-on-secondary': '#003642',
+        'dark-secondary-container': '#1E4C5A',
+        'dark-on-secondary-container': '#8FBCCC',
+        'dark-tertiary': '#FFB785',
+        'dark-on-tertiary': '#502500',
+        'dark-tertiary-container': '#A75401',
+        'dark-on-tertiary-container': '#FFE8DA',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#101418',
+        'dark-on-background': '#E0E2E9',
+        'dark-surface': '#101418',
+        'dark-surface-dim': '#101418',
+        'dark-surface-bright': '#36393F',
+        'dark-surface-container-lowest': '#0B0E13',
+        'dark-surface-container-low': '#181C21',
+        'dark-surface-container': '#1C2025',
+        'dark-surface-container-high': '#272A2F',
+        'dark-surface-container-highest': '#32353A',
+        'dark-on-surface': '#E0E2E9',
+        'dark-surface-variant': '#404751',
+        'dark-on-surface-variant': '#C0C7D3',
+        'dark-outline': '#8A919C',
+        'dark-outline-variant': '#404751',
+        'dark-inverse-surface': '#E0E2E9',
+        'dark-inverse-on-surface': '#2D3136',
+        'dark-inverse-primary': '#0061A4',
+        'dark-shadow': '#000000',
+        'dark-scrim': '#000000',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '16px',
+        'lg': '20px',
+        'xl': '28px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        '2xl': '32px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Outfit"', 'sans-serif'],
+        'headline': ['"Outfit"', 'sans-serif'],
+        'title': ['"Outfit"', 'sans-serif'],
+        'body': ['"Ubuntu"', 'sans-serif'],
+        'label': ['"Ubuntu"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['40px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '36px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-md': ['24px', { lineHeight: '30px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-sm': ['20px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.25px', fontWeight: '500' }],
+        'mono-md': ['14px', { lineHeight: '18px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '180ms',
+        'sheet-enter': '320ms',
+        'progress-morph': '280ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'sheet-enter': '0ms',
+        'progress-morph': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'cubic-bezier(0.2, 0, 0, 1)',
+        'sheet-enter': 'cubic-bezier(0.05, 0.7, 0.1, 1)',
+        'progress-morph': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700&amp;family=Ubuntu:wght@400;500;700&amp;family=Spline+Sans+Mono:wght@500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+  </style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased selection:bg-light-secondary-container selection:text-light-on-secondary-container">
+  <div class="relative min-h-[884px] w-full max-w-[390px] mx-auto bg-light-surface flex flex-col justify-between" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Top Header -->
+    <header class="px-page-margin pt-xl pb-sm flex flex-col gap-xs">
+      <h1 data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface">
+        Rescue guide
+      </h1>
+      <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant text-pretty">
+        Pick the fastest way to reach your damaged device, even if touch stopped working.
+      </p>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-1 px-page-margin py-sm flex flex-col gap-lg">
+
+      <!-- Find Your Situation Card -->
+      <section aria-label="Find your situation" class="rounded-xl bg-light-surface-container-lowest p-lg border border-light-outline-variant/60 shadow-sm flex flex-col gap-md">
+        <div class="flex flex-col gap-xs">
+          <h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">
+            Find your situation
+          </h2>
+          <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">
+            Can you still see the old phone screen?
+          </p>
+        </div>
+
+        <div class="grid grid-cols-2 gap-sm">
+          <button id="sit-yes-btn" type="button" aria-pressed="true" class="py-sm px-md rounded-full bg-light-primary text-light-on-primary font-label text-label-lg transition-colors duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary">
+            <span data-design-text-token="label-lg">Yes, visible</span>
+          </button>
+          <button id="sit-no-btn" type="button" aria-pressed="false" class="py-sm px-md rounded-full border border-light-outline-variant bg-light-surface-container-low text-light-on-surface font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-surface-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary">
+            <span data-design-text-token="label-lg">No, black</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- OTG-Mouse Walk-Through (Visible when Yes) -->
+      <section id="walkthrough-yes" aria-label="OTG-mouse walk-through" class="flex flex-col gap-md">
+        <div class="flex items-center justify-between gap-sm">
+          <h2 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-light-on-surface">
+            OTG-mouse walk-through
+          </h2>
+          
+        </div>
+
+        <!-- Step 1 -->
+        <article class="rounded-xl bg-light-surface-container-lowest border border-light-outline-variant/60 overflow-hidden flex flex-col">
+          <div class="bg-light-surface-container-low px-lg pt-md pb-sm flex justify-center">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrAm9gSVXfEGmOWB_32G0ZAXjoEU7MhmiKDwd4AOR5fa2pmtRa6Z2_XzxWxZ4Y2LjdwGyDkc-Xazh28O9taOggya6E4SJ0CRXDEey66bp1i1LKEdNNZPdn_pi5Jv_fQJE3TDKY9Ez3JbNSU1Dux22MecW4gZO_0RVWXgmK1yCrmIhtrgIn7FYv-3RHmzRJaNLRdeC7iG7QVpFpe_Qi8i-xfwyU5SaOzx_lsMmx3XOuD7S_iC2b-tLNn3XQ" alt="Smartphone connected to a USB mouse with an OTG adapter" class="w-full h-36 object-contain rounded-md">
+          </div>
+          <div class="p-lg flex flex-col gap-xs">
+            <div class="flex items-center gap-sm">
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm w-6 h-6 rounded-full bg-light-secondary-container text-light-on-secondary-container flex items-center justify-center shrink-0">1</span>
+              <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">
+                Plug in OTG &amp; USB mouse
+              </h3>
+            </div>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant text-pretty">
+              Connect a wired or 2.4 GHz USB mouse using an OTG adapter. A cursor will appears on screen.
+            </p>
+          </div>
+        </article>
+
+        <!-- Step 2 -->
+        <article class="rounded-xl bg-light-surface-container-lowest border border-light-outline-variant/60 overflow-hidden flex flex-col">
+          <div class="bg-light-surface-container-low px-lg pt-md pb-sm flex justify-center">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrCgd5lFJS8kwAiq7r0-WVJE4CnWsLyRJeAaEuoegFm-mXX0xhE_pZBhQbMZj6HZ8t9kPXZoTXr2uH2fQXCHdlTUsMohAUXM7MDl4N1dKnVsRhba9vicx01-sr5WspVU8xFwnOrB4kAxSer4uavldsnNW-T-H6PwazkEKkc7kZoQIil0ekqYehZ0j-tS7nSB5XALMsgG3OOdkX_zESH4ITaPskAOSqNZtK9VK0SytC4g06Ek742mH5ZZqU6HCSCfBQc5" alt="Tapping Build number in Settings to unlock Developer options" class="w-full h-36 object-contain rounded-md">
+          </div>
+          <div class="p-lg flex flex-col gap-xs">
+            <div class="flex items-center gap-sm">
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm w-6 h-6 rounded-full bg-light-secondary-container text-light-on-secondary-container flex items-center justify-center shrink-0">2</span>
+              <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">
+                Unlock Developer options
+              </h3>
+            </div>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant text-pretty">
+              Unlock the phone, open Settings → About phone, and click Build number 7 times.
+            </p>
+          </div>
+        </article>
+
+        <!-- Step 3 -->
+        <article class="rounded-xl bg-light-surface-container-lowest border border-light-outline-variant/60 overflow-hidden flex flex-col">
+          <div class="bg-light-surface-container-low px-lg pt-md pb-sm flex justify-center">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrAA8Q9SgIbzgVMfPbTO7E-9ZHwg0wO3DFJma9EWzBt5qllek3QOhwk9ZIq9zV4PDj17K5lf5ta6QpD2Mjo4WGvo0NDBFJMD0pyjz1AF_KYSEOfOkNby7IeZlcCfNU93RwNXqXUgmKMjSDIP9N3gqPAe1Ak2vdPDx3dlr4nu4nFHhWtDtSjP4z5tZHD1J5lJkluMc9ae1RuYKg2LIfdJjcRv3LWa2_MOc5EmB6mDUyBUPcV5qhmThKjyNn529A0t" alt="Enabling the USB debugging toggle switch" class="w-full h-36 object-contain rounded-md">
+          </div>
+          <div class="p-lg flex flex-col gap-xs">
+            <div class="flex items-center gap-sm">
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm w-6 h-6 rounded-full bg-light-secondary-container text-light-on-secondary-container flex items-center justify-center shrink-0">3</span>
+              <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">
+                Turn on USB debugging
+              </h3>
+            </div>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant text-pretty">
+              Open System → Developer options and enable USB debugging (and disable ADB timeout if shown).
+            </p>
+          </div>
+        </article>
+
+        <!-- Step 4 -->
+        <article class="rounded-xl bg-light-surface-container-lowest border border-light-outline-variant/60 overflow-hidden flex flex-col">
+          <div class="bg-light-surface-container-low px-lg pt-md pb-sm flex justify-center">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrCXNsJOxT9JpTRboL67W96r7uUq8RtqQyU_kteFCO4T5Wg52qjG8kR_SmZvvwdhqrbt3YF-AiKsnhmwzmRpyyQikNf6JoTzEgyrbn_KAQVJ-QQDKDRuQRTLchlf0g_SEgrRuz9HiPUxgCcUz80O_obqSxLn1Lfmj0gI9j1m7NCKLmUgOeFPFZ-y22OOdu8LHfFTSkoR3ZRN3XrZmIl7s6wGjAjpHvNIAktEYFa4r7wQtspsBbOyFGH3Q_k" alt="Two phones connected together with a USB-C cable" class="w-full h-36 object-contain rounded-md">
+          </div>
+          <div class="p-lg flex flex-col gap-xs">
+            <div class="flex items-center gap-sm">
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm w-6 h-6 rounded-full bg-light-secondary-container text-light-on-secondary-container flex items-center justify-center shrink-0">4</span>
+              <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">
+                Swap to the USB cable
+              </h3>
+            </div>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant text-pretty">
+              Unplug the mouse, link both phones with a USB cable, and tap Pair with USB cable below.
+            </p>
+          </div>
+        </article>
+      </section>
+
+      <!-- Black Screen Alternatives (Hidden by default; shown when No) -->
+      <section id="walkthrough-no" aria-label="Black screen options" class="hidden flex-col gap-md">
+        <article class="rounded-xl bg-light-surface-container-lowest p-lg border border-light-outline-variant/60 flex flex-col gap-md">
+          <div class="flex items-center gap-md">
+            <div class="w-11 h-11 rounded-md bg-light-tertiary-container text-light-on-tertiary-container flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-headline-sm" aria-hidden="true">tv</span>
+            </div>
+            <div>
+              <h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Try an external display</h2>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">USB-C to HDMI + mouse</p>
+            </div>
+          </div>
+          <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant text-pretty">
+            Without prior USB debugging, software cannot enable it blindly. Use a USB-C HDMI hub with a mouse, TalkBack with a USB keyboard, or screen repair.
+          </p>
+        </article>
+      </section>
+
+      <!-- Honest Limits Accordion Card -->
+      <section aria-label="Honest limits" class="rounded-xl bg-light-surface-container-low p-lg flex flex-col gap-sm">
+        <div class="flex items-center gap-sm">
+          <span class="material-symbols-outlined text-light-tertiary text-title-md" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">warning</span>
+          <h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Honest limits</h2>
+        </div>
+
+        <div class="flex flex-col gap-xs">
+          <details class="rounded-md bg-light-surface-container-lowest px-md py-sm border border-light-outline-variant/40" open>
+            <summary data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface cursor-pointer list-none flex items-center justify-between gap-sm">
+              <span>Black screen without setup</span>
+              <span class="material-symbols-outlined text-title-md text-light-on-surface-variant" aria-hidden="true">expand_more</span>
+            </summary>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant pt-xs text-pretty">
+              Cannot enable debugging blindly. Try a USB-C HDMI adapter, TalkBack with a USB keyboard, or screen repair.
+            </p>
+          </details>
+
+          <details class="rounded-md bg-light-surface-container-lowest px-md py-sm border border-light-outline-variant/40" open>
+            <summary data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface cursor-pointer list-none flex items-center justify-between gap-sm">
+              <span>Secure lock after reboot</span>
+              <span class="material-symbols-outlined text-title-md text-light-on-surface-variant" aria-hidden="true">expand_more</span>
+            </summary>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant pt-xs text-pretty">
+              Android delays background apps until the first unlock. Enter your PIN with a USB keyboard first.
+            </p>
+          </details>
+
+          <details class="rounded-md bg-light-surface-container-lowest px-md py-sm border border-light-outline-variant/40" open>
+            <summary data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface cursor-pointer list-none flex items-center justify-between gap-sm">
+              <span>Ghost or random touches</span>
+              <span class="material-symbols-outlined text-title-md text-light-on-surface-variant" aria-hidden="true">expand_more</span>
+            </summary>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant pt-xs text-pretty">
+              Software cannot filter hardware digitiser touches. Removing a cracked screen protector may reduce noise.
+            </p>
+          </details>
+
+          <details class="rounded-md bg-light-surface-container-lowest px-md py-sm border border-light-outline-variant/40" open>
+            <summary data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface cursor-pointer list-none flex items-center justify-between gap-sm">
+              <span>Protected windows &amp; power</span>
+              <span class="material-symbols-outlined text-title-md text-light-on-surface-variant" aria-hidden="true">expand_more</span>
+            </summary>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant pt-xs text-pretty">
+              Banking apps and password fields capture as black. Phones that won&#39;t boot or charge require hardware repair first.
+            </p>
+          </details>
+        </div>
+      </section>
+
+      <!-- Primary Pair Action -->
+      <button id="pair-usb-btn" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="w-full inline-flex items-center justify-center gap-sm px-xl py-md rounded-full bg-light-primary text-light-on-primary font-label text-label-lg transition-transform duration-state-change ease-state-change active:scale-95 hover:bg-light-primary-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary">
+        <span class="material-symbols-outlined text-title-md" aria-hidden="true">usb</span>
+        <span data-design-text-token="label-lg">Pair with USB cable</span>
+      </button>
+    </main>
+
+    <!-- Material 3 Expressive Floating Navigation Bar (matching Old Phones & Files) -->
+    <div class="px-page-margin pb-lg pt-md">
+      <nav aria-label="Primary navigation" class="rounded-full bg-light-surface-container-lowest border border-light-outline-variant/60 shadow-lg p-xs">
+        <ul class="grid grid-cols-4 items-center gap-xs">
+          <li>
+            <button type="button" data-nav-item="devices" class="nav-btn w-full flex flex-col items-center justify-center gap-xs py-sm rounded-full bg-transparent text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary">
+              <span class="nav-icon material-symbols-outlined text-title-md" aria-hidden="true">smartphone</span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm">Devices</span>
+            </button>
+          </li>
+
+          <li>
+            <button type="button" data-nav-item="files" class="nav-btn w-full flex flex-col items-center justify-center gap-xs py-sm rounded-full bg-transparent text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary">
+              <span class="nav-icon material-symbols-outlined text-title-md" aria-hidden="true">folder</span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm">Files</span>
+            </button>
+          </li>
+
+          <li>
+            <button type="button" data-nav-item="guide" aria-current="page" class="nav-btn w-full flex flex-col items-center justify-center gap-xs py-sm rounded-full bg-light-secondary-container text-light-on-secondary-container transition-colors duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary">
+              <span class="nav-icon material-symbols-outlined text-title-md" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">info</span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm">Guide</span>
+            </button>
+          </li>
+
+          <li>
+            <button type="button" data-nav-item="settings" class="nav-btn w-full flex flex-col items-center justify-center gap-xs py-sm rounded-full bg-transparent text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary">
+              <span class="nav-icon material-symbols-outlined text-title-md" aria-hidden="true">settings</span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm">Settings</span>
+            </button>
+          </li>
+        </ul>
+      </nav>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const yesBtn = document.getElementById('sit-yes-btn');
+      const noBtn = document.getElementById('sit-no-btn');
+      const walkYes = document.getElementById('walkthrough-yes');
+      const walkNo = document.getElementById('walkthrough-no');
+
+      function setSituation(visible) {
+        if (visible) {
+          yesBtn.setAttribute('aria-pressed', 'true');
+          noBtn.setAttribute('aria-pressed', 'false');
+          yesBtn.className = 'py-sm px-md rounded-full bg-light-primary text-light-on-primary font-label text-label-lg transition-colors duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary';
+          noBtn.className = 'py-sm px-md rounded-full border border-light-outline-variant bg-light-surface-container-low text-light-on-surface font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-surface-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary';
+          walkYes.classList.remove('hidden');
+          walkYes.classList.add('flex');
+          walkNo.classList.add('hidden');
+          walkNo.classList.remove('flex');
+        } else {
+          noBtn.setAttribute('aria-pressed', 'true');
+          yesBtn.setAttribute('aria-pressed', 'false');
+          noBtn.className = 'py-sm px-md rounded-full bg-light-primary text-light-on-primary font-label text-label-lg transition-colors duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary';
+          yesBtn.className = 'py-sm px-md rounded-full border border-light-outline-variant bg-light-surface-container-low text-light-on-surface font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-surface-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary';
+          walkNo.classList.remove('hidden');
+          walkNo.classList.add('flex');
+          walkYes.classList.add('hidden');
+          walkYes.classList.remove('flex');
+        }
+      }
+
+      yesBtn.addEventListener('click', function () { setSituation(true); });
+      noBtn.addEventListener('click', function () { setSituation(false); });
+
+      const navButtons = document.querySelectorAll('.nav-btn');
+      navButtons.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          navButtons.forEach(function (b) {
+            b.removeAttribute('aria-current');
+            b.classList.remove('bg-light-secondary-container', 'text-light-on-secondary-container');
+            b.classList.add('bg-transparent', 'text-light-on-surface-variant');
+            const icon = b.querySelector('.nav-icon');
+            icon.style.fontVariationSettings = "'FILL' 0";
+          });
+
+          btn.setAttribute('aria-current', 'page');
+          btn.classList.remove('bg-transparent', 'text-light-on-surface-variant');
+          btn.classList.add('bg-light-secondary-container', 'text-light-on-secondary-container');
+          const activeIcon = btn.querySelector('.nav-icon');
+          activeIcon.style.fontVariationSettings = "'FILL' 1";
+        });
+      });
+    })();
+  </script>
+
+
+</body></html>

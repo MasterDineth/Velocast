@@ -143,7 +143,7 @@ private fun RecoveryDeepLinkEffect(
                 ?.hasRoute<FileRecoveryRoute>() == true
             if (!onRecovery) {
                 if (fileRecoveryEnabled) {
-                    navigateTopLevel(navController, TopLevelTab.Rescue)
+                    navigateTopLevel(navController, TopLevelTab.Files)
                 } else {
                     navController.navigate(FileRecoveryRoute()) { launchSingleTop = true }
                 }

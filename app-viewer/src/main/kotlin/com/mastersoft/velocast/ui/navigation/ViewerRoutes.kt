@@ -79,10 +79,10 @@ enum class TopLevelTab(
         labelRes = R.string.nav_tab_devices,
         iconRes = VeloCastIcons.PhoneRescue
     ),
-    Rescue(
+    Files(
         route = FileRecoveryRoute(),
-        labelRes = R.string.nav_tab_rescue,
-        iconRes = R.drawable.ic_rescue
+        labelRes = R.string.nav_tab_files,
+        iconRes = R.drawable.ic_folder
     ),
     Guide(
         route = RescueGuideRoute,

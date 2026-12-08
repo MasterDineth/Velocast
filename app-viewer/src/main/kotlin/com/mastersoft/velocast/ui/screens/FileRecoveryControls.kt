@@ -1,5 +1,6 @@
 package com.mastersoft.velocast.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -7,6 +8,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -18,9 +20,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -32,16 +36,23 @@ import com.mastersoft.velocast.ui.viewmodel.FileRecoveryAction
 import com.mastersoft.velocast.ui.viewmodel.FileRecoveryUiState
 import com.mastersoft.velocast.ui.viewmodel.RecoveryMode
 import com.mastersoft.velocast.ui.viewmodel.RecoverySortField
+import com.mastersoft.velocast.ui.viewmodel.RecoveryTransferPhase
 import com.mastersoft.velocast.ui.viewmodel.RecoveryViewMode
 import com.mastersoft.velocast.ui.viewmodel.formatByteSize
 import java.text.NumberFormat
 
-private val SmallIconSize = 16.dp
-private val HeaderControlHeight = 40.dp
+private val SmallIconSize = 18.dp
+private val ChipIconSize = 14.dp
+private val HeaderVisualPillHeight = 36.dp
+private val ControlChipVisualHeight = 32.dp
 private val ModeContainerPadding = 4.dp
+private val ChipBorderWidth = 1.dp
+private const val CHIP_BORDER_ALPHA = 0.6f
+private const val OVERLINE_ALPHA = 0.85f
 
 @Composable
 internal fun RecoveryTopHeader(state: FileRecoveryUiState, onAction: (FileRecoveryAction) -> Unit) {
+    val refreshEnabled = state.deviceId.isNotBlank() && !state.isBusyScanning
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -49,33 +60,32 @@ internal fun RecoveryTopHeader(state: FileRecoveryUiState, onAction: (FileRecove
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        DeviceSwitcherPill(
-            deviceName = state.deviceName,
-            onClick = { onAction(FileRecoveryAction.OpenDevicePicker) },
-            modifier = Modifier
-                .weight(1f, fill = false)
-                .padding(end = Spacing.xs)
-        )
+        Row(
+            modifier = Modifier.weight(1f).padding(end = Spacing.xxs),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xxs)
+        ) {
+            DeviceSwitcherPill(
+                deviceName = state.deviceName,
+                onClick = { onAction(FileRecoveryAction.OpenDevicePicker) },
+                modifier = Modifier.weight(1f, fill = false)
+            )
+            if (state.transferPhase != RecoveryTransferPhase.IDLE) {
+                HeaderTransferProgressButton(
+                    phase = state.transferPhase,
+                    progress = state.progress,
+                    onClick = { onAction(FileRecoveryAction.OpenTransferSheet) }
+                )
+            }
+        }
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xxs)
         ) {
-            Surface(
-                onClick = { onAction(FileRecoveryAction.Refresh) },
-                enabled = state.deviceId.isNotBlank() && !state.isBusyScanning,
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                modifier = Modifier.size(HeaderControlHeight)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_refresh),
-                        contentDescription = stringResource(R.string.file_recovery_refresh_cd),
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(SmallIconSize)
-                    )
-                }
-            }
+            HeaderRefreshIconButton(
+                enabled = refreshEnabled,
+                onClick = { onAction(FileRecoveryAction.Refresh) }
+            )
             DestinationFolderPill(
                 destinationLabel = state.destinationLabel,
                 onClick = { onAction(FileRecoveryAction.ChooseDestination) }
@@ -92,39 +102,44 @@ private fun DeviceSwitcherPill(
 ) {
     val deviceTitle = deviceName.ifBlank { stringResource(R.string.file_recovery_choose_phone) }
     val pillCd = stringResource(R.string.file_recovery_device_pill_cd, deviceTitle)
-    Surface(
+    TouchTargetPillBox(
+        contentDescriptionText = pillCd,
         onClick = onClick,
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        contentAlignment = Alignment.CenterStart,
         modifier = modifier
-            .defaultMinSize(minHeight = HeaderControlHeight)
-            .semantics { contentDescription = pillCd }
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = Spacing.sm, vertical = Spacing.xs),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            modifier = Modifier.height(HeaderVisualPillHeight)
         ) {
-            Icon(
-                painter = painterResource(VeloCastIcons.PhoneRescue),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(SmallIconSize)
-            )
-            Text(
-                text = deviceTitle,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false)
-            )
-            Icon(
-                painter = painterResource(VeloCastIcons.ExpandMore),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(SmallIconSize)
-            )
+            Row(
+                modifier = Modifier.padding(horizontal = Spacing.sm),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.xxs)
+            ) {
+                Icon(
+                    painter = painterResource(VeloCastIcons.PhoneRescue),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(SmallIconSize)
+                )
+                Text(
+                    text = deviceTitle,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                Icon(
+                    painter = painterResource(VeloCastIcons.ExpandMore),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(SmallIconSize)
+                )
+            }
         }
     }
 }
@@ -133,33 +148,32 @@ private fun DeviceSwitcherPill(
 private fun DestinationFolderPill(destinationLabel: String?, onClick: () -> Unit) {
     val destTitle = destinationLabel ?: stringResource(R.string.file_recovery_dest_pill_unset)
     val destPillCd = stringResource(R.string.file_recovery_dest_pill_cd, destTitle)
-    Surface(
-        onClick = onClick,
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier
-            .defaultMinSize(minHeight = HeaderControlHeight)
-            .semantics { contentDescription = destPillCd }
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = Spacing.sm, vertical = Spacing.xs),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Spacing.xxs)
+    TouchTargetPillBox(contentDescriptionText = destPillCd, onClick = onClick) {
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            modifier = Modifier.height(HeaderVisualPillHeight)
         ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_folder),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(SmallIconSize)
-            )
-            Text(
-                text = destTitle,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Row(
+                modifier = Modifier.padding(horizontal = Spacing.sm),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.xxs)
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_folder),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(SmallIconSize)
+                )
+                Text(
+                    text = destTitle,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }
@@ -168,7 +182,7 @@ private fun DestinationFolderPill(destinationLabel: String?, onClick: () -> Unit
 internal fun RecoveryModeSwitch(mode: RecoveryMode, onSelectMode: (RecoveryMode) -> Unit) {
     Surface(
         shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = Spacing.md, vertical = Spacing.xxs)
@@ -203,24 +217,27 @@ private fun ModeSegmentPill(
     modifier: Modifier = Modifier
 ) {
     Surface(
+        selected = selected,
         onClick = onClick,
         shape = CircleShape,
         color = if (selected) {
             MaterialTheme.colorScheme.surfaceContainerLowest
         } else {
-            MaterialTheme.colorScheme.surfaceContainerLow
+            Color.Transparent
         },
         shadowElevation = if (selected) 1.dp else 0.dp,
-        modifier = modifier.defaultMinSize(minHeight = HeaderControlHeight)
+        modifier = modifier
+            .defaultMinSize(minHeight = Spacing.minTouchTarget)
+            .semantics { role = Role.Tab }
     ) {
         Box(
             contentAlignment = Alignment.Center,
-            modifier = Modifier.padding(vertical = Spacing.xs)
+            modifier = Modifier.padding(vertical = Spacing.xs, horizontal = Spacing.xs)
         ) {
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                 color = if (selected) {
                     MaterialTheme.colorScheme.primary
                 } else {
@@ -263,7 +280,10 @@ internal fun RecoveryHeroSummaryCard(
                 onClick = onToggleSelectAll,
                 shape = CircleShape,
                 contentPadding = PaddingValues(horizontal = Spacing.md, vertical = Spacing.xs),
-                modifier = Modifier.defaultMinSize(minHeight = HeaderControlHeight)
+                modifier = Modifier.defaultMinSize(
+                    minWidth = Spacing.minTouchTarget,
+                    minHeight = Spacing.minTouchTarget
+                )
             ) {
                 val labelRes = if (allSelected) {
                     R.string.file_recovery_deselect_all
@@ -273,7 +293,7 @@ internal fun RecoveryHeroSummaryCard(
                 Text(
                     text = stringResource(labelRes),
                     style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Medium
                 )
             }
         }
@@ -292,17 +312,18 @@ private fun HeroSummaryLabels(
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
         Text(
             text = stringResource(R.string.file_recovery_hero_folders_found, folderCount),
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Bold,
-            color = fg.copy(alpha = 0.8f)
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Medium,
+            color = fg.copy(alpha = OVERLINE_ALPHA)
         )
         Text(
             text = stringResource(
                 R.string.file_recovery_hero_items_count,
                 numFmt.format(totalItemCount)
             ),
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.ExtraBold
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface
         )
         Text(
             text = stringResource(
@@ -310,7 +331,7 @@ private fun HeroSummaryLabels(
                 formatByteSize(totalBytes)
             ),
             style = MaterialTheme.typography.bodySmall,
-            color = fg.copy(alpha = 0.85f)
+            color = fg.copy(alpha = OVERLINE_ALPHA)
         )
     }
 }
@@ -332,49 +353,62 @@ internal fun RecoveryControlsRow(
     ) {
         Text(
             text = title,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f, fill = false).padding(end = Spacing.xs)
         )
         Row(
             horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
             verticalAlignment = Alignment.CenterVertically
         ) {
             SortPillButton(sortField, sortAscending, onOpenSort)
-            Surface(
-                onClick = onToggleViewMode,
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceContainerLow
+            ViewModeToggleChip(viewMode = viewMode, onClick = onToggleViewMode)
+        }
+    }
+}
+
+@Composable
+private fun ViewModeToggleChip(viewMode: RecoveryViewMode, onClick: () -> Unit) {
+    val toggleLabel = stringResource(
+        if (viewMode == RecoveryViewMode.GRID) {
+            R.string.file_recovery_layout_list_btn
+        } else {
+            R.string.file_recovery_layout_grid_btn
+        }
+    )
+    val toggleIconRes = if (viewMode == RecoveryViewMode.GRID) {
+        R.drawable.ic_view_list
+    } else {
+        R.drawable.ic_view_grid
+    }
+    TouchTargetPillBox(contentDescriptionText = toggleLabel, onClick = onClick) {
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = BorderStroke(
+                width = ChipBorderWidth,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = CHIP_BORDER_ALPHA)
+            ),
+            modifier = Modifier.height(ControlChipVisualHeight)
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = Spacing.sm),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.xxs)
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = Spacing.sm, vertical = Spacing.xs),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.xxs)
-                ) {
-                    Icon(
-                        painter = painterResource(
-                            if (viewMode == RecoveryViewMode.GRID) {
-                                R.drawable.ic_view_list
-                            } else {
-                                R.drawable.ic_view_grid
-                            }
-                        ),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(SmallIconSize)
-                    )
-                    Text(
-                        text = stringResource(
-                            if (viewMode == RecoveryViewMode.GRID) {
-                                R.string.file_recovery_layout_list_btn
-                            } else {
-                                R.string.file_recovery_layout_grid_btn
-                            }
-                        ),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
+                Icon(
+                    painter = painterResource(toggleIconRes),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(ChipIconSize)
+                )
+                Text(
+                    text = toggleLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
             }
         }
     }
@@ -387,18 +421,28 @@ internal fun SortPillButton(
     onClick: () -> Unit
 ) {
     val label = formatSortPillText(sortField, sortAscending)
-    Surface(
-        onClick = onClick,
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerLow
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(horizontal = Spacing.sm, vertical = Spacing.xs)
-        )
+    TouchTargetPillBox(contentDescriptionText = label, onClick = onClick) {
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = BorderStroke(
+                width = ChipBorderWidth,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = CHIP_BORDER_ALPHA)
+            ),
+            modifier = Modifier.height(ControlChipVisualHeight)
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.padding(horizontal = Spacing.sm)
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+        }
     }
 }
 

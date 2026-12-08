@@ -14,21 +14,24 @@ import androidx.compose.ui.platform.LocalContext
  * Shared Material 3 theme for both `:app-viewer` and `:app-host`.
  *
  * @param darkTheme Whether dark theme tokens are active.
- * @param dynamicColor Optional Material You dynamic colour toggle (API 31+ only; off by default
- * so rescue status semantics retain brand contrast).
+ * @param dynamicColor Whether Material You dynamic colour is enabled on Android 12+ (`API 31+`);
+ * defaults to `true`, falling back to VeloCast's static palette on API 26–30 and Robolectric tests.
  * @param reduceMotion Optional override for motion tokens; defaults to the system
  * `ANIMATOR_DURATION_SCALE` setting.
  */
 @Composable
 fun VeloCastTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    dynamicColor: Boolean = false,
+    dynamicColor: Boolean = true,
     reduceMotion: Boolean? = null,
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
+    val useDynamicColor = dynamicColor &&
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+        !Build.FINGERPRINT.equals("robolectric", ignoreCase = true)
     val colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+        useDynamicColor -> {
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
 

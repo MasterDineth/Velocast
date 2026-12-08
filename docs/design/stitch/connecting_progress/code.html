@@ -1,0 +1,261 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Connecting — Progress</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'success': '#146C2E',
+        'on-success': '#FFFFFF',
+        'success-container': '#C4EED0',
+        'on-success-container': '#072711',
+        'light-primary': '#005590',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#006EB8',
+        'light-on-primary-container': '#E2EDFF',
+        'light-secondary': '#386472',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#BCEAFA',
+        'light-on-secondary-container': '#3E6A78',
+        'light-tertiary': '#834000',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#A75401',
+        'light-on-tertiary-container': '#FFE8DA',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#F8F9FF',
+        'light-on-background': '#181C21',
+        'light-surface': '#F8F9FF',
+        'light-surface-dim': '#D8DAE0',
+        'light-surface-bright': '#F8F9FF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F1F3FA',
+        'light-surface-container': '#ECEEF4',
+        'light-surface-container-high': '#E6E8EF',
+        'light-surface-container-highest': '#E0E2E9',
+        'light-on-surface': '#181C21',
+        'light-surface-variant': '#DCE3EF',
+        'light-on-surface-variant': '#404751',
+        'light-outline': '#717782',
+        'light-outline-variant': '#C0C7D3',
+        'light-inverse-surface': '#2D3136',
+        'light-inverse-on-surface': '#EFF0F7',
+        'light-inverse-primary': '#9ECAFF',
+        'light-shadow': '#000000',
+        'light-scrim': '#000000',
+        'dark-primary': '#9ECAFF',
+        'dark-on-primary': '#003258',
+        'dark-primary-container': '#006EB8',
+        'dark-on-primary-container': '#E2EDFF',
+        'dark-secondary': '#A1CDDD',
+        'dark-on-secondary': '#003642',
+        'dark-secondary-container': '#1E4C5A',
+        'dark-on-secondary-container': '#8FBCCC',
+        'dark-tertiary': '#FFB785',
+        'dark-on-tertiary': '#502500',
+        'dark-tertiary-container': '#A75401',
+        'dark-on-tertiary-container': '#FFE8DA',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#101418',
+        'dark-on-background': '#E0E2E9',
+        'dark-surface': '#101418',
+        'dark-surface-dim': '#101418',
+        'dark-surface-bright': '#36393F',
+        'dark-surface-container-lowest': '#0B0E13',
+        'dark-surface-container-low': '#181C21',
+        'dark-surface-container': '#1C2025',
+        'dark-surface-container-high': '#272A2F',
+        'dark-surface-container-highest': '#32353A',
+        'dark-on-surface': '#E0E2E9',
+        'dark-surface-variant': '#404751',
+        'dark-on-surface-variant': '#C0C7D3',
+        'dark-outline': '#8A919C',
+        'dark-outline-variant': '#404751',
+        'dark-inverse-surface': '#E0E2E9',
+        'dark-inverse-on-surface': '#2D3136',
+        'dark-inverse-primary': '#0061A4',
+        'dark-shadow': '#000000',
+        'dark-scrim': '#000000',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '16px',
+        'lg': '20px',
+        'xl': '28px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        '2xl': '32px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Outfit"', 'sans-serif'],
+        'headline': ['"Outfit"', 'sans-serif'],
+        'title': ['"Outfit"', 'sans-serif'],
+        'body': ['"Ubuntu"', 'sans-serif'],
+        'label': ['"Ubuntu"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['40px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '36px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-md': ['24px', { lineHeight: '30px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-sm': ['20px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.25px', fontWeight: '500' }],
+        'mono-md': ['14px', { lineHeight: '18px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '180ms',
+        'sheet-enter': '320ms',
+        'progress-morph': '280ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'sheet-enter': '0ms',
+        'progress-morph': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'cubic-bezier(0.2, 0, 0, 1)',
+        'sheet-enter': 'cubic-bezier(0.05, 0.7, 0.1, 1)',
+        'progress-morph': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700&amp;family=Ubuntu:wght@400;500;700&amp;family=Spline+Sans+Mono:wght@500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+
+    @keyframes m3-spin-slow {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+
+    .m3-spin {
+      animation: m3-spin-slow 1.8s linear infinite;
+    }
+  </style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased selection:bg-light-secondary-container selection:text-light-on-secondary-container">
+  <div class="relative min-h-[884px] w-full max-w-[390px] mx-auto bg-light-surface flex flex-col justify-between pb-xl" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Contextual Header -->
+    <header class="px-page-margin pt-lg pb-md flex items-center gap-md">
+      <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Back to Old Phones" class="w-10 h-10 rounded-full bg-light-surface-container-low text-light-on-surface-variant flex items-center justify-center shrink-0 hover:bg-light-surface-container-high transition-colors duration-state-change ease-state-change">
+        <span class="material-symbols-outlined text-title-md" aria-hidden="true">arrow_back</span>
+      </button>
+      <h1 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-light-on-surface">
+        VeloCast
+      </h1>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-1 px-page-margin flex flex-col gap-xl pt-sm">
+      <!-- Title -->
+      <section class="flex flex-col gap-xs">
+        <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface text-balance">
+          Connecting to REDMI Note 10 Pro
+        </h2>
+      </section>
+
+      <!-- Circular Progress Indicator -->
+      <section aria-label="Connection step progress" class="flex flex-col items-center justify-center py-md">
+        <div class="relative w-28 h-28 flex items-center justify-center">
+          <svg viewBox="0 0 100 100" class="w-full h-full -rotate-90" aria-hidden="true">
+            <circle cx="50" cy="50" r="42" fill="none" stroke="currentColor" stroke-width="8" class="text-light-surface-container-highest"></circle>
+            <circle cx="50" cy="50" r="42" fill="none" stroke="currentColor" stroke-width="8" stroke-linecap="round" stroke-dasharray="263.89" stroke-dashoffset="197.92" class="text-light-primary transition-all duration-progress-morph ease-progress-morph"></circle>
+          </svg>
+          <span data-design-text-token="mono-md" class="absolute font-mono text-mono-md text-light-on-surface tabular-nums">
+            1 of 4
+          </span>
+        </div>
+      </section>
+
+      <!-- 4-Step Connection Checklist -->
+      <section aria-label="Connection steps" class="rounded-xl bg-light-surface-container-lowest p-lg border border-light-outline-variant/50 flex flex-col gap-lg">
+        <!-- Step 1: Done -->
+        <div class="flex items-center gap-md">
+          <span class="w-8 h-8 rounded-full bg-success-container text-success flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-title-md" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">check_circle</span>
+          </span>
+          <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface">
+            Device found
+          </span>
+        </div>
+
+        <!-- Step 2: Active -->
+        <div class="flex items-center gap-md">
+          <span class="w-8 h-8 rounded-full bg-light-secondary-container text-light-primary flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-title-md m3-spin" aria-hidden="true">sync</span>
+          </span>
+          <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface">
+            Authenticated
+          </span>
+        </div>
+
+        <!-- Step 3: Pending -->
+        <div class="flex items-center gap-md">
+          <span class="w-8 h-8 rounded-full bg-light-surface-container-low text-light-on-surface-variant flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">radio_button_checked</span>
+          </span>
+          <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">
+            Starting mirror
+          </span>
+        </div>
+
+        <!-- Step 4: Pending -->
+        <div class="flex items-center gap-md">
+          <span class="w-8 h-8 rounded-full bg-light-surface-container-low text-light-on-surface-variant flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">radio_button_checked</span>
+          </span>
+          <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">
+            Waking screen
+          </span>
+        </div>
+      </section>
+    </main>
+
+    <!-- Bottom Action -->
+    <footer class="px-page-margin pt-xl">
+      <button data-component-id="button-tertiary" data-component-type="button" data-component-variant="tertiary" type="button" class="w-full py-md px-lg rounded-full border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-label text-label-lg transition-transform duration-state-change ease-state-change active:scale-95 hover:bg-light-surface-container-low">
+        <span data-design-text-token="label-lg">Cancel</span>
+      </button>
+    </footer>
+  </div>
+
+
+</body></html>

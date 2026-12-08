@@ -582,20 +582,25 @@ class FileRecoveryViewModelTest {
             runCurrent()
 
             assertTrue(notifier.ongoingCalls.isNotEmpty())
+            assertDismissAndReopen(vm, RecoveryTransferPhase.TRANSFERRING)
+
             vm.onAction(FileRecoveryAction.PauseRecovery)
             runCurrent()
             assertEquals(listOf(1 to 2), notifier.pausedCalls)
+            assertDismissAndReopen(vm, RecoveryTransferPhase.PAUSED)
 
             gateway.beforePull = { _, _ -> }
             vm.onAction(FileRecoveryAction.ResumeRecovery)
             advanceUntilIdle()
             assertEquals(listOf(2 to "Restore"), notifier.completedCalls)
+            assertDismissAndReopen(vm, RecoveryTransferPhase.COMPLETED)
 
             // Error state triggers interrupted notification.
             gateway.beforePull = { _, _ -> throw IOException("Wi-Fi dropped") }
             vm.onAction(FileRecoveryAction.StartCopy)
             advanceUntilIdle()
             assertEquals(listOf(0 to 2), notifier.interruptedCalls)
+            assertDismissAndReopen(vm, RecoveryTransferPhase.ERROR)
 
             vm.onAction(FileRecoveryAction.CancelRecovery)
             assertTrue(notifier.cancelCalls >= 1)
@@ -667,6 +672,18 @@ class FileRecoveryViewModelTest {
 
 private fun folderNames(vm: FileRecoveryViewModel): List<String> =
     vm.uiState.value.mediaFolders.map { it.summary.name }
+
+private fun assertDismissAndReopen(
+    vm: FileRecoveryViewModel,
+    expectedPhase: RecoveryTransferPhase
+) {
+    assertEquals(expectedPhase, vm.uiState.value.transferPhase)
+    vm.onAction(FileRecoveryAction.DismissTransferSheet)
+    assertFalse(vm.uiState.value.isTransferSheetOpen)
+    assertEquals(expectedPhase, vm.uiState.value.transferPhase)
+    vm.onAction(FileRecoveryAction.OpenTransferSheet)
+    assertTrue(vm.uiState.value.isTransferSheetOpen)
+}
 
 private fun createMediaAlbumsGateway(): Pair<FakeFileRecoveryGateway, RecoverableFileItem> {
     val camPhoto = sampleMediaItem("/sdcard/DCIM/Camera/IMG_01.jpg", 2_000L, mtime = 300L)
