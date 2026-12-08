@@ -2,6 +2,8 @@ package com.mastersoft.velocast.ui.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mastersoft.velocast.NoOpRecoveryTransferNotifier
+import com.mastersoft.velocast.RecoveryTransferNotifier
 import com.mastersoft.velocast.client.DeviceStore
 import com.mastersoft.velocast.designsystem.components.LogLevel
 import com.mastersoft.velocast.launcher.adb.AdbClientException
@@ -29,7 +31,8 @@ class FileRecoveryViewModel(
     private val gateway: FileRecoveryGateway,
     private val copyDiagnosticsAction: () -> Unit = {},
     private val recordDiagnosticEvent: (String, String, LogLevel) -> Unit = { _, _, _ -> },
-    nowMs: () -> Long = System::currentTimeMillis
+    nowMs: () -> Long = System::currentTimeMillis,
+    notifier: RecoveryTransferNotifier = NoOpRecoveryTransferNotifier
 ) : ViewModel() {
     internal sealed interface PendingDestinationAction {
         data object StartBatchCopy : PendingDestinationAction
@@ -65,12 +68,14 @@ class FileRecoveryViewModel(
         }
     )
     private val transferCoordinator = RecoveryTransferCoordinator(
+        scope = viewModelScope,
         deviceIdProvider = { mutableState.value.deviceId },
         gateway = gateway,
         mutableState = mutableState,
         knownExplorerEntries = knownExplorerEntries,
         recordDiagnosticEvent = recordDiagnosticEvent,
-        nowMs = nowMs
+        nowMs = nowMs,
+        notifier = notifier
     )
     private val opsRunner = RecoveryOperationsRunner(
         scope = viewModelScope,
@@ -81,7 +86,6 @@ class FileRecoveryViewModel(
         recordDiagnosticEvent = recordDiagnosticEvent
     )
 
-    private var transferJob: Job? = null
     private var pendingDestAction: PendingDestinationAction? = null
 
     init {
@@ -175,9 +179,9 @@ class FileRecoveryViewModel(
             FileRecoveryAction.StartCopy ->
                 startOrPickDestination(PendingDestinationAction.StartBatchCopy)
 
-            FileRecoveryAction.PauseRecovery -> pauseOrCancelTransfer(keepSheetOpen = true)
+            FileRecoveryAction.PauseRecovery -> transferCoordinator.stopTransfer(cancel = false)
 
-            FileRecoveryAction.CancelRecovery -> pauseOrCancelTransfer(keepSheetOpen = false)
+            FileRecoveryAction.CancelRecovery -> transferCoordinator.stopTransfer(cancel = true)
 
             FileRecoveryAction.ResumeRecovery -> launchTransfer(resumeOnly = true)
 
@@ -248,23 +252,13 @@ class FileRecoveryViewModel(
         resumeOnly: Boolean,
         explicitSingleItem: RecoverableFileItem? = null
     ) {
-        transferJob?.cancel()
         opsRunner.lastFailedOp = LastScanKind.TRANSFER
-        transferJob = viewModelScope.launch {
-            transferCoordinator.runTransfer(resumeOnly, explicitSingleItem)
-        }
+        transferCoordinator.launch(resumeOnly, explicitSingleItem)
     }
 
-    private fun pauseOrCancelTransfer(keepSheetOpen: Boolean) {
-        transferJob?.cancel()
-        transferJob = null
-        RecoveryExplorerReducer.markActiveItems(mutableState, paused = true)
-        mutableState.update {
-            it.copy(
-                transferPhase = RecoveryTransferPhase.PAUSED,
-                isTransferSheetOpen = keepSheetOpen
-            )
-        }
+    override fun onCleared() {
+        transferCoordinator.onCleared()
+        super.onCleared()
     }
 
     private fun handleErrorFix(action: ErrorFixAction) {

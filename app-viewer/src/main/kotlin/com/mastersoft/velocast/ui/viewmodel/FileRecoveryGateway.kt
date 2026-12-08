@@ -145,6 +145,8 @@ interface FileRecoveryGateway {
         destinationTreeUri: String
     ): DeviceDataBackupResult
 
+    suspend fun deletePartialFile(item: RecoverableFileItem, destinationTreeUri: String) = Unit
+
     fun readSavedDestination(): Pair<String, String>?
 
     fun saveDestination(treeUri: String, displayName: String)
@@ -160,6 +162,8 @@ class AdbFileRecoveryGateway(
         AndroidSafRecoveryDestinationFactory(context),
     private val backupWriter: BackupDestinationWriter? =
         destinationFactory as? BackupDestinationWriter,
+    private val partialCleaner: PartialRecoveryCleaner? =
+        destinationFactory as? PartialRecoveryCleaner,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val nowMs: () -> Long = System::currentTimeMillis
 ) : FileRecoveryGateway {
@@ -319,6 +323,12 @@ class AdbFileRecoveryGateway(
             destinationTreeUri = destinationTreeUri,
             nowMs = nowMs()
         )
+    }
+
+    override suspend fun deletePartialFile(item: RecoverableFileItem, destinationTreeUri: String) {
+        withContext(ioDispatcher) {
+            partialCleaner?.deletePartial(destinationTreeUri, item)
+        }
     }
 
     override fun readSavedDestination(): Pair<String, String>? {

@@ -13,6 +13,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
 import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import com.mastersoft.velocast.designsystem.theme.VeloCastTheme
 import com.mastersoft.velocast.launcher.adb.LocalNetworkPermissionGate
@@ -39,6 +42,8 @@ class ConnectActivity : AppCompatActivity() {
         ActivityResultContracts.RequestPermission()
     ) { /* Permission result is optional; onboarding continues regardless. */ }
 
+    private var openFileRecoveryNonce by mutableIntStateOf(0)
+
     @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -57,7 +62,8 @@ class ConnectActivity : AppCompatActivity() {
                 ViewerNavHost(
                     windowSizeClass = windowSizeClass,
                     dependencies = dependencies,
-                    startDestination = startDestination
+                    startDestination = startDestination,
+                    openFileRecoveryNonce = openFileRecoveryNonce
                 )
             }
         }
@@ -102,30 +108,22 @@ class ConnectActivity : AppCompatActivity() {
             tracker = app.diagnosticsTracker,
             onShareText = { reportText -> shareDiagnosticsText(reportText) }
         )
-        val pairingGateway = AdbViewerPairingGateway(
-            adbClient = app.adbClient,
-            deviceStore = app.deviceStore
-        )
-        val prepareGateway = AdbViewerPrepareGateway(
-            adbClient = app.adbClient,
-            deviceStore = app.deviceStore
-        )
-        val fileRecoveryGateway = AdbFileRecoveryGateway(
-            context = app,
-            deviceStore = app.deviceStore,
-            prefs = app.prefs,
-            adbClientProvider = app.activeFileRecoveryAdbClient
-        )
         return ViewerAppDependencies(
             deviceStore = app.deviceStore,
             onboardingGateway = onboardingGateway,
             sessionGateway = sessionGateway,
-            pairingGateway = pairingGateway,
-            prepareGateway = prepareGateway,
+            pairingGateway = AdbViewerPairingGateway(app.adbClient, app.deviceStore),
+            prepareGateway = AdbViewerPrepareGateway(app.adbClient, app.deviceStore),
             mirrorGateway = mirrorGateway,
             settingsGateway = settingsGateway,
             diagnosticsGateway = diagnosticsGateway,
-            fileRecoveryGateway = fileRecoveryGateway,
+            fileRecoveryGateway = AdbFileRecoveryGateway(
+                context = app,
+                deviceStore = app.deviceStore,
+                prefs = app.prefs,
+                adbClientProvider = app.activeFileRecoveryAdbClient
+            ),
+            recoveryTransferNotifier = AndroidRecoveryTransferNotifier(app),
             appVersion = resolveAppVersion()
         )
     }
@@ -186,6 +184,8 @@ class ConnectActivity : AppCompatActivity() {
 
             ViewerLaunchCommand.Disconnect ->
                 app.appScope.launch { app.coordinator.disconnect() }
+
+            ViewerLaunchCommand.OpenFileRecovery -> openFileRecoveryNonce += 1
 
             ViewerLaunchCommand.OpenHome -> Unit
         }

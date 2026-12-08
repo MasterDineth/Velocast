@@ -23,13 +23,19 @@ import java.security.MessageDigest
 import java.security.PublicKey
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.LinkedBlockingDeque
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.net.ssl.SSLServerSocket
 import javax.net.ssl.SSLSocket
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -323,6 +329,73 @@ class AdbSyncServiceTest {
             val fallbackUsage = client.sync.measureDirectory("/sdcard/My Folder")
             assertEquals(5_120L, fallbackUsage.sizeBytes)
             assertEquals(2, fallbackUsage.itemCount)
+        }
+
+    @Test
+    fun `cancelling pull immediately closes blocking RECV and tail streams`() = runBlocking {
+        verifyImmediateStreamCloseOnCancel(useTail = false)
+        verifyImmediateStreamCloseOnCancel(useTail = true)
+    }
+
+    private suspend fun verifyImmediateStreamCloseOnCancel(useTail: Boolean) = coroutineScope {
+        val totalBytes = 10_000L
+        val resumeBytes = if (useTail) 2_000L else 0L
+        val statPacket =
+            encodeStatPacket(AdbSyncEntry.S_IFREG or 0x1A4, totalBytes.toInt(), 1_700_000_000)
+        val firstChunkDelivered = CountDownLatch(1)
+        val activeStreamClosed = AtomicBoolean(false)
+        val statServed = AtomicBoolean(false)
+        val blockingStream = BlockingChunkThenHangAdbStream(
+            service = if (useTail) "shell,v2,raw:tail" else "sync:",
+            initialBytes = buildInitialChunkPacket(useTail, ByteArray(128) { 0x42 }),
+            onAfterInitialRead = { firstChunkDelivered.countDown() },
+            onClose = { activeStreamClosed.set(true) }
+        )
+        val partFile = tempFolder.newFile("cancel_${if (useTail) "tail" else "recv"}.part")
+        if (useTail) partFile.writeBytes(ByteArray(resumeBytes.toInt()) { 0x11 })
+
+        var thrown: Throwable? = null
+        val job = launch(Dispatchers.IO) {
+            try {
+                AdbSyncPullExecutor.pull(
+                    openSyncStream = {
+                        if (statServed.compareAndSet(false, true)) {
+                            StaticReadAdbStream(statPacket)
+                        } else {
+                            blockingStream
+                        }
+                    },
+                    openShellV2Stream = { blockingStream },
+                    runShell = { AdbShellResult("", "", 1) },
+                    remotePath = "/sdcard/DCIM/Camera/huge.mp4",
+                    sink = FileBackedSyncOutputSink(partFile),
+                    expectedSizeBytes = totalBytes,
+                    expectedModifiedEpochSeconds = 1_700_000_000L,
+                    verifySha256 = false,
+                    onProgress = { _, _ -> }
+                )
+            } catch (t: Throwable) {
+                thrown = t
+            }
+        }
+        assertTrue(firstChunkDelivered.await(3, TimeUnit.SECONDS))
+        withTimeout(3_000L) {
+            job.cancel()
+            job.join()
+        }
+        assertTrue("Expected stream to be closed on cancellation", activeStreamClosed.get())
+        assertTrue("Expected CancellationException, got $thrown", thrown is CancellationException)
+    }
+
+    private fun buildInitialChunkPacket(useTail: Boolean, payload: ByteArray): ByteArray =
+        if (useTail) {
+            ByteBuffer.allocate(5 + payload.size).order(ByteOrder.LITTLE_ENDIAN)
+                .put(1.toByte()).putInt(payload.size).put(payload).array()
+        } else {
+            ByteBuffer.allocate(8 + payload.size).order(ByteOrder.LITTLE_ENDIAN)
+                .put(
+                    "DATA".toByteArray(Charsets.US_ASCII)
+                ).putInt(payload.size).put(payload).array()
         }
 
     private fun createWifiClient(authorized: MutableSet<PublicKey>): InHouseAdbClient {
@@ -963,6 +1036,58 @@ private fun writeRawPacket(output: DataOutputStream, packet: AdbPacket) {
         output.write(packet.encodeHeader(skipChecksum = true))
         if (packet.payload.isNotEmpty()) output.write(packet.payload)
         output.flush()
+    }
+}
+
+private class StaticReadAdbStream(bytes: ByteArray) : AdbByteStream {
+    override val service: String = "sync:"
+    override val inputStream: InputStream = ByteArrayInputStream(bytes)
+    override val outputStream: OutputStream = ByteArrayOutputStream()
+    override val isClosed: Boolean = false
+    override fun close() = Unit
+}
+
+private class BlockingChunkThenHangAdbStream(
+    override val service: String,
+    initialBytes: ByteArray,
+    private val onAfterInitialRead: () -> Unit,
+    private val onClose: () -> Unit
+) : AdbByteStream {
+    private val closedFlag = AtomicBoolean(false)
+    private val closeGate = CountDownLatch(1)
+    private var cursor = 0
+    private var notified = false
+
+    override val isClosed: Boolean get() = closedFlag.get()
+    override val outputStream: OutputStream = ByteArrayOutputStream()
+    override val inputStream: InputStream = object : InputStream() {
+        override fun read(): Int {
+            val single = ByteArray(1)
+            val n = read(single, 0, 1)
+            return if (n <= 0) -1 else (single[0].toInt() and 0xFF)
+        }
+
+        override fun read(b: ByteArray, off: Int, len: Int): Int {
+            if (cursor < initialBytes.size) {
+                val n = minOf(len, initialBytes.size - cursor)
+                initialBytes.copyInto(b, off, cursor, cursor + n)
+                cursor += n
+                return n
+            }
+            if (!notified) {
+                notified = true
+                onAfterInitialRead()
+            }
+            closeGate.await()
+            return -1
+        }
+    }
+
+    override fun close() {
+        if (closedFlag.compareAndSet(false, true)) {
+            onClose()
+            closeGate.countDown()
+        }
     }
 }
 

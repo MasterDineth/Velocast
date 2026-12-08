@@ -12,9 +12,13 @@ import java.nio.ByteOrder
 import java.security.MessageDigest
 import java.util.Locale
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
@@ -189,23 +193,25 @@ internal class StreamBackedAdbSyncClient(
         expectedModifiedEpochSeconds: Long?,
         verifySha256: Boolean,
         onProgress: (bytesTransferred: Long, totalBytes: Long) -> Unit
-    ): AdbSyncPullResult = AdbSyncPullExecutor.pull(
-        openSyncStream = { client.openStream(SYNC_SERVICE) },
-        openShellV2Stream = { cmd ->
-            if (FEATURE_SHELL_V2 in client.connectedDevice?.features.orEmpty()) {
-                client.openStream("shell,v2,raw:$cmd")
-            } else {
-                null
-            }
-        },
-        runShell = { cmd -> client.shell(cmd) },
-        remotePath = remotePath,
-        sink = sink,
-        expectedSizeBytes = expectedSizeBytes,
-        expectedModifiedEpochSeconds = expectedModifiedEpochSeconds,
-        verifySha256 = verifySha256,
-        onProgress = onProgress
-    )
+    ): AdbSyncPullResult = withContext(ioDispatcher) {
+        AdbSyncPullExecutor.pull(
+            openSyncStream = { client.openStream(SYNC_SERVICE) },
+            openShellV2Stream = { cmd ->
+                if (FEATURE_SHELL_V2 in client.connectedDevice?.features.orEmpty()) {
+                    client.openStream("shell,v2,raw:$cmd")
+                } else {
+                    null
+                }
+            },
+            runShell = { cmd -> client.shell(cmd) },
+            remotePath = remotePath,
+            sink = sink,
+            expectedSizeBytes = expectedSizeBytes,
+            expectedModifiedEpochSeconds = expectedModifiedEpochSeconds,
+            verifySha256 = verifySha256,
+            onProgress = onProgress
+        )
+    }
 
     override suspend fun pullBytes(remotePath: String, maxBytes: Int): ByteArray =
         withContext(ioDispatcher) {
@@ -342,6 +348,7 @@ internal class SessionBackedAdbSyncClient(
         } catch (e: AdbClientException) {
             throw e
         } catch (e: IOException) {
+            currentCoroutineContext().ensureActive()
             throw AdbClientException(errorMapper.map(e, AdbOperationStage.STREAM), e)
         } catch (e: IllegalArgumentException) {
             throw AdbClientException(errorMapper.map(e, AdbOperationStage.STREAM), e)
@@ -732,7 +739,7 @@ internal object AdbSyncOperations {
         return match?.value?.take(SHA256_HEX_LEN)?.lowercase(Locale.ROOT)
     }
 
-    fun receiveViaRecv(
+    suspend fun receiveViaRecv(
         out: OutputStream,
         input: DataInputStream,
         remotePath: String,
@@ -743,11 +750,13 @@ internal object AdbSyncOperations {
         onChunkWritten: (Long) -> Unit
     ): Long {
         AdbSyncWireCodec.writeRequest(out, AdbSyncWireCodec.ID_RECV, remotePath)
+        val ctx = currentCoroutineContext()
         var totalSeen = 0L
         var skippedRemaining = skipFirstBytes
         val scratch = ByteArray(AdbSyncWireCodec.SYNC_CHUNK_BYTES)
         var done = false
         while (!done) {
+            ctx.ensureActive()
             when (val id = AdbSyncWireCodec.readId(input)) {
                 AdbSyncWireCodec.ID_DATA -> {
                     val len = readValidatedDataLength(input, totalSeen, maxBytesAllowed)
@@ -758,7 +767,8 @@ internal object AdbSyncOperations {
                         scratch = scratch,
                         skipRemaining = skippedRemaining,
                         sinkOut = sinkOut,
-                        digest = digest
+                        digest = digest,
+                        ensureActive = { ctx.ensureActive() }
                     )
                     skippedRemaining = (skippedRemaining - len.toLong()).coerceAtLeast(0L)
                     if (written > 0L) onChunkWritten(written)
@@ -802,12 +812,14 @@ internal object AdbSyncOperations {
         scratch: ByteArray,
         skipRemaining: Long,
         sinkOut: OutputStream,
-        digest: MessageDigest?
+        digest: MessageDigest?,
+        ensureActive: () -> Unit
     ): Long {
         var remaining = chunkLen
         var skipLeft = skipRemaining
         var written = 0L
         while (remaining > 0) {
+            ensureActive()
             val toRead = minOf(remaining, scratch.size)
             input.readFully(scratch, 0, toRead)
             digest?.update(scratch, 0, toRead)
@@ -911,7 +923,8 @@ internal object AdbSyncPullExecutor {
         openSyncStream: suspend () -> AdbByteStream,
         remotePath: String
     ): AdbSyncEntry {
-        val remoteStat = openSyncStream().use { stream ->
+        currentCoroutineContext().ensureActive()
+        val remoteStat = openSyncStream().useCancellable { stream ->
             AdbSyncWireCodec.writeRequest(stream.outputStream, AdbSyncWireCodec.ID_STAT, remotePath)
             val entry = AdbSyncWireCodec.readStatEntry(
                 DataInputStream(stream.inputStream),
@@ -1005,9 +1018,10 @@ internal object AdbSyncPullExecutor {
                 }
             }
             if (!completedViaTail) {
+                currentCoroutineContext().ensureActive()
                 digest.reset()
                 prefixHashed = true
-                openSyncStream().use { syncStream ->
+                openSyncStream().useCancellable { syncStream ->
                     val syncIn = DataInputStream(syncStream.inputStream)
                     AdbSyncOperations.receiveViaRecv(
                         out = syncStream.outputStream,
@@ -1027,6 +1041,7 @@ internal object AdbSyncPullExecutor {
             }
             output.flush()
         }
+        currentCoroutineContext().ensureActive()
         if (transferred != totalBytes) {
             throw IOException("Incomplete ADB sync transfer ($transferred / $totalBytes bytes)")
         }
@@ -1039,7 +1054,7 @@ internal object AdbSyncPullExecutor {
         digest: MessageDigest,
         expectedRemaining: Long,
         onChunkWritten: (Long) -> Unit
-    ): Long? = stream.use { s ->
+    ): Long? = stream.useCancellable { s ->
         val input = DataInputStream(s.inputStream)
         val header = ByteArray(SHELL_V2_HEADER_BYTES)
         var written = 0L
@@ -1065,8 +1080,37 @@ internal object AdbSyncPullExecutor {
                 }
             }
         }
-        return evaluateTailResult(written, exitCode, hasStderr, expectedRemaining)
+        currentCoroutineContext().ensureActive()
+        evaluateTailResult(written, exitCode, hasStderr, expectedRemaining)
     }
+
+    private suspend fun <T> AdbByteStream.useCancellable(block: suspend (AdbByteStream) -> T): T =
+        coroutineScope {
+            val stream = this@useCancellable
+            var shouldCloseOnCancel = true
+            val watcher = launch(Dispatchers.IO, start = CoroutineStart.UNDISPATCHED) {
+                try {
+                    awaitCancellation()
+                } finally {
+                    if (shouldCloseOnCancel) {
+                        runCatching { stream.close() }
+                    }
+                }
+            }
+            try {
+                stream.use { s ->
+                    try {
+                        block(s)
+                    } catch (e: IOException) {
+                        currentCoroutineContext().ensureActive()
+                        throw e
+                    }
+                }
+            } finally {
+                shouldCloseOnCancel = false
+                watcher.cancel()
+            }
+        }
 
     private fun evaluateTailResult(
         written: Long,

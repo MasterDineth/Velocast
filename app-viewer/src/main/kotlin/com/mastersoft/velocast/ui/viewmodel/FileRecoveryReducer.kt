@@ -351,6 +351,22 @@ internal object RecoveryExplorerReducer {
             state.copy(albumItems = updatedAlbum)
         }
     }
+
+    fun clearActiveOrPausedItems(mutableState: MutableStateFlow<FileRecoveryUiState>) {
+        mutableState.update { state ->
+            val updatedAlbum = state.albumItems.map { itemUi ->
+                if (itemUi.transferStatus is FileItemTransferStatus.InProgress ||
+                    itemUi.transferStatus is FileItemTransferStatus.PausedPartial ||
+                    itemUi.transferStatus is FileItemTransferStatus.Failed
+                ) {
+                    itemUi.copy(transferStatus = FileItemTransferStatus.Idle)
+                } else {
+                    itemUi
+                }
+            }
+            state.copy(albumItems = updatedAlbum)
+        }
+    }
 }
 
 internal object RecoveryErrorMapper {

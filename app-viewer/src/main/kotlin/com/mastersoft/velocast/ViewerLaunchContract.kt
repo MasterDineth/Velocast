@@ -8,6 +8,7 @@ object ViewerLaunchActions {
     const val ACTION_CONNECT_DEVICE = "com.mastersoft.velocast.action.CONNECT_DEVICE"
     const val ACTION_RETRY_NOW = "com.mastersoft.velocast.action.RETRY_NOW"
     const val ACTION_DISCONNECT = "com.mastersoft.velocast.action.DISCONNECT"
+    const val ACTION_OPEN_FILE_RECOVERY = "com.mastersoft.velocast.action.OPEN_FILE_RECOVERY"
 
     const val EXTRA_DEVICE_ID = "extra_device_id"
     const val EXTRA_LAUNCH_SOURCE = "extra_launch_source"
@@ -29,6 +30,8 @@ sealed interface ViewerLaunchCommand {
     data object RetryNow : ViewerLaunchCommand
 
     data object Disconnect : ViewerLaunchCommand
+
+    data object OpenFileRecovery : ViewerLaunchCommand
 
     data object OpenHome : ViewerLaunchCommand
 }
@@ -61,6 +64,8 @@ object ViewerLaunchRouter {
         ViewerLaunchActions.ACTION_RETRY_NOW -> ViewerLaunchCommand.RetryNow
 
         ViewerLaunchActions.ACTION_DISCONNECT -> ViewerLaunchCommand.Disconnect
+
+        ViewerLaunchActions.ACTION_OPEN_FILE_RECOVERY -> ViewerLaunchCommand.OpenFileRecovery
 
         else -> if (autoConnectOnMain) {
             ViewerLaunchCommand.AutoConnect(

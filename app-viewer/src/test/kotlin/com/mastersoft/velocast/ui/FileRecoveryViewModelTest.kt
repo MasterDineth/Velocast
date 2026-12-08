@@ -3,6 +3,7 @@
 package com.mastersoft.velocast.ui
 
 import com.mastersoft.velocast.FeatureFlags
+import com.mastersoft.velocast.RecoveryTransferNotifier
 import com.mastersoft.velocast.client.InMemoryDeviceStore
 import com.mastersoft.velocast.designsystem.components.LogLevel
 import com.mastersoft.velocast.launcher.adb.AdbClientException
@@ -39,6 +40,7 @@ import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
@@ -241,72 +243,6 @@ class FileRecoveryViewModelTest {
             assertTrue(logged.none { it.contains("Alice") || it.contains("+1555") })
         }
 
-    private fun folderNames(vm: FileRecoveryViewModel): List<String> =
-        vm.uiState.value.mediaFolders.map { it.summary.name }
-
-    private fun createMediaAlbumsGateway(): Pair<FakeFileRecoveryGateway, RecoverableFileItem> {
-        val camPhoto = sampleMediaItem("/sdcard/DCIM/Camera/IMG_01.jpg", 2_000L, mtime = 300L)
-        val camVideo = sampleMediaItem(
-            "/sdcard/DCIM/Camera/VID_02.mp4",
-            9_000L,
-            RecoverableMediaKind.VIDEO,
-            mtime = 500L
-        )
-        val waPhoto =
-            sampleMediaItem(
-                "/sdcard/WhatsApp/Media/WhatsApp Images/WA_01.jpg",
-                4_000L,
-                mtime = 800L
-            )
-        val gateway = FakeFileRecoveryGateway().apply {
-            savedDestination = "content://tree/restore" to "Restore"
-            mediaFolders = listOf(
-                MediaFolderSummary(
-                    "Camera",
-                    "/sdcard/DCIM/Camera",
-                    2,
-                    11_000L,
-                    500L,
-                    camPhoto,
-                    listOf(camVideo, camPhoto)
-                ),
-                MediaFolderSummary(
-                    "WhatsApp Images",
-                    "/sdcard/WhatsApp/Media/WhatsApp Images",
-                    1,
-                    4_000L,
-                    800L,
-                    waPhoto,
-                    listOf(waPhoto)
-                )
-            )
-            thumbnails[camPhoto.remotePath] = byteArrayOf(1, 2, 3)
-            fullPreviews[camVideo.remotePath] = byteArrayOf(9, 8, 7, 6)
-        }
-        return gateway to camVideo
-    }
-
-    private fun createExplorerGateway(
-        sizeGate: CompletableDeferred<Unit>
-    ): Pair<FakeFileRecoveryGateway, List<String>> {
-        val subPhoto = sampleMediaItem("/sdcard/DCIM/Camera/IMG_10.jpg", 4_000L)
-        val subDoc = sampleMediaItem("/sdcard/DCIM/readme.txt", 128L, RecoverableMediaKind.DOCUMENT)
-        val gateway = FakeFileRecoveryGateway().apply {
-            savedDestination = "content://tree/restore" to "Restore"
-            directoryEntries["/sdcard"] = listOf(
-                ExplorerEntry("DCIM", "/sdcard/DCIM", true, 0L, 500L),
-                ExplorerEntry("notes.txt", "/sdcard/notes.txt", false, 256L, 400L)
-            )
-            directoryEntries["/sdcard/DCIM"] = listOf(
-                ExplorerEntry("Camera", "/sdcard/DCIM/Camera", true, 0L, 500L)
-            )
-            recursiveFolderItems["/sdcard/DCIM"] = listOf(subPhoto, subDoc)
-            beforeMeasureDir = { path -> if (path == "/sdcard/DCIM") sizeGate.await() }
-            directoryUsage["/sdcard/DCIM"] = AdbDirectoryUsage(4_128L, 2)
-        }
-        return gateway to listOf(subPhoto.remotePath, subDoc.remotePath)
-    }
-
     @Test
     fun `device picker switches target and prompts OpenDocumentTree when destination unset`() =
         runTest(mainDispatcherRule.dispatcher) {
@@ -367,7 +303,7 @@ class FileRecoveryViewModelTest {
         }
 
     @Test
-    fun `pause keeps sheet open, cancel closes sheet, and resume skips completed files`() =
+    fun `pause keeps sheet open and partial intact, resume skips completed, cancel cleans up`() =
         runTest(mainDispatcherRule.dispatcher) {
             val store = InMemoryDeviceStore().apply { upsert(sampleDevice(id = "dev-1")) }
             val gateway = FakeFileRecoveryGateway().apply {
@@ -386,29 +322,24 @@ class FileRecoveryViewModelTest {
                     listOf(item1, item2)
                 )
             )
-            val secondGate = CompletableDeferred<Unit>()
+            val gate = CompletableDeferred<Unit>()
             gateway.beforePull = { item, onProgress ->
                 if (item.remotePath == item2.remotePath) {
                     onProgress(500L, item.sizeBytes)
-                    secondGate.await()
+                    gate.await()
                 }
             }
-
             val vm = FileRecoveryViewModel("dev-1", store, gateway)
             vm.onAction(FileRecoveryAction.LoadFiles)
             advanceUntilIdle()
             vm.onAction(FileRecoveryAction.ToggleSelectAllFolders)
             vm.onAction(FileRecoveryAction.StartCopy)
             runCurrent()
-
-            assertEquals(RecoveryTransferPhase.TRANSFERRING, vm.uiState.value.transferPhase)
             vm.onAction(FileRecoveryAction.PauseRecovery)
             runCurrent()
             assertEquals(RecoveryTransferPhase.PAUSED, vm.uiState.value.transferPhase)
             assertTrue(vm.uiState.value.isTransferSheetOpen)
-
-            vm.onAction(FileRecoveryAction.CancelRecovery)
-            assertFalse(vm.uiState.value.isTransferSheetOpen)
+            assertTrue(gateway.deletedPartials.isEmpty())
 
             gateway.beforePull = { _, _ -> }
             vm.onAction(FileRecoveryAction.ResumeRecovery)
@@ -418,6 +349,256 @@ class FileRecoveryViewModelTest {
                 listOf(item1.remotePath, item2.remotePath, item2.remotePath),
                 gateway.pulledPaths
             )
+
+            val cancelGate = CompletableDeferred<Unit>()
+            gateway.beforePull = { item, onProgress ->
+                if (item.remotePath == item1.remotePath) {
+                    onProgress(400L, item.sizeBytes)
+                    cancelGate.await()
+                }
+            }
+            vm.onAction(FileRecoveryAction.StartCopy)
+            runCurrent()
+            vm.onAction(FileRecoveryAction.CancelRecovery)
+            advanceUntilIdle()
+            assertFalse(vm.uiState.value.isTransferSheetOpen)
+            assertEquals(RecoveryTransferPhase.IDLE, vm.uiState.value.transferPhase)
+            assertFalse(vm.uiState.value.canResumeRecovery)
+            assertTrue(item1.remotePath in gateway.deletedPartials)
+        }
+
+    @Test
+    fun `pause immediately stops transfer and ignores late callbacks from cancelled job`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val store = InMemoryDeviceStore().apply { upsert(sampleDevice(id = "dev-1")) }
+            val notifier = FakeRecoveryTransferNotifier()
+            val gateway = FakeFileRecoveryGateway().apply {
+                savedDestination = "content://tree/backup" to "Restore"
+            }
+            val item1 = sampleMediaItem("/sdcard/DCIM/Camera/BIG.mp4", 10_000L)
+            gateway.mediaFolders = listOf(
+                MediaFolderSummary(
+                    "Camera",
+                    "/sdcard/DCIM/Camera",
+                    1,
+                    10_000L,
+                    100L,
+                    item1,
+                    listOf(item1)
+                )
+            )
+            val gate = CompletableDeferred<Unit>()
+            var capturedProgress: ((Long, Long) -> Unit)? = null
+            gateway.beforePull = { _, onProgress ->
+                onProgress(2_000L, 10_000L)
+                capturedProgress = onProgress
+                gate.await()
+                onProgress(9_000L, 10_000L)
+                throw IOException("Late socket failure after pause")
+            }
+
+            val vm = FileRecoveryViewModel(
+                deviceId = "dev-1",
+                deviceStore = store,
+                gateway = gateway,
+                notifier = notifier
+            )
+            vm.onAction(FileRecoveryAction.LoadFiles)
+            advanceUntilIdle()
+            vm.onAction(FileRecoveryAction.ToggleSelectAllFolders)
+            vm.onAction(FileRecoveryAction.StartCopy)
+            runCurrent()
+            assertEquals(2_000L, vm.uiState.value.progress.overallBytesTransferred)
+
+            vm.onAction(FileRecoveryAction.PauseRecovery)
+            runCurrent()
+            assertEquals(RecoveryTransferPhase.PAUSED, vm.uiState.value.transferPhase)
+
+            // Late callback + late IOException from cancelled job must be ignored.
+            capturedProgress?.invoke(8_500L, 10_000L)
+            gate.complete(Unit)
+            advanceUntilIdle()
+
+            assertEquals(RecoveryTransferPhase.PAUSED, vm.uiState.value.transferPhase)
+            assertEquals(2_000L, vm.uiState.value.progress.overallBytesTransferred)
+            assertNull(vm.uiState.value.error)
+            assertEquals(0, notifier.interruptedCalls.size)
+            assertEquals(0, notifier.completedCalls.size)
+        }
+
+    @Test
+    fun `progress percentage is strictly monotonic across oversize and dipped updates`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val store = InMemoryDeviceStore().apply { upsert(sampleDevice(id = "dev-1")) }
+            val gateway = FakeFileRecoveryGateway().apply {
+                savedDestination = "content://tree/backup" to "Restore"
+            }
+            val item1 = sampleMediaItem("/sdcard/DCIM/Camera/ONE.jpg", 1_000L)
+            val item2 = sampleMediaItem("/sdcard/DCIM/Camera/TWO.jpg", 1_000L)
+            gateway.mediaFolders = listOf(
+                MediaFolderSummary(
+                    "Camera",
+                    "/sdcard/DCIM/Camera",
+                    2,
+                    2_000L,
+                    100L,
+                    item1,
+                    listOf(item1, item2)
+                )
+            )
+            var clockMs = 1_000L
+            gateway.beforePull = { _, onProgress ->
+                clockMs += 500L
+                onProgress(800L, 1_000L)
+                clockMs += 500L
+                onProgress(1_500L, 1_000L)
+                clockMs += 500L
+                onProgress(600L, 1_000L)
+            }
+            val vm = FileRecoveryViewModel("dev-1", store, gateway, nowMs = { clockMs })
+            val collected = ArrayList<Pair<Long, Int>>()
+            val collector = launch {
+                vm.uiState.collect { st ->
+                    val tot = st.progress.overallTotalBytes
+                    val pct = if (tot >
+                        0L
+                    ) {
+                        ((st.progress.overallBytesTransferred * 100L) / tot).toInt()
+                    } else {
+                        0
+                    }
+                    collected += st.progress.overallBytesTransferred to pct
+                }
+            }
+            vm.onAction(FileRecoveryAction.LoadFiles)
+            advanceUntilIdle()
+            vm.onAction(FileRecoveryAction.ToggleSelectAllFolders)
+            vm.onAction(FileRecoveryAction.StartCopy)
+            advanceUntilIdle()
+            collector.cancel()
+
+            assertEquals(RecoveryTransferPhase.COMPLETED, vm.uiState.value.transferPhase)
+            assertEquals(2_000L, vm.uiState.value.progress.overallBytesTransferred)
+            val nonZero = collected.filter { it.first > 0L }
+            assertTrue(nonZero.isNotEmpty())
+            for (idx in 1 until nonZero.size) {
+                assertTrue(nonZero[idx].first >= nonZero[idx - 1].first)
+                assertTrue(nonZero[idx].second >= nonZero[idx - 1].second)
+            }
+        }
+
+    @Test
+    fun `resume speed ignores prior bytes and EWMA throttles at 400ms`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val store = InMemoryDeviceStore().apply { upsert(sampleDevice(id = "dev-1")) }
+            val gateway = FakeFileRecoveryGateway().apply {
+                savedDestination = "content://tree/backup" to "Restore"
+            }
+            val item1 = sampleMediaItem("/sdcard/DCIM/Camera/ONE.jpg", 1_000L)
+            val item2 = sampleMediaItem("/sdcard/DCIM/Camera/TWO.jpg", 1_000L)
+            gateway.mediaFolders = listOf(
+                MediaFolderSummary(
+                    "Camera",
+                    "/sdcard/DCIM/Camera",
+                    2,
+                    2_000L,
+                    100L,
+                    item1,
+                    listOf(item1, item2)
+                )
+            )
+            var clockMs = 1_000L
+            val gate = CompletableDeferred<Unit>()
+            gateway.beforePull =
+                { item, _ -> if (item.remotePath == item2.remotePath) gate.await() }
+            val vm = FileRecoveryViewModel("dev-1", store, gateway, nowMs = { clockMs })
+            vm.onAction(FileRecoveryAction.LoadFiles)
+            advanceUntilIdle()
+            vm.onAction(FileRecoveryAction.ToggleSelectAllFolders)
+            vm.onAction(FileRecoveryAction.StartCopy)
+            runCurrent()
+            vm.onAction(FileRecoveryAction.PauseRecovery)
+            runCurrent()
+
+            clockMs = 5_000L
+            gateway.beforePull = { _, onProgress ->
+                clockMs = 5_500L // +500ms, 200B -> 400 B/s (not 1200/0.5 = 2400)
+                onProgress(200L, 1_000L)
+                assertEquals(400L, vm.uiState.value.progress.bytesPerSecond)
+                clockMs = 5_600L // < 400ms -> throttled
+                onProgress(300L, 1_000L)
+                assertEquals(1_200L, vm.uiState.value.progress.overallBytesTransferred)
+                clockMs = 5_900L // +400ms -> 1000 B/s sample -> EWMA(0.25) = 550 B/s
+                onProgress(600L, 1_000L)
+                assertEquals(1_600L, vm.uiState.value.progress.overallBytesTransferred)
+                assertEquals(550L, vm.uiState.value.progress.bytesPerSecond)
+                clockMs = 5_950L // 100% always emits
+                onProgress(1_000L, 1_000L)
+            }
+            vm.onAction(FileRecoveryAction.ResumeRecovery)
+            advanceUntilIdle()
+            assertEquals(RecoveryTransferPhase.COMPLETED, vm.uiState.value.transferPhase)
+        }
+
+    @Test
+    fun `notifier is called for ongoing, completed, paused, and error states`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val store = InMemoryDeviceStore().apply { upsert(sampleDevice(id = "dev-1")) }
+            val notifier = FakeRecoveryTransferNotifier()
+            val gateway = FakeFileRecoveryGateway().apply {
+                savedDestination = "content://tree/backup" to "Restore"
+            }
+            val item1 = sampleMediaItem("/sdcard/DCIM/Camera/IMG_1.jpg", 1_000L)
+            val item2 = sampleMediaItem("/sdcard/DCIM/Camera/IMG_2.jpg", 1_000L)
+            gateway.mediaFolders = listOf(
+                MediaFolderSummary(
+                    "Camera",
+                    "/sdcard/DCIM/Camera",
+                    2,
+                    2_000L,
+                    100L,
+                    item1,
+                    listOf(item1, item2)
+                )
+            )
+            val gate = CompletableDeferred<Unit>()
+            gateway.beforePull = { item, onProgress ->
+                if (item.remotePath == item2.remotePath) {
+                    onProgress(500L, 1_000L)
+                    gate.await()
+                }
+            }
+
+            val vm = FileRecoveryViewModel(
+                deviceId = "dev-1",
+                deviceStore = store,
+                gateway = gateway,
+                notifier = notifier
+            )
+            vm.onAction(FileRecoveryAction.LoadFiles)
+            advanceUntilIdle()
+            vm.onAction(FileRecoveryAction.ToggleSelectAllFolders)
+            vm.onAction(FileRecoveryAction.StartCopy)
+            runCurrent()
+
+            assertTrue(notifier.ongoingCalls.isNotEmpty())
+            vm.onAction(FileRecoveryAction.PauseRecovery)
+            runCurrent()
+            assertEquals(listOf(1 to 2), notifier.pausedCalls)
+
+            gateway.beforePull = { _, _ -> }
+            vm.onAction(FileRecoveryAction.ResumeRecovery)
+            advanceUntilIdle()
+            assertEquals(listOf(2 to "Restore"), notifier.completedCalls)
+
+            // Error state triggers interrupted notification.
+            gateway.beforePull = { _, _ -> throw IOException("Wi-Fi dropped") }
+            vm.onAction(FileRecoveryAction.StartCopy)
+            advanceUntilIdle()
+            assertEquals(listOf(0 to 2), notifier.interruptedCalls)
+
+            vm.onAction(FileRecoveryAction.CancelRecovery)
+            assertTrue(notifier.cancelCalls >= 1)
         }
 
     @Test
@@ -484,6 +665,71 @@ class FileRecoveryViewModelTest {
         }
 }
 
+private fun folderNames(vm: FileRecoveryViewModel): List<String> =
+    vm.uiState.value.mediaFolders.map { it.summary.name }
+
+private fun createMediaAlbumsGateway(): Pair<FakeFileRecoveryGateway, RecoverableFileItem> {
+    val camPhoto = sampleMediaItem("/sdcard/DCIM/Camera/IMG_01.jpg", 2_000L, mtime = 300L)
+    val camVideo = sampleMediaItem(
+        "/sdcard/DCIM/Camera/VID_02.mp4",
+        9_000L,
+        RecoverableMediaKind.VIDEO,
+        mtime = 500L
+    )
+    val waPhoto = sampleMediaItem(
+        "/sdcard/WhatsApp/Media/WhatsApp Images/WA_01.jpg",
+        4_000L,
+        mtime = 800L
+    )
+    val gateway = FakeFileRecoveryGateway().apply {
+        savedDestination = "content://tree/restore" to "Restore"
+        mediaFolders = listOf(
+            MediaFolderSummary(
+                "Camera",
+                "/sdcard/DCIM/Camera",
+                2,
+                11_000L,
+                500L,
+                camPhoto,
+                listOf(camVideo, camPhoto)
+            ),
+            MediaFolderSummary(
+                "WhatsApp Images",
+                "/sdcard/WhatsApp/Media/WhatsApp Images",
+                1,
+                4_000L,
+                800L,
+                waPhoto,
+                listOf(waPhoto)
+            )
+        )
+        thumbnails[camPhoto.remotePath] = byteArrayOf(1, 2, 3)
+        fullPreviews[camVideo.remotePath] = byteArrayOf(9, 8, 7, 6)
+    }
+    return gateway to camVideo
+}
+
+private fun createExplorerGateway(
+    sizeGate: CompletableDeferred<Unit>
+): Pair<FakeFileRecoveryGateway, List<String>> {
+    val subPhoto = sampleMediaItem("/sdcard/DCIM/Camera/IMG_10.jpg", 4_000L)
+    val subDoc = sampleMediaItem("/sdcard/DCIM/readme.txt", 128L, RecoverableMediaKind.DOCUMENT)
+    val gateway = FakeFileRecoveryGateway().apply {
+        savedDestination = "content://tree/restore" to "Restore"
+        directoryEntries["/sdcard"] = listOf(
+            ExplorerEntry("DCIM", "/sdcard/DCIM", true, 0L, 500L),
+            ExplorerEntry("notes.txt", "/sdcard/notes.txt", false, 256L, 400L)
+        )
+        directoryEntries["/sdcard/DCIM"] = listOf(
+            ExplorerEntry("Camera", "/sdcard/DCIM/Camera", true, 0L, 500L)
+        )
+        recursiveFolderItems["/sdcard/DCIM"] = listOf(subPhoto, subDoc)
+        beforeMeasureDir = { path -> if (path == "/sdcard/DCIM") sizeGate.await() }
+        directoryUsage["/sdcard/DCIM"] = AdbDirectoryUsage(4_128L, 2)
+    }
+    return gateway to listOf(subPhoto.remotePath, subDoc.remotePath)
+}
+
 private fun sampleMediaItem(
     remotePath: String,
     sizeBytes: Long,
@@ -510,6 +756,7 @@ private class FakeFileRecoveryGateway : FileRecoveryGateway {
     val backupResults = LinkedHashMap<DeviceDataBackupKind, DeviceDataBackupResult>()
     val restrictedBackupKinds = HashSet<DeviceDataBackupKind>()
     val pulledPaths = ArrayList<String>()
+    val deletedPartials = ArrayList<String>()
     var savedDestination: Pair<String, String>? = null
     var scanFailure: Throwable? = null
     var beforePull: suspend (RecoverableFileItem, (Long, Long) -> Unit) -> Unit = { _, _ -> }
@@ -574,5 +821,37 @@ private class FakeFileRecoveryGateway : FileRecoveryGateway {
 
     override fun saveDestination(treeUri: String, displayName: String) {
         savedDestination = treeUri to displayName
+    }
+
+    override suspend fun deletePartialFile(item: RecoverableFileItem, destinationTreeUri: String) {
+        deletedPartials += item.remotePath
+    }
+}
+
+private class FakeRecoveryTransferNotifier : RecoveryTransferNotifier {
+    val ongoingCalls = ArrayList<Triple<Int, Int, Int>>()
+    val completedCalls = ArrayList<Pair<Int, String>>()
+    val pausedCalls = ArrayList<Pair<Int, Int>>()
+    val interruptedCalls = ArrayList<Pair<Int, Int>>()
+    var cancelCalls: Int = 0
+
+    override fun showOngoing(completedFiles: Int, totalFiles: Int, percent: Int) {
+        ongoingCalls += Triple(completedFiles, totalFiles, percent)
+    }
+
+    override fun showCompleted(savedCount: Int, destinationLabel: String) {
+        completedCalls += savedCount to destinationLabel
+    }
+
+    override fun showPaused(completedFiles: Int, totalFiles: Int) {
+        pausedCalls += completedFiles to totalFiles
+    }
+
+    override fun showInterrupted(completedFiles: Int, totalFiles: Int) {
+        interruptedCalls += completedFiles to totalFiles
+    }
+
+    override fun cancel() {
+        cancelCalls += 1
     }
 }

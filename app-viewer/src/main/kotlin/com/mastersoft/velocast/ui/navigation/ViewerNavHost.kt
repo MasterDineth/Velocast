@@ -67,6 +67,7 @@ fun ViewerNavHost(
     dependencies: ViewerAppDependencies,
     startDestination: Any = DevicesRoute,
     navController: NavHostController = rememberNavController(),
+    openFileRecoveryNonce: Int = 0,
     modifier: Modifier = Modifier
 ) {
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -81,8 +82,8 @@ fun ViewerNavHost(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val copiedMessage = stringResource(R.string.diagnostics_copied_feedback)
-    val showMessage: (String) -> Unit = { message ->
-        scope.launch { snackbarHostState.showSnackbar(message = message, withDismissAction = true) }
+    val showMessage: (String) -> Unit = { msg ->
+        scope.launch { snackbarHostState.showSnackbar(message = msg, withDismissAction = true) }
     }
     val notifyDiagnosticsCopied: () -> Unit = {
         dependencies.sessionGateway.copyDiagnostics()
@@ -95,11 +96,8 @@ fun ViewerNavHost(
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             if (!hideTopBar) {
-                ViewerTopBar(
-                    title = resolveTopBarTitle(destination, context),
-                    canNavigateBack = !isTopLevel,
-                    onBack = { navController.popBackStack() }
-                )
+                val title = resolveTopBarTitle(destination, context)
+                ViewerTopBar(title, !isTopLevel) { navController.popBackStack() }
             }
         },
         bottomBar = {
@@ -122,9 +120,33 @@ fun ViewerNavHost(
                     startDestination = startDestination,
                     widthSizeClass = windowSizeClass.widthSizeClass,
                     dependencies = dependencies,
+                    openFileRecoveryNonce = openFileRecoveryNonce,
+                    fileRecoveryEnabled = fileRecoveryEnabled,
                     onShowMessage = showMessage,
                     onNotifyDiagnosticsCopied = notifyDiagnosticsCopied
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RecoveryDeepLinkEffect(
+    openFileRecoveryNonce: Int,
+    navController: NavHostController,
+    fileRecoveryEnabled: Boolean
+) {
+    LaunchedEffect(openFileRecoveryNonce) {
+        if (openFileRecoveryNonce > 0) {
+            val onRecovery = navController.currentBackStackEntry
+                ?.destination
+                ?.hasRoute<FileRecoveryRoute>() == true
+            if (!onRecovery) {
+                if (fileRecoveryEnabled) {
+                    navigateTopLevel(navController, TopLevelTab.Rescue)
+                } else {
+                    navController.navigate(FileRecoveryRoute()) { launchSingleTop = true }
+                }
             }
         }
     }
@@ -136,9 +158,12 @@ private fun ViewerNavGraph(
     startDestination: Any,
     widthSizeClass: WindowWidthSizeClass,
     dependencies: ViewerAppDependencies,
+    openFileRecoveryNonce: Int,
+    fileRecoveryEnabled: Boolean,
     onShowMessage: (String) -> Unit,
     onNotifyDiagnosticsCopied: () -> Unit
 ) {
+    RecoveryDeepLinkEffect(openFileRecoveryNonce, navController, fileRecoveryEnabled)
     val coordinatorState by dependencies.sessionGateway.coordinatorState
         .collectAsStateWithLifecycle()
     val copiedMessage = stringResource(R.string.diagnostics_copied_feedback)
@@ -389,7 +414,8 @@ private fun NavGraphBuilder.fileRecoveryDestination(
                     copyDiagnosticsAction = { dependencies.sessionGateway.copyDiagnostics() },
                     recordDiagnosticEvent = { cat, msg, lvl ->
                         dependencies.diagnosticsGateway.recordEvent(cat, msg, lvl)
-                    }
+                    },
+                    notifier = dependencies.recoveryTransferNotifier
                 )
             }
         )

@@ -15,11 +15,18 @@ import java.io.OutputStream
  */
 interface RecoveryTargetSink : AdbSyncOutputSink {
     fun commitFinal(finalFileName: String, mimeType: String)
+
+    fun deletePartial() = Unit
 }
 
 /** Creates [RecoveryTargetSink] instances for a SAF destination tree URI. */
 fun interface RecoveryDestinationFactory {
     fun openSink(treeUriString: String, item: RecoverableFileItem): RecoveryTargetSink
+}
+
+/** Deletes `.velocast.part` temporary state for cancelled recovery transfers (`S18A`). */
+fun interface PartialRecoveryCleaner {
+    fun deletePartial(treeUriString: String, item: RecoverableFileItem)
 }
 
 /** Writes exported device backup documents (`.vcf`, `.json`, `.csv`) into a SAF tree (`S18A`). */
@@ -38,7 +45,8 @@ fun interface BackupDestinationWriter {
  */
 class AndroidSafRecoveryDestinationFactory(private val context: Context) :
     RecoveryDestinationFactory,
-    BackupDestinationWriter {
+    BackupDestinationWriter,
+    PartialRecoveryCleaner {
     override fun openSink(treeUriString: String, item: RecoverableFileItem): RecoveryTargetSink {
         val treeUri = Uri.parse(treeUriString)
         val resolver = context.contentResolver
@@ -81,6 +89,41 @@ class AndroidSafRecoveryDestinationFactory(private val context: Context) :
             stream.flush()
         }
         return "$BACKUPS_FOLDER_NAME/$finalName"
+    }
+
+    override fun deletePartial(treeUriString: String, item: RecoverableFileItem) {
+        val treeUri = Uri.parse(treeUriString)
+        val resolver = context.contentResolver
+        val rootDocId = DocumentsContract.getTreeDocumentId(treeUri)
+        val rootDocUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, rootDocId)
+        val parentFolderUri = findExistingFolderHierarchy(
+            resolver,
+            treeUri,
+            rootDocUri,
+            item.relativeFolderSegments()
+        ) ?: return
+        val partChild = findChildByName(
+            resolver,
+            treeUri,
+            parentFolderUri,
+            partFileName(item.name)
+        ) ?: return
+        runCatching { DocumentsContract.deleteDocument(resolver, partChild.uri) }
+    }
+
+    private fun findExistingFolderHierarchy(
+        resolver: ContentResolver,
+        treeUri: Uri,
+        rootDocUri: Uri,
+        segments: List<String>
+    ): Uri? {
+        var currentUri: Uri? = rootDocUri
+        for (segment in segments) {
+            val parent = currentUri ?: break
+            val existing = findChildByName(resolver, treeUri, parent, segment)
+            currentUri = if (existing != null && existing.isDirectory) existing.uri else null
+        }
+        return currentUri
     }
 
     private fun ensureFolderHierarchy(
@@ -266,6 +309,18 @@ private class SafRecoveryTargetSink(
         if (renamed == null) {
             copyToNewDocumentAndDeletePart(uri, desiredName, mimeType)
         }
+    }
+
+    override fun deletePartial() {
+        val uri = partDocUri ?: AndroidSafRecoveryDestinationFactory.findChildByName(
+            resolver,
+            treeUri,
+            parentFolderUri,
+            partName
+        )?.uri ?: return
+        runCatching { DocumentsContract.deleteDocument(resolver, uri) }
+        partDocUri = null
+        cachedExistingBytes = 0L
     }
 
     private fun copyToNewDocumentAndDeletePart(

@@ -1,88 +1,488 @@
 package com.mastersoft.velocast.ui.viewmodel
 
+import com.mastersoft.velocast.NoOpRecoveryTransferNotifier
+import com.mastersoft.velocast.RecoveryTransferNotifier
 import com.mastersoft.velocast.designsystem.components.LogLevel
 import com.mastersoft.velocast.launcher.adb.AdbClientException
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 
+internal data class CancelCleanupRequest(
+    val destinationTreeUri: String,
+    val items: List<RecoverableFileItem>
+)
+
 internal class RecoveryTransferCoordinator(
+    private val scope: CoroutineScope,
     private val deviceIdProvider: () -> String,
     private val gateway: FileRecoveryGateway,
     private val mutableState: MutableStateFlow<FileRecoveryUiState>,
     private val knownExplorerEntries: Map<String, ExplorerEntry>,
     private val recordDiagnosticEvent: (String, String, LogLevel) -> Unit,
-    private val nowMs: () -> Long
+    private val nowMs: () -> Long,
+    private val notifier: RecoveryTransferNotifier = NoOpRecoveryTransferNotifier
 ) {
     private val completedPaths = HashSet<String>()
+    private val transferGeneration = AtomicLong(0L)
     private var lastTargets: List<RecoverableFileItem> = emptyList()
+    private var transferJob: Job? = null
+
+    @Volatile
+    private var activeTracker: BatchProgressTracker? = null
 
     fun clearSession() {
+        transferGeneration.incrementAndGet()
+        transferJob?.cancel()
+        transferJob = null
+        activeTracker = null
         completedPaths.clear()
         lastTargets = emptyList()
+        notifier.cancel()
     }
 
-    suspend fun runTransfer(resumeOnly: Boolean, explicitSingleItem: RecoverableFileItem? = null) {
-        val state = mutableState.value
-        val destUri = state.destinationTreeUri
-        val deviceId = deviceIdProvider()
-        if (destUri != null && deviceId.isNotBlank()) {
-            mutableState.update {
-                it.copy(
-                    transferPhase = RecoveryTransferPhase.TRANSFERRING,
-                    isTransferSheetOpen = true,
-                    error = null
-                )
-            }
-            runTransferSafely(deviceId, state, destUri, resumeOnly, explicitSingleItem)
+    fun launch(resumeOnly: Boolean, explicitSingleItem: RecoverableFileItem? = null) {
+        transferJob?.cancel()
+        val generation = transferGeneration.incrementAndGet()
+        transferJob = scope.launch {
+            runTransfer(generation, resumeOnly, explicitSingleItem)
         }
     }
 
-    private suspend fun runTransferSafely(
-        deviceId: String,
-        state: FileRecoveryUiState,
-        destUri: String,
+    fun stopTransfer(cancel: Boolean) {
+        transferGeneration.incrementAndGet()
+        val activeJob = transferJob
+        transferJob = null
+        activeJob?.cancel()
+        val tracker = activeTracker
+        activeTracker = null
+        if (cancel) {
+            val cleanup = RecoveryTransferStateOps.applyCancel(
+                mutableState = mutableState,
+                notifier = notifier,
+                lastTargets = lastTargets,
+                completedPaths = completedPaths
+            )
+            lastTargets = emptyList()
+            if (cleanup != null) {
+                scope.launch {
+                    activeJob?.join()
+                    for (item in cleanup.items) {
+                        runCatching { gateway.deletePartialFile(item, cleanup.destinationTreeUri) }
+                    }
+                }
+            }
+        } else {
+            RecoveryTransferStateOps.applyPause(mutableState, notifier, tracker)
+        }
+    }
+
+    fun onCleared() {
+        transferGeneration.incrementAndGet()
+        transferJob?.cancel()
+        transferJob = null
+        activeTracker = null
+        if (mutableState.value.transferPhase == RecoveryTransferPhase.TRANSFERRING) {
+            val prog = mutableState.value.progress
+            notifier.showInterrupted(prog.completedFiles, prog.totalFiles)
+        }
+    }
+
+    private suspend fun runTransfer(
+        generation: Long,
         resumeOnly: Boolean,
         explicitSingleItem: RecoverableFileItem?
     ) {
+        val job = currentCoroutineContext()[Job]
+        val state = mutableState.value
+        val destUri = state.destinationTreeUri
+        val deviceId = deviceIdProvider()
+        if (destUri == null || deviceId.isBlank() || !isActiveGeneration(generation, job)) return
+        mutableState.update {
+            it.copy(
+                transferPhase = RecoveryTransferPhase.TRANSFERRING,
+                isTransferSheetOpen = true,
+                error = null
+            )
+        }
         try {
-            val allTargets = if (resumeOnly && lastTargets.isNotEmpty()) {
-                lastTargets
-            } else {
-                completedPaths.clear()
-                resolveTargets(deviceId, state, explicitSingleItem).also { lastTargets = it }
-            }
+            val allTargets = resolveAllTargets(
+                generation,
+                job,
+                deviceId,
+                state,
+                resumeOnly,
+                explicitSingleItem
+            )
+            if (!isActiveGeneration(generation, job)) return
             val remaining = allTargets.filter { it.remotePath !in completedPaths }
             if (remaining.isEmpty()) {
+                val destLabel = state.destinationLabel.orEmpty().ifBlank { DEFAULT_DEST_LABEL }
                 mutableState.update { it.copy(transferPhase = RecoveryTransferPhase.COMPLETED) }
+                notifier.showCompleted(allTargets.size, destLabel)
             } else {
-                executeBatch(deviceId, allTargets, remaining, destUri)
+                executeBatch(generation, job, deviceId, allTargets, remaining, destUri)
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: AdbClientException) {
-            onTransferFailed(e)
+            handleTransferError(generation, job, e)
         } catch (e: IOException) {
-            onTransferFailed(e)
+            handleTransferError(generation, job, e)
         } catch (e: SecurityException) {
-            onTransferFailed(e)
+            handleTransferError(generation, job, e)
         } catch (e: IllegalStateException) {
-            onTransferFailed(e)
+            handleTransferError(generation, job, e)
         }
     }
 
-    private suspend fun resolveTargets(
+    private fun handleTransferError(generation: Long, job: Job?, e: Throwable) {
+        if (isActiveGeneration(generation, job)) {
+            activeTracker = null
+            RecoveryTransferStateOps.applyError(mutableState, notifier, recordDiagnosticEvent, e)
+        }
+    }
+
+    private suspend fun resolveAllTargets(
+        generation: Long,
+        job: Job?,
         deviceId: String,
         state: FileRecoveryUiState,
+        resumeOnly: Boolean,
+        explicitSingleItem: RecoverableFileItem?
+    ): List<RecoverableFileItem> {
+        if (resumeOnly && lastTargets.isNotEmpty()) return lastTargets
+        completedPaths.clear()
+        val resolved = RecoveryTargetResolver.resolve(
+            gateway = gateway,
+            deviceId = deviceId,
+            state = state,
+            knownExplorerEntries = knownExplorerEntries,
+            explicitSingleItem = explicitSingleItem
+        )
+        if (isActiveGeneration(generation, job)) {
+            lastTargets = resolved
+        }
+        return resolved
+    }
+
+    private suspend fun executeBatch(
+        generation: Long,
+        job: Job?,
+        deviceId: String,
+        allTargets: List<RecoverableFileItem>,
+        remaining: List<RecoverableFileItem>,
+        destUri: String
+    ) {
+        val totalFiles = allTargets.size
+        val totalBytes = allTargets.sumOf { it.sizeBytes.coerceAtLeast(0L) }
+        val priorCompletedBytes = allTargets
+            .filter { it.remotePath in completedPaths }
+            .sumOf { it.sizeBytes.coerceAtLeast(0L) }
+        val tracker = BatchProgressTracker(
+            totalFiles = totalFiles,
+            totalBytes = totalBytes,
+            priorCompletedBytes = priorCompletedBytes,
+            nowMs = nowMs,
+            initialCompletedFiles = totalFiles - remaining.size
+        )
+        activeTracker = tracker
+        if (isActiveGeneration(generation, job)) {
+            RecoveryTransferStateOps.seedBatch(mutableState, notifier, tracker)
+        }
+        var idx = 0
+        while (idx < remaining.size && isActiveGeneration(generation, job)) {
+            currentCoroutineContext().ensureActive()
+            val target = remaining[idx++]
+            val verified = transferSingleFile(generation, job, deviceId, target, destUri, tracker)
+            if (isActiveGeneration(generation, job)) {
+                completedPaths += target.remotePath
+                RecoveryTransferStateOps.emitFileDone(
+                    mutableState,
+                    notifier,
+                    tracker,
+                    target,
+                    verified
+                )
+            }
+        }
+        if (isActiveGeneration(generation, job)) {
+            activeTracker = null
+            RecoveryTransferStateOps.finishBatch(
+                mutableState,
+                notifier,
+                recordDiagnosticEvent,
+                tracker,
+                totalFiles
+            )
+        }
+    }
+
+    private suspend fun transferSingleFile(
+        generation: Long,
+        job: Job?,
+        deviceId: String,
+        target: RecoverableFileItem,
+        destUri: String,
+        tracker: BatchProgressTracker
+    ): Boolean {
+        tracker.startFile(target)
+        if (isActiveGeneration(generation, job)) {
+            RecoveryTransferStateOps.emitFileStart(mutableState, target, tracker)
+        }
+        val result = gateway.pullFile(
+            deviceId = deviceId,
+            item = target,
+            destinationTreeUri = destUri
+        ) { done, _ ->
+            if (!isActiveGeneration(generation, job)) return@pullFile
+            val emit = tracker.onFileChunk(done, target.sizeBytes) ?: return@pullFile
+            if (isActiveGeneration(generation, job)) {
+                RecoveryTransferStateOps.emitChunk(mutableState, notifier, target, tracker, emit)
+            }
+        }
+        currentCoroutineContext().ensureActive()
+        val verified = result.verificationStatus.name == "VERIFIED"
+        if (isActiveGeneration(generation, job)) {
+            RecoveryExplorerReducer.updateItemStatus(
+                mutableState,
+                target.remotePath,
+                FileItemTransferStatus.Completed(sha256Verified = verified)
+            )
+        }
+        return verified
+    }
+
+    private fun isActiveGeneration(generation: Long, job: Job?): Boolean =
+        transferGeneration.get() == generation && (job == null || job.isActive)
+
+    private companion object {
+        const val DEFAULT_DEST_LABEL = "Selected folder"
+    }
+}
+
+private object RecoveryTransferStateOps {
+    private const val DEFAULT_DEST_LABEL = "Selected folder"
+
+    fun applyPause(
+        mutableState: MutableStateFlow<FileRecoveryUiState>,
+        notifier: RecoveryTransferNotifier,
+        tracker: BatchProgressTracker?
+    ) {
+        val activePath = tracker?.activeRemotePath
+        if (activePath != null) {
+            RecoveryExplorerReducer.updateItemStatus(
+                mutableState,
+                activePath,
+                FileItemTransferStatus.PausedPartial(
+                    tracker.activeFileBytes,
+                    tracker.activeFileTotalBytes
+                )
+            )
+        }
+        RecoveryExplorerReducer.markActiveItems(mutableState, paused = true)
+        mutableState.update { s ->
+            val updatedProgress = if (tracker != null) {
+                s.progress.copy(
+                    activeFileBytes = tracker.activeFileBytes,
+                    activeFileTotalBytes = tracker.activeFileTotalBytes,
+                    overallBytesTransferred = maxOf(
+                        s.progress.overallBytesTransferred,
+                        tracker.maxOverallBytes
+                    )
+                )
+            } else {
+                s.progress
+            }
+            s.copy(
+                transferPhase = RecoveryTransferPhase.PAUSED,
+                isTransferSheetOpen = true,
+                progress = updatedProgress
+            )
+        }
+        val prog = mutableState.value.progress
+        notifier.showPaused(prog.completedFiles, prog.totalFiles)
+    }
+
+    fun applyCancel(
+        mutableState: MutableStateFlow<FileRecoveryUiState>,
+        notifier: RecoveryTransferNotifier,
+        lastTargets: List<RecoverableFileItem>,
+        completedPaths: MutableSet<String>
+    ): CancelCleanupRequest? {
+        val destUri = mutableState.value.destinationTreeUri
+        val itemsToClean = if (destUri != null) {
+            lastTargets.filter { it.remotePath !in completedPaths }
+        } else {
+            emptyList()
+        }
+        completedPaths.clear()
+        RecoveryExplorerReducer.clearActiveOrPausedItems(mutableState)
+        mutableState.update {
+            it.copy(
+                transferPhase = RecoveryTransferPhase.IDLE,
+                isTransferSheetOpen = false,
+                progress = RecoveryProgressUi(),
+                error = null
+            )
+        }
+        notifier.cancel()
+        return if (destUri != null && itemsToClean.isNotEmpty()) {
+            CancelCleanupRequest(destinationTreeUri = destUri, items = itemsToClean)
+        } else {
+            null
+        }
+    }
+
+    fun seedBatch(
+        mutableState: MutableStateFlow<FileRecoveryUiState>,
+        notifier: RecoveryTransferNotifier,
+        tracker: BatchProgressTracker
+    ) {
+        mutableState.update {
+            it.copy(
+                progress = RecoveryProgressUi(
+                    completedFiles = tracker.completedFiles,
+                    totalFiles = tracker.totalFiles,
+                    verifiedFiles = tracker.verifiedFiles,
+                    overallBytesTransferred = tracker.maxOverallBytes,
+                    overallTotalBytes = tracker.totalBytes
+                )
+            )
+        }
+        notifier.showOngoing(tracker.completedFiles, tracker.totalFiles, tracker.currentPercent())
+    }
+
+    fun emitFileStart(
+        mutableState: MutableStateFlow<FileRecoveryUiState>,
+        target: RecoverableFileItem,
+        tracker: BatchProgressTracker
+    ) {
+        RecoveryExplorerReducer.updateItemStatus(
+            mutableState,
+            target.remotePath,
+            FileItemTransferStatus.InProgress(0L, tracker.activeFileTotalBytes)
+        )
+        mutableState.update { s ->
+            s.copy(
+                progress = s.progress.copy(
+                    activeFileName = target.name,
+                    activeFileBytes = 0L,
+                    activeFileTotalBytes = tracker.activeFileTotalBytes
+                )
+            )
+        }
+    }
+
+    fun emitChunk(
+        mutableState: MutableStateFlow<FileRecoveryUiState>,
+        notifier: RecoveryTransferNotifier,
+        target: RecoverableFileItem,
+        tracker: BatchProgressTracker,
+        emit: ProgressEmit
+    ) {
+        RecoveryExplorerReducer.updateItemStatus(
+            mutableState,
+            target.remotePath,
+            FileItemTransferStatus.InProgress(emit.clampedFileBytes, emit.fileTotalBytes)
+        )
+        mutableState.update { s ->
+            s.copy(
+                progress = s.progress.copy(
+                    activeFileName = target.name,
+                    activeFileBytes = emit.clampedFileBytes,
+                    activeFileTotalBytes = emit.fileTotalBytes,
+                    overallBytesTransferred = emit.overallBytes,
+                    bytesPerSecond = emit.bytesPerSecond,
+                    estimatedSecondsRemaining = emit.estimatedSecondsRemaining
+                )
+            )
+        }
+        notifier.showOngoing(tracker.completedFiles, tracker.totalFiles, tracker.currentPercent())
+    }
+
+    fun emitFileDone(
+        mutableState: MutableStateFlow<FileRecoveryUiState>,
+        notifier: RecoveryTransferNotifier,
+        tracker: BatchProgressTracker,
+        target: RecoverableFileItem,
+        verified: Boolean
+    ) {
+        val emit = tracker.completeFile(target, verified)
+        mutableState.update { s ->
+            s.copy(
+                progress = s.progress.copy(
+                    completedFiles = tracker.completedFiles,
+                    verifiedFiles = tracker.verifiedFiles,
+                    activeFileBytes = emit.clampedFileBytes,
+                    activeFileTotalBytes = emit.fileTotalBytes,
+                    overallBytesTransferred = emit.overallBytes,
+                    bytesPerSecond = emit.bytesPerSecond,
+                    estimatedSecondsRemaining = emit.estimatedSecondsRemaining
+                )
+            )
+        }
+        notifier.showOngoing(tracker.completedFiles, tracker.totalFiles, tracker.currentPercent())
+    }
+
+    fun finishBatch(
+        mutableState: MutableStateFlow<FileRecoveryUiState>,
+        notifier: RecoveryTransferNotifier,
+        recordDiagnosticEvent: (String, String, LogLevel) -> Unit,
+        tracker: BatchProgressTracker,
+        totalFiles: Int
+    ) {
+        val destLabel = mutableState.value.destinationLabel.orEmpty().ifBlank { DEFAULT_DEST_LABEL }
+        recordDiagnosticEvent(
+            "RECOVERY_COMPLETE",
+            "Recovered ${tracker.completedFiles}/$totalFiles file(s) " +
+                "(${tracker.verifiedFiles} verified)",
+            LogLevel.Info
+        )
+        mutableState.update { it.copy(transferPhase = RecoveryTransferPhase.COMPLETED) }
+        notifier.showCompleted(totalFiles, destLabel)
+    }
+
+    fun applyError(
+        mutableState: MutableStateFlow<FileRecoveryUiState>,
+        notifier: RecoveryTransferNotifier,
+        recordDiagnosticEvent: (String, String, LogLevel) -> Unit,
+        e: Throwable
+    ) {
+        val prog = mutableState.value.progress
+        val mapped = RecoveryErrorMapper.map(e)
+        recordDiagnosticEvent(
+            "RECOVERY_ERROR",
+            "Transfer failed at ${prog.completedFiles}/${prog.totalFiles}: " +
+                (mapped.details ?: "error"),
+            LogLevel.Error
+        )
+        RecoveryExplorerReducer.markActiveItems(mutableState, paused = false)
+        mutableState.update {
+            it.copy(transferPhase = RecoveryTransferPhase.ERROR, error = mapped)
+        }
+        notifier.showInterrupted(prog.completedFiles, prog.totalFiles)
+    }
+}
+
+private object RecoveryTargetResolver {
+    suspend fun resolve(
+        gateway: FileRecoveryGateway,
+        deviceId: String,
+        state: FileRecoveryUiState,
+        knownExplorerEntries: Map<String, ExplorerEntry>,
         explicitSingleItem: RecoverableFileItem?
     ): List<RecoverableFileItem> {
         if (explicitSingleItem != null) return listOf(explicitSingleItem)
@@ -90,13 +490,14 @@ internal class RecoveryTransferCoordinator(
             state.mode == RecoveryMode.MEDIA && state.openAlbumPath != null ->
                 state.albumItems.filter { it.isSelected }.map { it.item }
 
-            state.mode == RecoveryMode.MEDIA -> resolveSelectedMediaFolders(deviceId, state)
+            state.mode == RecoveryMode.MEDIA -> resolveMediaFolders(gateway, deviceId, state)
 
-            else -> resolveSelectedExplorerTargets(deviceId, state)
+            else -> resolveExplorerTargets(gateway, deviceId, state, knownExplorerEntries)
         }
     }
 
-    private suspend fun resolveSelectedMediaFolders(
+    private suspend fun resolveMediaFolders(
+        gateway: FileRecoveryGateway,
         deviceId: String,
         state: FileRecoveryUiState
     ): List<RecoverableFileItem> {
@@ -111,9 +512,11 @@ internal class RecoveryTransferCoordinator(
         return out.distinctBy { it.remotePath }
     }
 
-    private suspend fun resolveSelectedExplorerTargets(
+    private suspend fun resolveExplorerTargets(
+        gateway: FileRecoveryGateway,
         deviceId: String,
-        state: FileRecoveryUiState
+        state: FileRecoveryUiState,
+        knownExplorerEntries: Map<String, ExplorerEntry>
     ): List<RecoverableFileItem> {
         val out = ArrayList<RecoverableFileItem>()
         for (path in state.selectedExplorerPaths) {
@@ -128,162 +531,135 @@ internal class RecoveryTransferCoordinator(
         }
         return out.distinctBy { it.remotePath }
     }
+}
 
-    private suspend fun executeBatch(
-        deviceId: String,
-        allTargets: List<RecoverableFileItem>,
-        remaining: List<RecoverableFileItem>,
-        destUri: String
-    ) {
-        val totalFiles = allTargets.size
-        val totalBytes = allTargets.sumOf { it.sizeBytes }
-        var completedBytesBefore = allTargets
-            .filter { it.remotePath in completedPaths }
-            .sumOf { it.sizeBytes }
-        val priorCompletedBytes = completedBytesBefore
-        var completedFiles = totalFiles - remaining.size
-        var verifiedFiles = completedFiles
-        seedInitialBatchProgress(completedFiles, totalFiles, completedBytesBefore, totalBytes)
+private data class ProgressEmit(
+    val clampedFileBytes: Long,
+    val fileTotalBytes: Long,
+    val overallBytes: Long,
+    val bytesPerSecond: Long,
+    val estimatedSecondsRemaining: Long?
+)
 
-        val batchStartMs = nowMs()
-        for (target in remaining) {
-            val verified = transferSingleFile(
-                deviceId = deviceId,
-                target = target,
-                destUri = destUri,
-                completedBytesBefore = completedBytesBefore,
-                totalBytes = totalBytes,
-                batchStartMs = batchStartMs
-            )
-            completedPaths += target.remotePath
-            completedBytesBefore += target.sizeBytes
-            completedFiles += 1
-            if (verified) verifiedFiles += 1
-            val elapsedMs = (nowMs() - batchStartMs).coerceAtLeast(1L)
-            val speed = ((completedBytesBefore - priorCompletedBytes) * MILLIS_PER_SEC) / elapsedMs
-            updateBatchProgress(
-                completedFiles = completedFiles,
-                verifiedFiles = verifiedFiles,
-                completedBytes = completedBytesBefore,
-                remainingBytes = totalBytes - completedBytesBefore,
-                speed = speed
-            )
-        }
-        recordDiagnosticEvent(
-            "RECOVERY_COMPLETE",
-            "Recovered $completedFiles/$totalFiles file(s) ($verifiedFiles verified)",
-            LogLevel.Info
+private class BatchProgressTracker(
+    val totalFiles: Int,
+    val totalBytes: Long,
+    private val priorCompletedBytes: Long,
+    private val nowMs: () -> Long,
+    initialCompletedFiles: Int
+) {
+    private val batchStartMs: Long = nowMs()
+    private var lastSampleMs: Long = batchStartMs
+    private var lastSampleSessionBytes: Long = 0L
+    private var lastEmitMs: Long = Long.MIN_VALUE
+    private var smoothedBps: Double = 0.0
+    private var hasSpeedSample: Boolean = false
+
+    var completedFiles: Int = initialCompletedFiles
+        private set
+    var verifiedFiles: Int = initialCompletedFiles
+        private set
+    var completedBytesBefore: Long = priorCompletedBytes
+        private set
+    var maxOverallBytes: Long = priorCompletedBytes.coerceAtMost(totalBytes)
+        private set
+    var activeRemotePath: String? = null
+        private set
+    var activeFileBytes: Long = 0L
+        private set
+    var activeFileTotalBytes: Long = 0L
+        private set
+
+    fun startFile(target: RecoverableFileItem) {
+        activeRemotePath = target.remotePath
+        activeFileBytes = 0L
+        activeFileTotalBytes = target.sizeBytes.coerceAtLeast(0L)
+    }
+
+    fun onFileChunk(done: Long, targetSizeBytes: Long): ProgressEmit? {
+        val cap = targetSizeBytes.coerceAtLeast(0L)
+        val clamped = done.coerceIn(0L, cap)
+        val rawOverall = (completedBytesBefore + clamped).coerceAtMost(totalBytes)
+        val overall = maxOf(maxOverallBytes, rawOverall).coerceAtMost(totalBytes)
+        maxOverallBytes = overall
+        activeFileBytes = clamped
+        activeFileTotalBytes = cap
+
+        val now = nowMs()
+        val isCompleteBytes = totalBytes > 0L && overall >= totalBytes
+        val shouldEmit = lastEmitMs == Long.MIN_VALUE ||
+            (now - lastEmitMs) >= PROGRESS_THROTTLE_MS ||
+            isCompleteBytes
+        if (!shouldEmit) return null
+
+        lastEmitMs = now
+        val speed = updateEwmaSpeed(overall, now)
+        val eta = computeEtaSeconds((totalBytes - overall).coerceAtLeast(0L), speed)
+        return ProgressEmit(
+            clampedFileBytes = clamped,
+            fileTotalBytes = cap,
+            overallBytes = overall,
+            bytesPerSecond = speed,
+            estimatedSecondsRemaining = eta
         )
-        mutableState.update { it.copy(transferPhase = RecoveryTransferPhase.COMPLETED) }
     }
 
-    private fun seedInitialBatchProgress(
-        completedFiles: Int,
-        totalFiles: Int,
-        completedBytes: Long,
-        totalBytes: Long
-    ) {
-        mutableState.update {
-            it.copy(
-                progress = RecoveryProgressUi(
-                    completedFiles = completedFiles,
-                    totalFiles = totalFiles,
-                    verifiedFiles = completedFiles,
-                    overallBytesTransferred = completedBytes,
-                    overallTotalBytes = totalBytes
-                )
-            )
-        }
-    }
+    fun completeFile(target: RecoverableFileItem, verified: Boolean): ProgressEmit {
+        val size = target.sizeBytes.coerceAtLeast(0L)
+        completedBytesBefore = (completedBytesBefore + size).coerceAtMost(totalBytes)
+        maxOverallBytes = maxOf(maxOverallBytes, completedBytesBefore).coerceAtMost(totalBytes)
+        completedFiles += 1
+        if (verified) verifiedFiles += 1
+        activeRemotePath = null
+        activeFileBytes = size
+        activeFileTotalBytes = size
 
-    private fun updateBatchProgress(
-        completedFiles: Int,
-        verifiedFiles: Int,
-        completedBytes: Long,
-        remainingBytes: Long,
-        speed: Long
-    ) {
-        val eta = computeEtaSeconds(remainingBytes, speed)
-        mutableState.update { s ->
-            s.copy(
-                progress = s.progress.copy(
-                    completedFiles = completedFiles,
-                    verifiedFiles = verifiedFiles,
-                    overallBytesTransferred = completedBytes,
-                    bytesPerSecond = speed,
-                    estimatedSecondsRemaining = eta
-                )
-            )
-        }
-    }
-
-    private suspend fun transferSingleFile(
-        deviceId: String,
-        target: RecoverableFileItem,
-        destUri: String,
-        completedBytesBefore: Long,
-        totalBytes: Long,
-        batchStartMs: Long
-    ): Boolean {
-        RecoveryExplorerReducer.updateItemStatus(
-            mutableState,
-            target.remotePath,
-            FileItemTransferStatus.InProgress(0L, target.sizeBytes)
+        val now = nowMs()
+        lastEmitMs = now
+        val speed = updateEwmaSpeed(maxOverallBytes, now)
+        val eta = computeEtaSeconds((totalBytes - maxOverallBytes).coerceAtLeast(0L), speed)
+        return ProgressEmit(
+            clampedFileBytes = size,
+            fileTotalBytes = size,
+            overallBytes = maxOverallBytes,
+            bytesPerSecond = speed,
+            estimatedSecondsRemaining = eta
         )
-        val result = gateway.pullFile(
-            deviceId = deviceId,
-            item = target,
-            destinationTreeUri = destUri
-        ) { done, fileTotal ->
-            val clamped = done.coerceIn(0L, fileTotal.coerceAtLeast(0L))
-            val overall = (completedBytesBefore + clamped).coerceAtMost(totalBytes)
-            val elapsedMs = (nowMs() - batchStartMs).coerceAtLeast(1L)
-            val speed = (overall * MILLIS_PER_SEC) / elapsedMs
-            val eta = computeEtaSeconds(totalBytes - overall, speed)
-            RecoveryExplorerReducer.updateItemStatus(
-                mutableState,
-                target.remotePath,
-                FileItemTransferStatus.InProgress(clamped, fileTotal)
-            )
-            mutableState.update { s ->
-                s.copy(
-                    progress = s.progress.copy(
-                        activeFileName = target.name,
-                        activeFileBytes = clamped,
-                        activeFileTotalBytes = fileTotal,
-                        overallBytesTransferred = overall,
-                        bytesPerSecond = speed,
-                        estimatedSecondsRemaining = eta
-                    )
-                )
+    }
+
+    fun currentPercent(): Int = if (totalBytes > 0L) {
+        ((maxOverallBytes.toDouble() / totalBytes.toDouble()) * PERCENT_MAX)
+            .toInt()
+            .coerceIn(0, PERCENT_MAX)
+    } else {
+        0
+    }
+
+    private fun updateEwmaSpeed(overall: Long, now: Long): Long {
+        val sessionBytes = (overall - priorCompletedBytes).coerceAtLeast(0L)
+        val deltaMs = now - lastSampleMs
+        if (deltaMs > 0L) {
+            val deltaBytes = (sessionBytes - lastSampleSessionBytes).coerceAtLeast(0L)
+            val instantBps = (deltaBytes.toDouble() * MILLIS_PER_SEC) / deltaMs.toDouble()
+            smoothedBps = if (!hasSpeedSample) {
+                hasSpeedSample = true
+                instantBps
+            } else {
+                EWMA_ALPHA * instantBps + (1.0 - EWMA_ALPHA) * smoothedBps
             }
+            lastSampleMs = now
+            lastSampleSessionBytes = sessionBytes
+        } else if (!hasSpeedSample) {
+            lastSampleSessionBytes = sessionBytes
         }
-        val verified = result.verificationStatus.name == "VERIFIED"
-        RecoveryExplorerReducer.updateItemStatus(
-            mutableState,
-            target.remotePath,
-            FileItemTransferStatus.Completed(sha256Verified = verified)
-        )
-        return verified
-    }
-
-    private fun onTransferFailed(e: Throwable) {
-        val prog = mutableState.value.progress
-        val mapped = RecoveryErrorMapper.map(e)
-        recordDiagnosticEvent(
-            "RECOVERY_ERROR",
-            "Transfer failed at ${prog.completedFiles}/${prog.totalFiles}: " +
-                (mapped.details ?: "error"),
-            LogLevel.Error
-        )
-        RecoveryExplorerReducer.markActiveItems(mutableState, paused = false)
-        mutableState.update {
-            it.copy(transferPhase = RecoveryTransferPhase.ERROR, error = mapped)
-        }
+        return smoothedBps.toLong().coerceAtLeast(0L)
     }
 
     private companion object {
         const val MILLIS_PER_SEC = 1_000L
+        const val PROGRESS_THROTTLE_MS = 400L
+        const val EWMA_ALPHA = 0.25
+        const val PERCENT_MAX = 100
     }
 }
 

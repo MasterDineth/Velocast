@@ -18,6 +18,16 @@
     <string name="notification_session_failed">Connection failed: %1$s</string>
     <string name="notification_action_disconnect">Disconnect</string>
     <string name="notification_action_retry_now">Retry now</string>
+    <string name="notification_channel_file_transfer_name">File transfers</string>
+    <string name="notification_channel_file_transfer_desc">Progress and status updates while recovering files</string>
+    <string name="notification_transfer_ongoing_title">Saving files…</string>
+    <string name="notification_transfer_ongoing_text">%1$d of %2$d items</string>
+    <string name="notification_transfer_completed_title">Files saved</string>
+    <string name="notification_transfer_completed_text">Saved %1$d items to %2$s</string>
+    <string name="notification_transfer_paused_title">Transfer paused</string>
+    <string name="notification_transfer_paused_text">%1$d of %2$d items saved so far. Tap to resume.</string>
+    <string name="notification_transfer_interrupted_title">Transfer interrupted</string>
+    <string name="notification_transfer_interrupted_text">Connection lost at %1$d of %2$d items. Tap to resume.</string>
 
     <!-- Bottom navigation tab label for saved old phones. -->
     <string name="nav_tab_devices">Devices</string>

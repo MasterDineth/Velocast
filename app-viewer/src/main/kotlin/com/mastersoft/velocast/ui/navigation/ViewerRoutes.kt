@@ -2,7 +2,9 @@ package com.mastersoft.velocast.ui.navigation
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import com.mastersoft.velocast.NoOpRecoveryTransferNotifier
 import com.mastersoft.velocast.R
+import com.mastersoft.velocast.RecoveryTransferNotifier
 import com.mastersoft.velocast.client.DeviceStore
 import com.mastersoft.velocast.designsystem.theme.VeloCastIcons
 import com.mastersoft.velocast.launcher.adb.AdbDirectoryUsage
@@ -105,6 +107,7 @@ data class ViewerAppDependencies(
     val settingsGateway: ViewerSettingsGateway,
     val diagnosticsGateway: ViewerDiagnosticsGateway,
     val fileRecoveryGateway: FileRecoveryGateway = NoOpFileRecoveryGateway,
+    val recoveryTransferNotifier: RecoveryTransferNotifier = NoOpRecoveryTransferNotifier,
     val appVersion: String = "2.0.0"
 )
 
