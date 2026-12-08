@@ -8,8 +8,8 @@ import com.mastersoft.velocast.launcher.adb.AdbClientException
 import com.mastersoft.velocast.ui.error.ErrorFixAction
 import com.mastersoft.velocast.ui.navigation.PairingOption
 import java.io.IOException
-import java.time.LocalDate
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -19,13 +19,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 
 /**
- * ViewModel for File & Photo Recovery (`S18A`): paired device switching, One-Tap Rescue Presets,
- * search/filter/sort, 3-column date-grouped gallery with 0-item initial selection, lazy thumbnails,
- * SAF `OpenDocumentTree` export, live byte speed/progress, pause/resume/cancel, and redacted errors.
+ * ViewModel for unified Material 3 Expressive File & Photo Recovery (`S18A`).
  */
 class FileRecoveryViewModel(
     deviceId: String = "",
@@ -33,9 +29,16 @@ class FileRecoveryViewModel(
     private val gateway: FileRecoveryGateway,
     private val copyDiagnosticsAction: () -> Unit = {},
     private val recordDiagnosticEvent: (String, String, LogLevel) -> Unit = { _, _, _ -> },
-    private val nowMs: () -> Long = System::currentTimeMillis,
-    private val todayProvider: () -> LocalDate = { LocalDate.now() }
+    nowMs: () -> Long = System::currentTimeMillis
 ) : ViewModel() {
+    internal sealed interface PendingDestinationAction {
+        data object StartBatchCopy : PendingDestinationAction
+        data class SaveSingleFile(val item: RecoverableFileItem) : PendingDestinationAction
+        data class Backup(val kind: DeviceDataBackupKind) : PendingDestinationAction
+    }
+
+    internal enum class LastScanKind { NONE, MEDIA, EXPLORER, TRANSFER }
+
     private val initialDest = gateway.readSavedDestination()
     private val mutableState = MutableStateFlow(
         FileRecoveryUiState(
@@ -50,6 +53,7 @@ class FileRecoveryViewModel(
     private val eventChannel = Channel<FileRecoveryEvent>(Channel.BUFFERED)
     val events: Flow<FileRecoveryEvent> = eventChannel.receiveAsFlow()
 
+    private val knownExplorerEntries = LinkedHashMap<String, ExplorerEntry>()
     private val thumbCoordinator = ThumbnailFetchCoordinator(
         deviceIdProvider = { mutableState.value.deviceId },
         gateway = gateway,
@@ -57,91 +61,130 @@ class FileRecoveryViewModel(
             mutableState.value.transferPhase == RecoveryTransferPhase.TRANSFERRING
         },
         onThumbnailReady = { path, bytes ->
-            RecoveryStateReducer.applyThumbnail(mutableState, path, bytes, todayProvider())
+            RecoveryMediaReducer.applyThumbnail(mutableState, path, bytes)
         }
     )
-
     private val transferCoordinator = RecoveryTransferCoordinator(
         deviceIdProvider = { mutableState.value.deviceId },
         gateway = gateway,
         mutableState = mutableState,
+        knownExplorerEntries = knownExplorerEntries,
         recordDiagnosticEvent = recordDiagnosticEvent,
-        nowMs = nowMs,
-        todayProvider = todayProvider
+        nowMs = nowMs
+    )
+    private val opsRunner = RecoveryOperationsRunner(
+        scope = viewModelScope,
+        gateway = gateway,
+        mutableState = mutableState,
+        knownExplorerEntries = knownExplorerEntries,
+        thumbCoordinator = thumbCoordinator,
+        recordDiagnosticEvent = recordDiagnosticEvent
     )
 
-    private var scanJob: Job? = null
     private var transferJob: Job? = null
-    private var startAfterDestinationPicked = false
-    private var lastFailedOpWasScan = false
+    private var pendingDestAction: PendingDestinationAction? = null
 
     init {
-        RecoveryStateReducer.syncDevices(mutableState, deviceStore.list(), deviceId)
+        RecoveryMediaReducer.syncDevices(mutableState, deviceStore.list(), deviceId)
         viewModelScope.launch {
             deviceStore.devices.collect { devices ->
-                RecoveryStateReducer.syncDevices(mutableState, devices, deviceId)
+                RecoveryMediaReducer.syncDevices(mutableState, devices, deviceId)
             }
         }
     }
 
     fun onAction(action: FileRecoveryAction) {
-        if (!dispatchFilterOrSelectionAction(
-                mutableState,
-                todayProvider(),
-                action,
-                ::startPresetScan
-            )
-        ) {
-            handleTransferOrDeviceAction(action)
-        }
+        if (dispatchSyncRecoveryAction(mutableState, action)) return
+        if (handleNavigationOrDeviceAction(action)) return
+        handleTransferOrDestAction(action)
     }
 
-    private fun handleTransferOrDeviceAction(action: FileRecoveryAction) {
+    fun onThumbnailRequested(remotePath: String) {
+        val state = mutableState.value
+        val folderCover = state.mediaFolders.firstOrNull {
+            it.summary.coverItem.remotePath == remotePath
+        }
+        val albumItem = state.albumItems.firstOrNull { it.item.remotePath == remotePath }
+        val item = when {
+            albumItem != null && albumItem.thumbnail == null -> albumItem.item
+
+            folderCover != null && folderCover.coverThumbnail == null ->
+                folderCover.summary.coverItem
+
+            else -> null
+        } ?: return
+        viewModelScope.launch { thumbCoordinator.request(item) }
+    }
+
+    private fun handleNavigationOrDeviceAction(action: FileRecoveryAction): Boolean {
+        var handled = true
         when (action) {
-            FileRecoveryAction.OpenDevicePicker ->
-                mutableState.update { it.copy(isDevicePickerOpen = true) }
-
-            FileRecoveryAction.DismissDevicePicker ->
-                mutableState.update { it.copy(isDevicePickerOpen = false) }
-
             is FileRecoveryAction.SelectDevice -> switchDevice(action.deviceId)
 
+            is FileRecoveryAction.SetMode -> switchMode(action.mode)
+
+            FileRecoveryAction.LoadFiles -> opsRunner.scanMediaFolders()
+
+            FileRecoveryAction.Refresh -> opsRunner.refreshActiveMode()
+
+            is FileRecoveryAction.OpenAlbum -> opsRunner.openAlbum(action.folderRemotePath)
+
+            is FileRecoveryAction.OpenLightbox -> opsRunner.openLightbox(action.item)
+
+            FileRecoveryAction.DismissLightbox -> opsRunner.cancelLightbox()
+
+            is FileRecoveryAction.OpenExplorerDir ->
+                opsRunner.loadExplorerDirectory(action.remotePath)
+
+            FileRecoveryAction.NavigateExplorerUp ->
+                explorerParentPath(mutableState.value.explorerPath)?.let(
+                    opsRunner::loadExplorerDirectory
+                )
+
+            else -> handled = false
+        }
+        return handled
+    }
+
+    private fun handleTransferOrDestAction(action: FileRecoveryAction) {
+        when (action) {
+            is FileRecoveryAction.SaveSingleFile ->
+                startOrPickDestination(PendingDestinationAction.SaveSingleFile(action.item))
+
+            is FileRecoveryAction.StartDeviceBackup ->
+                startOrPickDestination(PendingDestinationAction.Backup(action.kind))
+
             FileRecoveryAction.ChooseDestination -> {
-                startAfterDestinationPicked = false
+                pendingDestAction = null
                 eventChannel.trySend(FileRecoveryEvent.LaunchOpenDocumentTree)
             }
 
-            is FileRecoveryAction.DestinationSelected -> onDestinationPicked(
-                action.treeUri,
-                action.displayName
-            )
+            is FileRecoveryAction.DestinationSelected -> {
+                gateway.saveDestination(action.treeUri, action.displayName)
+                mutableState.update {
+                    it.copy(
+                        destinationTreeUri = action.treeUri,
+                        destinationLabel = action.displayName
+                    )
+                }
+                val pending = pendingDestAction
+                pendingDestAction = null
+                if (pending != null) runDestinationAction(pending)
+            }
 
-            FileRecoveryAction.StartRecovery -> startOrPickDestination(resume = false)
+            FileRecoveryAction.StartCopy ->
+                startOrPickDestination(PendingDestinationAction.StartBatchCopy)
 
             FileRecoveryAction.PauseRecovery -> pauseOrCancelTransfer(keepSheetOpen = true)
 
             FileRecoveryAction.CancelRecovery -> pauseOrCancelTransfer(keepSheetOpen = false)
 
-            FileRecoveryAction.ResumeRecovery -> startOrPickDestination(resume = true)
-
-            FileRecoveryAction.OpenTransferSheet ->
-                mutableState.update { it.copy(isTransferSheetOpen = true) }
-
-            FileRecoveryAction.DismissTransferSheet ->
-                mutableState.update { it.copy(isTransferSheetOpen = false) }
+            FileRecoveryAction.ResumeRecovery -> launchTransfer(resumeOnly = true)
 
             is FileRecoveryAction.ErrorFix -> handleErrorFix(action.action)
 
             else -> Unit
         }
-    }
-
-    fun onThumbnailRequested(remotePath: String) {
-        val itemUi = mutableState.value.items.firstOrNull {
-            it.item.remotePath == remotePath
-        } ?: return
-        if (itemUi.thumbnail != null) return
-        viewModelScope.launch { thumbCoordinator.request(itemUi.item) }
     }
 
     private fun switchDevice(targetDeviceId: String) {
@@ -151,97 +194,71 @@ class FileRecoveryViewModel(
             mutableState.update { it.copy(isDevicePickerOpen = false) }
             return
         }
-        scanJob?.cancel()
+        opsRunner.cancelAll()
         thumbCoordinator.clear()
-        val activePreset = state.activePreset
-        RecoveryStateReducer.selectDevice(mutableState, deviceStore.list(), targetDeviceId)
-        if (activePreset != null) {
-            startPresetScan(activePreset)
+        transferCoordinator.clearSession()
+        knownExplorerEntries.clear()
+        RecoveryMediaReducer.selectDevice(mutableState, deviceStore.list(), targetDeviceId)
+        if (state.mode == RecoveryMode.ADVANCED) {
+            opsRunner.loadExplorerDirectory(FileRecoveryUiState.DEFAULT_EXPLORER_ROOT)
+        } else if (state.hasLoadedMedia) {
+            opsRunner.scanMediaFolders()
         }
     }
 
-    private fun startPresetScan(preset: RescuePreset) {
-        val targetDeviceId = mutableState.value.deviceId
-        scanJob?.cancel()
-        thumbCoordinator.clear()
-        RecoveryStateReducer.beginScan(mutableState, preset)
-        scanJob = viewModelScope.launch {
-            try {
-                val discovered = gateway.scanPreset(targetDeviceId, preset)
-                RecoveryStateReducer.finishScan(
-                    mutableState = mutableState,
-                    preset = preset,
-                    discovered = discovered,
-                    today = todayProvider()
-                )
-                recordDiagnosticEvent(
-                    "RECOVERY_SCAN",
-                    "Preset ${preset.name} found ${discovered.size} file(s)",
-                    LogLevel.Info
-                )
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: AdbClientException) {
-                onScanFailed(e)
-            } catch (e: IOException) {
-                onScanFailed(e)
-            } catch (e: SecurityException) {
-                onScanFailed(e)
-            } catch (e: IllegalStateException) {
-                onScanFailed(e)
-            }
-        }
-    }
-
-    private fun onScanFailed(e: Throwable) {
-        lastFailedOpWasScan = true
-        val mapped = RecoveryErrorMapper.map(e)
-        recordDiagnosticEvent(
-            "RECOVERY_ERROR",
-            "Scan failed: ${mapped.details ?: "error"}",
-            LogLevel.Error
-        )
+    private fun switchMode(mode: RecoveryMode) {
+        val current = mutableState.value
         mutableState.update {
             it.copy(
-                isScanning = false,
-                transferPhase = RecoveryTransferPhase.ERROR,
-                error = mapped
+                mode = mode,
+                openAlbumPath = if (mode == RecoveryMode.ADVANCED) null else it.openAlbumPath,
+                error = null
             )
         }
-    }
-
-    private fun onDestinationPicked(treeUri: String, displayName: String) {
-        gateway.saveDestination(treeUri, displayName)
-        mutableState.update {
-            it.copy(destinationTreeUri = treeUri, destinationLabel = displayName)
-        }
-        if (startAfterDestinationPicked) {
-            startAfterDestinationPicked = false
-            launchTransfer(resumeOnly = false)
+        if (mode == RecoveryMode.ADVANCED && !current.hasLoadedExplorer &&
+            current.deviceId.isNotBlank()
+        ) {
+            opsRunner.loadExplorerDirectory(current.explorerPath)
         }
     }
 
-    private fun startOrPickDestination(resume: Boolean) {
+    private fun startOrPickDestination(action: PendingDestinationAction) {
         if (mutableState.value.destinationTreeUri.isNullOrBlank()) {
-            startAfterDestinationPicked = true
+            pendingDestAction = action
             eventChannel.trySend(FileRecoveryEvent.LaunchOpenDocumentTree)
-            return
+        } else {
+            runDestinationAction(action)
         }
-        launchTransfer(resumeOnly = resume)
     }
 
-    private fun launchTransfer(resumeOnly: Boolean) {
+    private fun runDestinationAction(action: PendingDestinationAction) {
+        when (action) {
+            PendingDestinationAction.StartBatchCopy -> launchTransfer(resumeOnly = false)
+
+            is PendingDestinationAction.SaveSingleFile -> {
+                mutableState.update { it.copy(lightbox = null) }
+                launchTransfer(resumeOnly = false, explicitSingleItem = action.item)
+            }
+
+            is PendingDestinationAction.Backup -> opsRunner.runDeviceBackup(action.kind)
+        }
+    }
+
+    private fun launchTransfer(
+        resumeOnly: Boolean,
+        explicitSingleItem: RecoverableFileItem? = null
+    ) {
         transferJob?.cancel()
-        lastFailedOpWasScan = false
+        opsRunner.lastFailedOp = LastScanKind.TRANSFER
         transferJob = viewModelScope.launch {
-            transferCoordinator.runTransfer(resumeOnly)
+            transferCoordinator.runTransfer(resumeOnly, explicitSingleItem)
         }
     }
 
     private fun pauseOrCancelTransfer(keepSheetOpen: Boolean) {
         transferJob?.cancel()
         transferJob = null
-        RecoveryStateReducer.markActiveItems(mutableState, paused = true, today = todayProvider())
+        RecoveryExplorerReducer.markActiveItems(mutableState, paused = true)
         mutableState.update {
             it.copy(
                 transferPhase = RecoveryTransferPhase.PAUSED,
@@ -252,10 +269,16 @@ class FileRecoveryViewModel(
 
     private fun handleErrorFix(action: ErrorFixAction) {
         when (action) {
-            ErrorFixAction.Retry -> if (lastFailedOpWasScan) {
-                mutableState.value.activePreset?.let(::startPresetScan)
-            } else {
-                startOrPickDestination(resume = true)
+            ErrorFixAction.Retry -> when (opsRunner.lastFailedOp) {
+                LastScanKind.MEDIA -> opsRunner.scanMediaFolders()
+
+                LastScanKind.EXPLORER ->
+                    opsRunner.loadExplorerDirectory(mutableState.value.explorerPath)
+
+                LastScanKind.TRANSFER ->
+                    startOrPickDestination(PendingDestinationAction.StartBatchCopy)
+
+                LastScanKind.NONE -> mutableState.update { it.copy(error = null) }
             }
 
             ErrorFixAction.ConnectUsb ->
@@ -277,216 +300,252 @@ class FileRecoveryViewModel(
     }
 }
 
-private class RecoveryTransferCoordinator(
-    private val deviceIdProvider: () -> String,
+private class RecoveryOperationsRunner(
+    private val scope: CoroutineScope,
     private val gateway: FileRecoveryGateway,
     private val mutableState: MutableStateFlow<FileRecoveryUiState>,
-    private val recordDiagnosticEvent: (String, String, LogLevel) -> Unit,
-    private val nowMs: () -> Long,
-    private val todayProvider: () -> LocalDate
+    private val knownExplorerEntries: MutableMap<String, ExplorerEntry>,
+    private val thumbCoordinator: ThumbnailFetchCoordinator,
+    private val recordDiagnosticEvent: (String, String, LogLevel) -> Unit
 ) {
-    suspend fun runTransfer(resumeOnly: Boolean) {
-        val state = mutableState.value
-        val destUri = state.destinationTreeUri ?: return
-        val targets = state.items.filter { itemUi ->
-            itemUi.isSelected &&
-                (!resumeOnly || itemUi.transferStatus !is FileItemTransferStatus.Completed)
-        }
-        if (targets.isEmpty()) return
+    private val dirSizeCoordinator = DirectorySizeCoordinator(gateway, mutableState)
+    private var scanJob: Job? = null
+    private var explorerJob: Job? = null
+    private var directorySizeJob: Job? = null
+    private var lightboxJob: Job? = null
+    private var backupJob: Job? = null
 
-        mutableState.update {
-            it.copy(
-                transferPhase = RecoveryTransferPhase.TRANSFERRING,
-                isTransferSheetOpen = true,
-                error = null,
-                progress = RecoveryProgressUi(
-                    totalFiles = targets.size,
-                    overallTotalBytes = targets.sumOf { t -> t.item.sizeBytes }
-                )
-            )
-        }
+    var lastFailedOp = FileRecoveryViewModel.LastScanKind.NONE
 
-        try {
-            executeBatch(deviceIdProvider(), targets, destUri)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: AdbClientException) {
-            onTransferFailed(e)
-        } catch (e: IOException) {
-            onTransferFailed(e)
-        } catch (e: SecurityException) {
-            onTransferFailed(e)
-        } catch (e: IllegalStateException) {
-            onTransferFailed(e)
+    fun cancelAll() {
+        scanJob?.cancel()
+        explorerJob?.cancel()
+        directorySizeJob?.cancel()
+        lightboxJob?.cancel()
+        backupJob?.cancel()
+    }
+
+    fun cancelLightbox() {
+        lightboxJob?.cancel()
+        mutableState.update { it.copy(lightbox = null) }
+    }
+
+    fun refreshActiveMode() {
+        if (mutableState.value.mode == RecoveryMode.ADVANCED) {
+            loadExplorerDirectory(mutableState.value.explorerPath)
+        } else {
+            scanMediaFolders()
         }
     }
 
-    private suspend fun executeBatch(
-        deviceId: String,
-        targets: List<RecoverableItemUi>,
-        destUri: String
-    ) {
-        val totalFiles = targets.size
-        val totalBytes = targets.sumOf { it.item.sizeBytes }
-        val batchStartMs = nowMs()
-        var completedBytesBefore = 0L
-        var completedFiles = 0
-        var verifiedFiles = 0
-        for (target in targets) {
-            val verified = transferSingleFile(
-                deviceId = deviceId,
-                target = target.item,
-                destUri = destUri,
-                completedBytesBefore = completedBytesBefore,
-                totalBytes = totalBytes,
-                batchStartMs = batchStartMs
-            )
-            completedBytesBefore += target.item.sizeBytes
-            completedFiles += 1
-            if (verified) verifiedFiles += 1
-            val elapsedMs = (nowMs() - batchStartMs).coerceAtLeast(1L)
-            val speed = (completedBytesBefore * MILLIS_PER_SEC) / elapsedMs
-            mutableState.update { s ->
-                s.copy(
-                    progress = s.progress.copy(
-                        completedFiles = completedFiles,
-                        verifiedFiles = verifiedFiles,
-                        overallBytesTransferred = completedBytesBefore,
-                        bytesPerSecond = speed
-                    )
+    fun scanMediaFolders() {
+        val targetDeviceId = mutableState.value.deviceId
+        if (targetDeviceId.isBlank()) return
+        scanJob?.cancel()
+        thumbCoordinator.clear()
+        RecoveryMediaReducer.beginMediaScan(mutableState)
+        scanJob = scope.launch {
+            try {
+                val folders = gateway.scanMediaFolders(targetDeviceId)
+                RecoveryMediaReducer.finishMediaScan(mutableState, folders)
+                recordDiagnosticEvent(
+                    "RECOVERY_SCAN",
+                    "Discovered ${folders.size} media folder(s)",
+                    LogLevel.Info
                 )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: AdbClientException) {
+                onOpFailed(FileRecoveryViewModel.LastScanKind.MEDIA, e)
+            } catch (e: IOException) {
+                onOpFailed(FileRecoveryViewModel.LastScanKind.MEDIA, e)
+            } catch (e: SecurityException) {
+                onOpFailed(FileRecoveryViewModel.LastScanKind.MEDIA, e)
+            } catch (e: IllegalStateException) {
+                onOpFailed(FileRecoveryViewModel.LastScanKind.MEDIA, e)
             }
         }
-        recordDiagnosticEvent(
-            "RECOVERY_COMPLETE",
-            "Recovered $completedFiles/$totalFiles file(s) ($verifiedFiles verified)",
-            LogLevel.Info
-        )
-        mutableState.update { it.copy(transferPhase = RecoveryTransferPhase.COMPLETED) }
     }
 
-    private fun onTransferFailed(e: Throwable) {
-        val prog = mutableState.value.progress
+    fun openAlbum(folderRemotePath: String) {
+        val state = mutableState.value
+        val folder = state.mediaFolders.firstOrNull {
+            it.summary.remotePath == folderRemotePath
+        }?.summary
+        if (folder != null) {
+            if (folder.items.isNotEmpty()) {
+                RecoveryMediaReducer.openAlbum(mutableState, folder, folder.items)
+            } else {
+                fetchAndOpenAlbum(state.deviceId, folder)
+            }
+        }
+    }
+
+    private fun fetchAndOpenAlbum(targetDeviceId: String, folder: MediaFolderSummary) {
+        scanJob?.cancel()
+        scanJob = scope.launch {
+            try {
+                val items = gateway.listFolderFilesRecursive(targetDeviceId, folder.remotePath)
+                    .filter {
+                        it.mediaKind == RecoverableMediaKind.IMAGE ||
+                            it.mediaKind == RecoverableMediaKind.VIDEO
+                    }
+                RecoveryMediaReducer.openAlbum(mutableState, folder, items)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: AdbClientException) {
+                onOpFailed(FileRecoveryViewModel.LastScanKind.MEDIA, e)
+            } catch (e: IOException) {
+                onOpFailed(FileRecoveryViewModel.LastScanKind.MEDIA, e)
+            }
+        }
+    }
+
+    fun openLightbox(item: RecoverableFileItem) {
+        val fallback = mutableState.value.albumItems.firstOrNull {
+            it.item.remotePath == item.remotePath
+        }?.thumbnail
+        mutableState.update {
+            it.copy(
+                lightbox = LightboxPreviewUi(
+                    item = item,
+                    fallbackThumbnail = fallback,
+                    previewBytes = null,
+                    isLoading = true
+                )
+            )
+        }
+        val targetDeviceId = mutableState.value.deviceId
+        lightboxJob?.cancel()
+        lightboxJob = scope.launch {
+            val highRes = runCatching { gateway.fetchFullPreview(targetDeviceId, item) }.getOrNull()
+            mutableState.update { s ->
+                val current = s.lightbox
+                if (current != null && current.item.remotePath == item.remotePath) {
+                    val wrapped = highRes?.takeIf { it.isNotEmpty() }?.let(::ThumbnailBytes)
+                    s.copy(lightbox = current.copy(previewBytes = wrapped, isLoading = false))
+                } else {
+                    s
+                }
+            }
+        }
+    }
+
+    fun loadExplorerDirectory(targetPath: String) {
+        val targetDeviceId = mutableState.value.deviceId
+        if (targetDeviceId.isBlank()) return
+        explorerJob?.cancel()
+        directorySizeJob?.cancel()
+        RecoveryExplorerReducer.beginExplorerLoad(mutableState, targetPath)
+        explorerJob = scope.launch {
+            try {
+                val entries = gateway.listDirectory(targetDeviceId, targetPath)
+                entries.forEach { knownExplorerEntries[it.remotePath] = it }
+                RecoveryExplorerReducer.finishExplorerLoad(mutableState, targetPath, entries)
+                val dirs = entries.filter { it.isDirectory }
+                if (dirs.isNotEmpty()) {
+                    directorySizeJob = dirSizeCoordinator.launchMeasure(
+                        scope = scope,
+                        deviceId = targetDeviceId,
+                        dirPath = targetPath,
+                        directories = dirs
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: AdbClientException) {
+                onOpFailed(FileRecoveryViewModel.LastScanKind.EXPLORER, e)
+            } catch (e: IOException) {
+                onOpFailed(FileRecoveryViewModel.LastScanKind.EXPLORER, e)
+            } catch (e: SecurityException) {
+                onOpFailed(FileRecoveryViewModel.LastScanKind.EXPLORER, e)
+            } catch (e: IllegalStateException) {
+                onOpFailed(FileRecoveryViewModel.LastScanKind.EXPLORER, e)
+            }
+        }
+    }
+
+    fun runDeviceBackup(kind: DeviceDataBackupKind) {
+        val state = mutableState.value
+        val destUri = state.destinationTreeUri
+        val targetDeviceId = state.deviceId
+        if (destUri != null && targetDeviceId.isNotBlank()) {
+            setBackupStatus(mutableState, kind, DeviceBackupStatusUi.Running)
+            mutableState.update { it.copy(backupBannerKind = null, error = null) }
+            backupJob?.cancel()
+            backupJob = scope.launch {
+                executeBackup(targetDeviceId, kind, destUri)
+            }
+        }
+    }
+
+    private suspend fun executeBackup(
+        targetDeviceId: String,
+        kind: DeviceDataBackupKind,
+        destUri: String
+    ) {
+        try {
+            val res = gateway.exportDeviceBackup(targetDeviceId, kind, destUri)
+            setBackupStatus(mutableState, kind, DeviceBackupStatusUi.Completed(res))
+            if (res.partialRestricted) {
+                mutableState.update { it.copy(backupBannerKind = kind) }
+            }
+            recordDiagnosticEvent(
+                "RECOVERY_BACKUP",
+                "Backup ${kind.name} exported ${res.primaryCount} primary item(s)",
+                LogLevel.Info
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: DeviceDataBackupRestrictedException) {
+            setBackupStatus(mutableState, kind, DeviceBackupStatusUi.Restricted)
+            mutableState.update { it.copy(backupBannerKind = kind) }
+            recordDiagnosticEvent(
+                "RECOVERY_BACKUP",
+                "Backup ${kind.name} restricted by device firmware",
+                LogLevel.Warning
+            )
+        } catch (e: AdbClientException) {
+            setBackupStatus(mutableState, kind, DeviceBackupStatusUi.Failed)
+            onOpFailed(FileRecoveryViewModel.LastScanKind.NONE, e)
+        } catch (e: IOException) {
+            setBackupStatus(mutableState, kind, DeviceBackupStatusUi.Failed)
+            onOpFailed(FileRecoveryViewModel.LastScanKind.NONE, e)
+        }
+    }
+
+    private fun onOpFailed(op: FileRecoveryViewModel.LastScanKind, e: Throwable) {
+        lastFailedOp = op
         val mapped = RecoveryErrorMapper.map(e)
         recordDiagnosticEvent(
             "RECOVERY_ERROR",
-            "Transfer failed at ${prog.completedFiles}/${prog.totalFiles}: " +
-                (mapped.details ?: "error"),
+            "Recovery op failed: ${mapped.details ?: "error"}",
             LogLevel.Error
         )
-        RecoveryStateReducer.markActiveItems(mutableState, paused = false, today = todayProvider())
         mutableState.update {
-            it.copy(transferPhase = RecoveryTransferPhase.ERROR, error = mapped)
-        }
-    }
-
-    private suspend fun transferSingleFile(
-        deviceId: String,
-        target: RecoverableFileItem,
-        destUri: String,
-        completedBytesBefore: Long,
-        totalBytes: Long,
-        batchStartMs: Long
-    ): Boolean {
-        val today = todayProvider()
-        RecoveryStateReducer.updateItemStatus(
-            mutableState,
-            target.remotePath,
-            FileItemTransferStatus.InProgress(0L, target.sizeBytes),
-            today
-        )
-        val result = gateway.pullFile(
-            deviceId = deviceId,
-            item = target,
-            destinationTreeUri = destUri
-        ) { done, fileTotal ->
-            val clamped = done.coerceIn(0L, fileTotal.coerceAtLeast(0L))
-            val overall = (completedBytesBefore + clamped).coerceAtMost(totalBytes)
-            val elapsedMs = (nowMs() - batchStartMs).coerceAtLeast(1L)
-            val speed = (overall * MILLIS_PER_SEC) / elapsedMs
-            RecoveryStateReducer.updateItemStatus(
-                mutableState,
-                target.remotePath,
-                FileItemTransferStatus.InProgress(clamped, fileTotal),
-                today
+            it.copy(
+                isScanningMedia = false,
+                isLoadingExplorer = false,
+                transferPhase = if (op == FileRecoveryViewModel.LastScanKind.TRANSFER) {
+                    RecoveryTransferPhase.ERROR
+                } else {
+                    it.transferPhase
+                },
+                error = mapped
             )
-            mutableState.update { s ->
-                s.copy(
-                    progress = s.progress.copy(
-                        activeFileName = target.name,
-                        activeFileBytes = clamped,
-                        activeFileTotalBytes = fileTotal,
-                        overallBytesTransferred = overall,
-                        bytesPerSecond = speed
-                    )
-                )
-            }
         }
-        val verified = result.verificationStatus.name == "VERIFIED"
-        RecoveryStateReducer.updateItemStatus(
-            mutableState,
-            target.remotePath,
-            FileItemTransferStatus.Completed(sha256Verified = verified),
-            today
-        )
-        return verified
-    }
-
-    private companion object {
-        const val MILLIS_PER_SEC = 1_000L
     }
 }
 
-private class ThumbnailFetchCoordinator(
-    private val deviceIdProvider: () -> String,
-    private val gateway: FileRecoveryGateway,
-    private val isTransferActive: () -> Boolean,
-    private val onThumbnailReady: (String, ByteArray) -> Unit
+private fun setBackupStatus(
+    mutableState: MutableStateFlow<FileRecoveryUiState>,
+    kind: DeviceDataBackupKind,
+    status: DeviceBackupStatusUi
 ) {
-    private val semaphore = Semaphore(MAX_CONCURRENT_THUMBS)
-    private val requestedPaths = HashSet<String>()
-    private val cachedOrder = ArrayDeque<String>()
-
-    suspend fun request(item: RecoverableFileItem) {
-        val targetDeviceId = deviceIdProvider()
-        if (targetDeviceId.isBlank()) return
-        val shouldFetch = !isTransferActive() && synchronized(requestedPaths) {
-            if (item.remotePath in requestedPaths) {
-                false
-            } else {
-                requestedPaths.add(item.remotePath)
-                cachedOrder.addLast(item.remotePath)
-                if (cachedOrder.size > MAX_TRACKED_THUMBS) {
-                    requestedPaths.remove(cachedOrder.removeFirst())
-                }
-                true
-            }
+    mutableState.update {
+        when (kind) {
+            DeviceDataBackupKind.CONTACTS -> it.copy(contactsBackupState = status)
+            DeviceDataBackupKind.SMS_AND_CALLS -> it.copy(smsCallsBackupState = status)
         }
-        if (shouldFetch) {
-            semaphore.withPermit {
-                if (!isTransferActive() && targetDeviceId == deviceIdProvider()) {
-                    val bytes = runCatching {
-                        gateway.fetchThumbnail(targetDeviceId, item)
-                    }.getOrNull()
-                    if (bytes != null && bytes.isNotEmpty() &&
-                        targetDeviceId == deviceIdProvider()
-                    ) {
-                        onThumbnailReady(item.remotePath, bytes)
-                    }
-                }
-            }
-        }
-    }
-
-    fun clear() {
-        synchronized(requestedPaths) {
-            requestedPaths.clear()
-            cachedOrder.clear()
-        }
-    }
-
-    private companion object {
-        const val MAX_CONCURRENT_THUMBS = 2
-        const val MAX_TRACKED_THUMBS = 256
     }
 }

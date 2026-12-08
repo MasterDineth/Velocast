@@ -11,38 +11,23 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-/** Display layout mode for `FileRecoveryScreen`. */
+/** Top-level mode switch on `FileRecoveryScreen` (`S18A`). */
+enum class RecoveryMode {
+    MEDIA,
+    ADVANCED
+}
+
+/** Display layout mode for Photos & Videos (applies to both album list and drilldown). */
 enum class RecoveryViewMode {
     GRID,
     LIST
 }
 
-/** Media category filter chips in the Style A gallery toolbar. */
-enum class RecoveryMediaFilter {
-    ALL,
-    PHOTOS,
-    VIDEOS,
-    DOCS
-}
-
-/** Sort cycler order in the Style A gallery toolbar. */
-enum class RecoverySortOrder {
-    NEWEST,
-    LARGEST,
-    NAME_ASC;
-
-    fun next(): RecoverySortOrder = when (this) {
-        NEWEST -> LARGEST
-        LARGEST -> NAME_ASC
-        NAME_ASC -> NEWEST
-    }
-}
-
-/** Date section buckets used to group gallery items. */
-enum class RecoveryDateGroup {
-    TODAY,
-    YESTERDAY,
-    EARLIER
+/** Sort field shared across Photos & Videos and Advanced Explorer. */
+enum class RecoverySortField {
+    DATE,
+    SIZE,
+    NAME
 }
 
 /** High-level recovery transfer phase. */
@@ -54,7 +39,7 @@ enum class RecoveryTransferPhase {
     ERROR
 }
 
-/** Per-item transfer status rendered inside the grid/list. */
+/** Per-item transfer status rendered inside the gallery/list. */
 sealed interface FileItemTransferStatus {
     data object Idle : FileItemTransferStatus
     data class InProgress(val bytesTransferred: Long, val totalBytes: Long) : FileItemTransferStatus
@@ -64,7 +49,7 @@ sealed interface FileItemTransferStatus {
     data object Failed : FileItemTransferStatus
 }
 
-/** Immutable thumbnail payload wrapper so Compose avoids unnecessary recomposition. */
+/** Immutable thumbnail/preview payload wrapper so Compose avoids unnecessary recomposition. */
 @Immutable
 class ThumbnailBytes(val bytes: ByteArray) {
     override fun equals(other: Any?): Boolean =
@@ -72,6 +57,14 @@ class ThumbnailBytes(val bytes: ByteArray) {
 
     override fun hashCode(): Int = bytes.contentHashCode()
 }
+
+/** UI model for a discovered media folder card/row (`S18A`). */
+@Immutable
+data class MediaFolderUi(
+    val summary: MediaFolderSummary,
+    val isSelected: Boolean = false,
+    val coverThumbnail: ThumbnailBytes? = null
+)
 
 /** UI row/tile model combining [RecoverableFileItem] with selection and transfer state. */
 @Immutable
@@ -82,12 +75,36 @@ data class RecoverableItemUi(
     val thumbnail: ThumbnailBytes? = null
 )
 
-/** Date-grouped gallery section with per-group select-all state. */
+/** UI row model for an item in the Advanced `/sdcard` explorer. */
 @Immutable
-data class RecoveryDateSectionUi(
-    val group: RecoveryDateGroup,
-    val items: List<RecoverableItemUi>,
-    val allSelectedInGroup: Boolean
+data class ExplorerEntryUi(
+    val entry: ExplorerEntry,
+    val isSelected: Boolean = false,
+    val isCalculatingSize: Boolean = false,
+    val calculatedSizeBytes: Long? = null,
+    val calculatedItemCount: Int? = null,
+    val sizeUnavailable: Boolean = false
+) {
+    val effectiveSizeBytes: Long
+        get() = if (entry.isDirectory) calculatedSizeBytes ?: 0L else entry.sizeBytes
+}
+
+/** State for an individual Device Data Backup card (Contacts or SMS & Calls). */
+sealed interface DeviceBackupStatusUi {
+    data object Idle : DeviceBackupStatusUi
+    data object Running : DeviceBackupStatusUi
+    data class Completed(val result: DeviceDataBackupResult) : DeviceBackupStatusUi
+    data object Restricted : DeviceBackupStatusUi
+    data object Failed : DeviceBackupStatusUi
+}
+
+/** Lightbox preview overlay state (`S18A`). */
+@Immutable
+data class LightboxPreviewUi(
+    val item: RecoverableFileItem,
+    val fallbackThumbnail: ThumbnailBytes?,
+    val previewBytes: ThumbnailBytes? = null,
+    val isLoading: Boolean = true
 )
 
 /** Paired device summary shown in the header switcher pill and modal bottom sheet. */
@@ -101,7 +118,7 @@ data class RecoveryDeviceOptionUi(
     val isSelected: Boolean
 )
 
-/** Live transfer progress summary displayed while transferring or paused (`S18A`). */
+/** Live consumer transfer progress summary displayed while transferring or paused (`S18A`). */
 @Immutable
 data class RecoveryProgressUi(
     val completedFiles: Int = 0,
@@ -112,7 +129,8 @@ data class RecoveryProgressUi(
     val activeFileTotalBytes: Long = 0L,
     val overallBytesTransferred: Long = 0L,
     val overallTotalBytes: Long = 0L,
-    val bytesPerSecond: Long = 0L
+    val bytesPerSecond: Long = 0L,
+    val estimatedSecondsRemaining: Long? = null
 )
 
 /** Immutable UI state for `FileRecoveryScreen` (`S18A`). */
@@ -123,18 +141,35 @@ data class FileRecoveryUiState(
     val deviceStatus: DeviceStatus = DeviceStatus.Offline,
     val pairedDevices: List<RecoveryDeviceOptionUi> = emptyList(),
     val isDevicePickerOpen: Boolean = false,
-    val activePreset: RescuePreset? = null,
-    val presetTotalBytes: Map<RescuePreset, Long> = emptyMap(),
-    val isScanning: Boolean = false,
+    val mode: RecoveryMode = RecoveryMode.MEDIA,
+    val hasLoadedMedia: Boolean = false,
+    val isScanningMedia: Boolean = false,
     val viewMode: RecoveryViewMode = RecoveryViewMode.GRID,
-    val searchQuery: String = "",
-    val mediaFilter: RecoveryMediaFilter = RecoveryMediaFilter.ALL,
-    val sortOrder: RecoverySortOrder = RecoverySortOrder.NEWEST,
-    val items: List<RecoverableItemUi> = emptyList(),
-    val visibleSections: List<RecoveryDateSectionUi> = emptyList(),
-    val visibleItemCount: Int = 0,
-    val selectedCount: Int = 0,
-    val totalSelectedSizeBytes: Long = 0L,
+    val sortField: RecoverySortField = RecoverySortField.DATE,
+    val sortAscending: Boolean = false,
+    val isSortSheetOpen: Boolean = false,
+    val mediaFolders: List<MediaFolderUi> = emptyList(),
+    val totalMediaItemCount: Int = 0,
+    val totalMediaBytes: Long = 0L,
+    val selectedFolderCount: Int = 0,
+    val selectedFolderItemCount: Int = 0,
+    val selectedFolderBytes: Long = 0L,
+    val openAlbumPath: String? = null,
+    val openAlbumTitle: String = "",
+    val openAlbumItemCount: Int = 0,
+    val openAlbumTotalBytes: Long = 0L,
+    val albumItems: List<RecoverableItemUi> = emptyList(),
+    val selectedPhotoCount: Int = 0,
+    val selectedPhotoBytes: Long = 0L,
+    val lightbox: LightboxPreviewUi? = null,
+    val explorerPath: String = DEFAULT_EXPLORER_ROOT,
+    val hasLoadedExplorer: Boolean = false,
+    val isLoadingExplorer: Boolean = false,
+    val explorerEntries: List<ExplorerEntryUi> = emptyList(),
+    val selectedExplorerPaths: Set<String> = emptySet(),
+    val contactsBackupState: DeviceBackupStatusUi = DeviceBackupStatusUi.Idle,
+    val smsCallsBackupState: DeviceBackupStatusUi = DeviceBackupStatusUi.Idle,
+    val backupBannerKind: DeviceDataBackupKind? = null,
     val destinationTreeUri: String? = null,
     val destinationLabel: String? = null,
     val transferPhase: RecoveryTransferPhase = RecoveryTransferPhase.IDLE,
@@ -142,19 +177,29 @@ data class FileRecoveryUiState(
     val progress: RecoveryProgressUi = RecoveryProgressUi(),
     val error: ViewerErrorUiModel? = null
 ) {
-    val canStartRecovery: Boolean
-        get() = !isScanning &&
-            transferPhase != RecoveryTransferPhase.TRANSFERRING &&
-            selectedCount > 0
+    val activeSelectionCount: Int
+        get() = when {
+            mode == RecoveryMode.ADVANCED -> selectedExplorerPaths.size
+            openAlbumPath != null -> selectedPhotoCount
+            else -> selectedFolderCount
+        }
+
+    val isBusyScanning: Boolean
+        get() = isScanningMedia || isLoadingExplorer
 
     val canResumeRecovery: Boolean
         get() = (
             transferPhase == RecoveryTransferPhase.PAUSED ||
                 transferPhase == RecoveryTransferPhase.ERROR
             ) &&
-            items.any {
-                it.isSelected && it.transferStatus !is FileItemTransferStatus.Completed
-            }
+            lastTargetsCount > 0
+
+    internal val lastTargetsCount: Int
+        get() = maxOf(selectedPhotoCount, selectedFolderCount, selectedExplorerPaths.size)
+
+    companion object {
+        const val DEFAULT_EXPLORER_ROOT = "/sdcard"
+    }
 }
 
 /** User interactions dispatched to [FileRecoveryViewModel]. */
@@ -162,20 +207,36 @@ sealed interface FileRecoveryAction {
     data object OpenDevicePicker : FileRecoveryAction
     data object DismissDevicePicker : FileRecoveryAction
     data class SelectDevice(val deviceId: String) : FileRecoveryAction
-    data class SelectPreset(val preset: RescuePreset) : FileRecoveryAction
-    data class SearchQueryChanged(val query: String) : FileRecoveryAction
-    data object CycleSortOrder : FileRecoveryAction
-    data class SetMediaFilter(val filter: RecoveryMediaFilter) : FileRecoveryAction
-    data object ResetFilters : FileRecoveryAction
-    data class ToggleSelection(val remotePath: String) : FileRecoveryAction
-    data class ToggleGroupSelection(val group: RecoveryDateGroup) : FileRecoveryAction
-    data object SelectAll : FileRecoveryAction
-    data object ClearSelection : FileRecoveryAction
+    data class SetMode(val mode: RecoveryMode) : FileRecoveryAction
+    data object LoadFiles : FileRecoveryAction
+    data object Refresh : FileRecoveryAction
     data class SetViewMode(val mode: RecoveryViewMode) : FileRecoveryAction
+    data object OpenSortSheet : FileRecoveryAction
+    data object DismissSortSheet : FileRecoveryAction
+    data class SetSortField(val field: RecoverySortField) : FileRecoveryAction
+    data class SetSortAscending(val ascending: Boolean) : FileRecoveryAction
+    data class ToggleFolderSelection(val folderRemotePath: String) : FileRecoveryAction
+    data object ToggleSelectAllFolders : FileRecoveryAction
+    data object DiscardFolderSelection : FileRecoveryAction
+    data class OpenAlbum(val folderRemotePath: String) : FileRecoveryAction
+    data object CloseAlbum : FileRecoveryAction
+    data class TogglePhotoSelection(val remotePath: String) : FileRecoveryAction
+    data object SelectAllPhotos : FileRecoveryAction
+    data object DiscardPhotoSelection : FileRecoveryAction
+    data class OpenLightbox(val item: RecoverableFileItem) : FileRecoveryAction
+    data object DismissLightbox : FileRecoveryAction
+    data class SaveSingleFile(val item: RecoverableFileItem) : FileRecoveryAction
+    data class OpenExplorerDir(val remotePath: String) : FileRecoveryAction
+    data object NavigateExplorerUp : FileRecoveryAction
+    data class ToggleExplorerSelection(val remotePath: String) : FileRecoveryAction
+    data object ToggleSelectAllExplorer : FileRecoveryAction
+    data object DiscardExplorerSelection : FileRecoveryAction
+    data class StartDeviceBackup(val kind: DeviceDataBackupKind) : FileRecoveryAction
+    data object DismissBackupBanner : FileRecoveryAction
     data object ChooseDestination : FileRecoveryAction
     data class DestinationSelected(val treeUri: String, val displayName: String) :
         FileRecoveryAction
-    data object StartRecovery : FileRecoveryAction
+    data object StartCopy : FileRecoveryAction
     data object PauseRecovery : FileRecoveryAction
     data object CancelRecovery : FileRecoveryAction
     data object ResumeRecovery : FileRecoveryAction
@@ -214,9 +275,13 @@ internal fun formatDurationSeconds(seconds: Long): String {
     }
 }
 
-internal fun formatTransferSpeedMbPerSec(bytesPerSecond: Long): String {
-    val mbPerSec = bytesPerSecond.coerceAtLeast(0L).toDouble() / MIB.toDouble()
-    return String.format(Locale.US, "%.1f MB/s", mbPerSec)
+internal fun formatEtaText(seconds: Long): String {
+    val safe = seconds.coerceAtLeast(1L)
+    return when {
+        safe < SECONDS_PER_MINUTE -> "${safe}s"
+        safe < SECONDS_PER_HOUR -> "${safe / SECONDS_PER_MINUTE}m ${safe % SECONDS_PER_MINUTE}s"
+        else -> "${safe / SECONDS_PER_HOUR}h ${(safe % SECONDS_PER_HOUR) / SECONDS_PER_MINUTE}m"
+    }
 }
 
 internal fun formatShortTimestamp(
@@ -226,6 +291,20 @@ internal fun formatShortTimestamp(
     if (epochSeconds <= 0L) return ""
     val zoned = Instant.ofEpochSecond(epochSeconds).atZone(zoneId)
     return SHORT_TIMESTAMP_FORMATTER.format(zoned)
+}
+
+internal fun explorerParentPath(currentPath: String): String? {
+    val normalized = currentPath.trimEnd('/')
+    return if (normalized == FileRecoveryUiState.DEFAULT_EXPLORER_ROOT || '/' !in normalized) {
+        null
+    } else {
+        val parent = normalized.substringBeforeLast('/', FileRecoveryUiState.DEFAULT_EXPLORER_ROOT)
+        if (parent.length < FileRecoveryUiState.DEFAULT_EXPLORER_ROOT.length) {
+            FileRecoveryUiState.DEFAULT_EXPLORER_ROOT
+        } else {
+            parent
+        }
+    }
 }
 
 private val SHORT_TIMESTAMP_FORMATTER: DateTimeFormatter =

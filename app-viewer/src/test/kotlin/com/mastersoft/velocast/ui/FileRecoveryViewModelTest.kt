@@ -6,28 +6,36 @@ import com.mastersoft.velocast.FeatureFlags
 import com.mastersoft.velocast.client.InMemoryDeviceStore
 import com.mastersoft.velocast.designsystem.components.LogLevel
 import com.mastersoft.velocast.launcher.adb.AdbClientException
+import com.mastersoft.velocast.launcher.adb.AdbDirectoryUsage
 import com.mastersoft.velocast.launcher.adb.AdbFailure
+import com.mastersoft.velocast.launcher.adb.AdbShellResult
+import com.mastersoft.velocast.launcher.adb.AdbSyncEntry
 import com.mastersoft.velocast.launcher.adb.AdbSyncPullResult
 import com.mastersoft.velocast.launcher.adb.AdbSyncVerificationStatus
 import com.mastersoft.velocast.ui.error.ErrorFixAction
-import com.mastersoft.velocast.ui.viewmodel.FileItemTransferStatus
+import com.mastersoft.velocast.ui.viewmodel.ContentQueryParser
+import com.mastersoft.velocast.ui.viewmodel.DeviceBackupStatusUi
+import com.mastersoft.velocast.ui.viewmodel.DeviceDataBackupKind
+import com.mastersoft.velocast.ui.viewmodel.DeviceDataBackupRestrictedException
+import com.mastersoft.velocast.ui.viewmodel.DeviceDataBackupResult
+import com.mastersoft.velocast.ui.viewmodel.ExplorerEntry
 import com.mastersoft.velocast.ui.viewmodel.FileRecoveryAction
 import com.mastersoft.velocast.ui.viewmodel.FileRecoveryEvent
 import com.mastersoft.velocast.ui.viewmodel.FileRecoveryGateway
 import com.mastersoft.velocast.ui.viewmodel.FileRecoveryViewModel
+import com.mastersoft.velocast.ui.viewmodel.MediaFolderSummary
 import com.mastersoft.velocast.ui.viewmodel.RecoverableFileItem
 import com.mastersoft.velocast.ui.viewmodel.RecoverableMediaKind
-import com.mastersoft.velocast.ui.viewmodel.RecoveryDateGroup
-import com.mastersoft.velocast.ui.viewmodel.RecoveryMediaFilter
-import com.mastersoft.velocast.ui.viewmodel.RecoverySortOrder
+import com.mastersoft.velocast.ui.viewmodel.RecoveryMode
+import com.mastersoft.velocast.ui.viewmodel.RecoverySortField
 import com.mastersoft.velocast.ui.viewmodel.RecoveryTransferPhase
 import com.mastersoft.velocast.ui.viewmodel.RecoveryViewMode
-import com.mastersoft.velocast.ui.viewmodel.RescuePreset
 import com.mastersoft.velocast.ui.viewmodel.SettingsPreferenceAction
 import com.mastersoft.velocast.ui.viewmodel.SettingsViewModel
+import com.mastersoft.velocast.ui.viewmodel.SmsCallLogExporter
+import com.mastersoft.velocast.ui.viewmodel.VCardExporter
+import com.mastersoft.velocast.ui.viewmodel.groupMediaFolders
 import java.io.IOException
-import java.time.LocalDate
-import java.time.ZoneId
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -38,6 +46,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -46,11 +55,6 @@ import org.junit.Test
 class FileRecoveryViewModelTest {
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule(StandardTestDispatcher())
-
-    private val fixedToday: LocalDate = LocalDate.of(2026, 12, 7)
-
-    private fun epochForDate(date: LocalDate, hour: Int = 12): Long =
-        date.atTime(hour, 0).atZone(ZoneId.systemDefault()).toEpochSecond()
 
     @Test
     fun `feature flag defaults to false and toggles via SettingsViewModel`() =
@@ -69,230 +73,297 @@ class FileRecoveryViewModelTest {
         }
 
     @Test
-    fun `preset scans start with zero selected, populate preset size, view mode, and thumbnails`() =
+    fun `groupMediaFolders filters media files, omits empty folders, and computes totals`() {
+        val regFile = AdbSyncEntry.S_IFREG or 0x1A4
+        val dirMode = AdbSyncEntry.S_IFDIR or 0x1ED
+        val entries = listOf(
+            AdbSyncEntry("Camera", "/sdcard/DCIM/Camera", dirMode, 0L, 100L),
+            AdbSyncEntry("IMG_01.jpg", "/sdcard/DCIM/Camera/IMG_01.jpg", regFile, 2_000L, 500L),
+            AdbSyncEntry("VID_02.mp4", "/sdcard/DCIM/Camera/VID_02.mp4", regFile, 8_000L, 600L),
+            AdbSyncEntry("invoice.pdf", "/sdcard/Download/invoice.pdf", regFile, 5_000L, 900L),
+            AdbSyncEntry("meme.png", "/sdcard/Download/meme.png", regFile, 1_500L, 400L)
+        )
+
+        val folders = groupMediaFolders(entries)
+        assertEquals(listOf("Camera", "Download"), folders.map { it.name })
+        assertEquals(2, folders[0].itemCount)
+        assertEquals(10_000L, folders[0].totalBytes)
+        assertEquals(600L, folders[0].latestModifiedEpochSeconds)
+        assertEquals("IMG_01.jpg", folders[0].coverItem.name)
+        assertEquals(1, folders[1].itemCount)
+        assertEquals(1_500L, folders[1].totalBytes)
+    }
+
+    @Test
+    fun `loadFiles discovers albums, sorts, toggles layout, drills down, and saves`() =
         runTest(mainDispatcherRule.dispatcher) {
             val store = InMemoryDeviceStore().apply { upsert(sampleDevice(id = "dev-1")) }
-            val gateway = FakeFileRecoveryGateway()
-            val photo = sampleMediaItem(
-                remotePath = "/sdcard/DCIM/Camera/IMG_01.jpg",
-                sizeBytes = 2_500L,
-                modifiedEpochSeconds = epochForDate(fixedToday, 14)
-            )
-            val video = sampleMediaItem(
-                remotePath = "/sdcard/DCIM/Camera/VID_02.mp4",
-                sizeBytes = 7_500L,
-                kind = RecoverableMediaKind.VIDEO,
-                modifiedEpochSeconds = epochForDate(fixedToday.minusDays(1), 11)
-            )
-            gateway.presetItems[RescuePreset.PHOTOS_AND_VIDEOS] = listOf(photo, video)
-            gateway.thumbnails[photo.remotePath] = byteArrayOf(1, 2, 3, 4)
+            val (gateway, camVideo) = createMediaAlbumsGateway()
+            val vm = FileRecoveryViewModel("dev-1", store, gateway)
+            runCurrent()
+            assertFalse(vm.uiState.value.hasLoadedMedia)
 
+            vm.onAction(FileRecoveryAction.LoadFiles)
+            advanceUntilIdle()
+            assertEquals(2, vm.uiState.value.mediaFolders.size)
+            assertEquals(3, vm.uiState.value.totalMediaItemCount)
+            assertEquals(15_000L, vm.uiState.value.totalMediaBytes)
+            assertEquals(listOf("WhatsApp Images", "Camera"), folderNames(vm))
+
+            vm.onAction(FileRecoveryAction.SetSortField(RecoverySortField.SIZE))
+            assertEquals(listOf("Camera", "WhatsApp Images"), folderNames(vm))
+            vm.onAction(FileRecoveryAction.SetSortAscending(true))
+            assertEquals(listOf("WhatsApp Images", "Camera"), folderNames(vm))
+            vm.onAction(FileRecoveryAction.SetViewMode(RecoveryViewMode.LIST))
+            assertEquals(RecoveryViewMode.LIST, vm.uiState.value.viewMode)
+
+            vm.onAction(FileRecoveryAction.ToggleSelectAllFolders)
+            assertEquals(2, vm.uiState.value.selectedFolderCount)
+            vm.onAction(FileRecoveryAction.DiscardFolderSelection)
+            assertEquals(0, vm.uiState.value.selectedFolderCount)
+
+            vm.onAction(FileRecoveryAction.OpenAlbum("/sdcard/DCIM/Camera"))
+            assertEquals("Camera", vm.uiState.value.openAlbumTitle)
+            vm.onAction(FileRecoveryAction.OpenLightbox(camVideo))
+            advanceUntilIdle()
+            assertFalse(vm.uiState.value.lightbox!!.isLoading)
+            assertNotNull(vm.uiState.value.lightbox!!.previewBytes)
+
+            vm.onAction(FileRecoveryAction.SaveSingleFile(camVideo))
+            advanceUntilIdle()
+            assertNull(vm.uiState.value.lightbox)
+            assertEquals(listOf(camVideo.remotePath), gateway.pulledPaths)
+            assertEquals(RecoveryTransferPhase.COMPLETED, vm.uiState.value.transferPhase)
+        }
+
+    @Test
+    fun `advanced explorer updates folder sizes live and copies folders recursively`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val store = InMemoryDeviceStore().apply { upsert(sampleDevice(id = "dev-1")) }
+            val sizeGate = CompletableDeferred<Unit>()
+            val (gateway, expectedPaths) = createExplorerGateway(sizeGate)
+            val vm = FileRecoveryViewModel("dev-1", store, gateway)
+            runCurrent()
+            vm.onAction(FileRecoveryAction.SetMode(RecoveryMode.ADVANCED))
+            runCurrent()
+
+            assertTrue(
+                vm.uiState.value.explorerEntries.first {
+                    it.entry.name == "DCIM"
+                }.isCalculatingSize
+            )
+            sizeGate.complete(Unit)
+            advanceUntilIdle()
+            val measured = vm.uiState.value.explorerEntries.first { it.entry.name == "DCIM" }
+            assertFalse(measured.isCalculatingSize)
+            assertEquals(4_128L, measured.calculatedSizeBytes)
+            assertEquals(2, measured.calculatedItemCount)
+
+            vm.onAction(FileRecoveryAction.ToggleExplorerSelection("/sdcard/DCIM"))
+            vm.onAction(FileRecoveryAction.StartCopy)
+            advanceUntilIdle()
+            assertEquals(expectedPaths, gateway.pulledPaths)
+            assertEquals(RecoveryTransferPhase.COMPLETED, vm.uiState.value.transferPhase)
+
+            vm.onAction(FileRecoveryAction.OpenExplorerDir("/sdcard/DCIM"))
+            advanceUntilIdle()
+            assertEquals("/sdcard/DCIM", vm.uiState.value.explorerPath)
+            vm.onAction(FileRecoveryAction.NavigateExplorerUp)
+            advanceUntilIdle()
+            assertEquals("/sdcard", vm.uiState.value.explorerPath)
+        }
+
+    @Test
+    fun `vCard, SMS JSON, and Call Log CSV codecs parse content query and detect OEM blocks`() {
+        val contactsOut = listOf(
+            "Row: 0 contact_id=1, display_name=Alice, Smith, " +
+                "mimetype=vnd.android.cursor.item/phone_v2, data1=+15550101, data2=2, data3=NULL",
+            "Row: 1 contact_id=1, display_name=Alice, Smith, " +
+                "mimetype=vnd.android.cursor.item/email_v2, data1=alice@example.com, data2=1"
+        ).joinToString("\n")
+        val (vcf, contactCount) = VCardExporter.buildVCard30(
+            ContentQueryParser.parseRows(contactsOut)
+        )
+        assertEquals(1, contactCount)
+        assertTrue(vcf.contains("VERSION:3.0"))
+        assertTrue(vcf.contains("FN:Alice\\, Smith"))
+        assertTrue(vcf.contains("TEL;TYPE=CELL:+15550101"))
+
+        val smsOut = "Row: 0 _id=10, address=+15550199, date=1700000000000, type=1, " +
+            "body=Line 1, hello\nLine 2 secret body"
+        val (smsJson, smsCount) = SmsCallLogExporter.buildSmsJson(
+            ContentQueryParser.parseRows(smsOut)
+        )
+        assertEquals(1, smsCount)
+        assertTrue(smsJson.contains("\"direction\":\"received\""))
+        assertTrue(smsJson.contains("Line 1, hello\\nLine 2 secret body"))
+
+        val callsOut = "Row: 0 _id=5, number=+15550199, name=Bob, Inc, " +
+            "date=1700000000000, duration=42, type=2\n"
+        val (callsCsv, callCount) = SmsCallLogExporter.buildCallLogCsv(
+            ContentQueryParser.parseRows(callsOut)
+        )
+        assertEquals(1, callCount)
+        assertTrue(callsCsv.contains("\"Bob, Inc\""))
+        assertTrue(callsCsv.contains(",outgoing,"))
+        assertTrue(
+            ContentQueryParser.isPermissionRestricted(
+                AdbShellResult("", "java.lang.SecurityException: Permission Denial", 255)
+            )
+        )
+    }
+
+    @Test
+    fun `device data backup handles OEM restriction cleanly without leaking PII`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val store = InMemoryDeviceStore().apply { upsert(sampleDevice(id = "dev-1")) }
+            val gateway = FakeFileRecoveryGateway().apply {
+                savedDestination = "content://tree/restore" to "Restore"
+                backupResults[DeviceDataBackupKind.CONTACTS] =
+                    DeviceDataBackupResult(DeviceDataBackupKind.CONTACTS, primaryCount = 12)
+                restrictedBackupKinds += DeviceDataBackupKind.SMS_AND_CALLS
+            }
+            val logged = ArrayList<String>()
             val vm = FileRecoveryViewModel(
                 deviceId = "dev-1",
                 deviceStore = store,
                 gateway = gateway,
-                todayProvider = { fixedToday }
+                recordDiagnosticEvent = { _, msg, _ -> logged += msg }
             )
-            vm.onAction(FileRecoveryAction.SelectPreset(RescuePreset.PHOTOS_AND_VIDEOS))
+            vm.onAction(FileRecoveryAction.StartDeviceBackup(DeviceDataBackupKind.CONTACTS))
             advanceUntilIdle()
+            assertTrue(vm.uiState.value.contactsBackupState is DeviceBackupStatusUi.Completed)
 
-            val state = vm.uiState.value
-            assertEquals(RescuePreset.PHOTOS_AND_VIDEOS, state.activePreset)
-            assertEquals(RecoveryViewMode.GRID, state.viewMode)
-            assertEquals(2, state.items.size)
-            assertEquals(0, state.selectedCount)
-            assertEquals(0L, state.totalSelectedSizeBytes)
-            assertFalse(state.canStartRecovery)
-            assertEquals(10_000L, state.presetTotalBytes[RescuePreset.PHOTOS_AND_VIDEOS])
-            assertEquals(
-                listOf(RecoveryDateGroup.TODAY, RecoveryDateGroup.YESTERDAY),
-                state.visibleSections.map { it.group }
-            )
-
-            vm.onThumbnailRequested(photo.remotePath)
-            vm.onThumbnailRequested(photo.remotePath)
+            vm.onAction(FileRecoveryAction.StartDeviceBackup(DeviceDataBackupKind.SMS_AND_CALLS))
             advanceUntilIdle()
-            assertEquals(1, gateway.thumbnailFetches[photo.remotePath])
-            assertNotNull(vm.uiState.value.items.first().thumbnail)
-
-            vm.onAction(FileRecoveryAction.ToggleSelection(video.remotePath))
-            assertEquals(1, vm.uiState.value.selectedCount)
-            assertEquals(7_500L, vm.uiState.value.totalSelectedSizeBytes)
-            assertTrue(vm.uiState.value.canStartRecovery)
-
-            vm.onAction(FileRecoveryAction.ToggleGroupSelection(RecoveryDateGroup.TODAY))
-            assertEquals(2, vm.uiState.value.selectedCount)
-            assertEquals(10_000L, vm.uiState.value.totalSelectedSizeBytes)
-
-            vm.onAction(FileRecoveryAction.ClearSelection)
-            assertEquals(0, vm.uiState.value.selectedCount)
-
-            vm.onAction(FileRecoveryAction.SelectPreset(RescuePreset.DOWNLOADS_AND_DOCUMENTS))
-            advanceUntilIdle()
-            assertEquals(RecoveryViewMode.LIST, vm.uiState.value.viewMode)
+            assertEquals(DeviceBackupStatusUi.Restricted, vm.uiState.value.smsCallsBackupState)
+            assertEquals(DeviceDataBackupKind.SMS_AND_CALLS, vm.uiState.value.backupBannerKind)
+            assertTrue(logged.none { it.contains("Alice") || it.contains("+1555") })
         }
 
-    @Test
-    fun `search, media filter, sort cycler, and date groups update visible sections`() =
-        runTest(mainDispatcherRule.dispatcher) {
-            val store = InMemoryDeviceStore().apply { upsert(sampleDevice(id = "dev-1")) }
-            val gateway = FakeFileRecoveryGateway()
-            val todaySmall = sampleMediaItem(
-                "/sdcard/DCIM/Camera/B_small.jpg",
-                1_000L,
-                modifiedEpochSeconds = epochForDate(fixedToday, 10)
-            )
-            val todayLarge = sampleMediaItem(
-                "/sdcard/DCIM/Camera/A_large.mp4",
-                50_000L,
-                RecoverableMediaKind.VIDEO,
-                epochForDate(fixedToday, 15)
-            )
-            val earlierDoc = sampleMediaItem(
-                "/sdcard/DCIM/Invoice.pdf",
+    private fun folderNames(vm: FileRecoveryViewModel): List<String> =
+        vm.uiState.value.mediaFolders.map { it.summary.name }
+
+    private fun createMediaAlbumsGateway(): Pair<FakeFileRecoveryGateway, RecoverableFileItem> {
+        val camPhoto = sampleMediaItem("/sdcard/DCIM/Camera/IMG_01.jpg", 2_000L, mtime = 300L)
+        val camVideo = sampleMediaItem(
+            "/sdcard/DCIM/Camera/VID_02.mp4",
+            9_000L,
+            RecoverableMediaKind.VIDEO,
+            mtime = 500L
+        )
+        val waPhoto =
+            sampleMediaItem(
+                "/sdcard/WhatsApp/Media/WhatsApp Images/WA_01.jpg",
                 4_000L,
-                RecoverableMediaKind.DOCUMENT,
-                epochForDate(fixedToday.minusDays(5), 9)
+                mtime = 800L
             )
-            gateway.presetItems[RescuePreset.PHOTOS_AND_VIDEOS] =
-                listOf(todaySmall, todayLarge, earlierDoc)
-
-            val vm = FileRecoveryViewModel("dev-1", store, gateway, todayProvider = { fixedToday })
-            vm.onAction(FileRecoveryAction.SelectPreset(RescuePreset.PHOTOS_AND_VIDEOS))
-            advanceUntilIdle()
-
-            assertEquals(
-                listOf(RecoveryDateGroup.TODAY, RecoveryDateGroup.EARLIER),
-                vm.uiState.value.visibleSections.map { it.group }
+        val gateway = FakeFileRecoveryGateway().apply {
+            savedDestination = "content://tree/restore" to "Restore"
+            mediaFolders = listOf(
+                MediaFolderSummary(
+                    "Camera",
+                    "/sdcard/DCIM/Camera",
+                    2,
+                    11_000L,
+                    500L,
+                    camPhoto,
+                    listOf(camVideo, camPhoto)
+                ),
+                MediaFolderSummary(
+                    "WhatsApp Images",
+                    "/sdcard/WhatsApp/Media/WhatsApp Images",
+                    1,
+                    4_000L,
+                    800L,
+                    waPhoto,
+                    listOf(waPhoto)
+                )
             )
-            assertEquals(
-                listOf("A_large.mp4", "B_small.jpg"),
-                vm.uiState.value.visibleSections.first().items.map { it.item.name }
-            )
-
-            vm.onAction(FileRecoveryAction.CycleSortOrder)
-            assertEquals(RecoverySortOrder.LARGEST, vm.uiState.value.sortOrder)
-            vm.onAction(FileRecoveryAction.CycleSortOrder)
-            assertEquals(RecoverySortOrder.NAME_ASC, vm.uiState.value.sortOrder)
-            assertEquals(
-                listOf("A_large.mp4", "B_small.jpg"),
-                vm.uiState.value.visibleSections.first().items.map { it.item.name }
-            )
-
-            vm.onAction(FileRecoveryAction.SetMediaFilter(RecoveryMediaFilter.DOCS))
-            assertEquals(1, vm.uiState.value.visibleItemCount)
-            assertEquals(
-                "Invoice.pdf",
-                vm.uiState.value.visibleSections.first().items.first().item.name
-            )
-
-            vm.onAction(FileRecoveryAction.ResetFilters)
-            assertEquals(3, vm.uiState.value.visibleItemCount)
-            vm.onAction(FileRecoveryAction.SearchQueryChanged("small"))
-            assertEquals(1, vm.uiState.value.visibleItemCount)
-            assertEquals(
-                "B_small.jpg",
-                vm.uiState.value.visibleSections.first().items.first().item.name
-            )
+            thumbnails[camPhoto.remotePath] = byteArrayOf(1, 2, 3)
+            fullPreviews[camVideo.remotePath] = byteArrayOf(9, 8, 7, 6)
         }
+        return gateway to camVideo
+    }
+
+    private fun createExplorerGateway(
+        sizeGate: CompletableDeferred<Unit>
+    ): Pair<FakeFileRecoveryGateway, List<String>> {
+        val subPhoto = sampleMediaItem("/sdcard/DCIM/Camera/IMG_10.jpg", 4_000L)
+        val subDoc = sampleMediaItem("/sdcard/DCIM/readme.txt", 128L, RecoverableMediaKind.DOCUMENT)
+        val gateway = FakeFileRecoveryGateway().apply {
+            savedDestination = "content://tree/restore" to "Restore"
+            directoryEntries["/sdcard"] = listOf(
+                ExplorerEntry("DCIM", "/sdcard/DCIM", true, 0L, 500L),
+                ExplorerEntry("notes.txt", "/sdcard/notes.txt", false, 256L, 400L)
+            )
+            directoryEntries["/sdcard/DCIM"] = listOf(
+                ExplorerEntry("Camera", "/sdcard/DCIM/Camera", true, 0L, 500L)
+            )
+            recursiveFolderItems["/sdcard/DCIM"] = listOf(subPhoto, subDoc)
+            beforeMeasureDir = { path -> if (path == "/sdcard/DCIM") sizeGate.await() }
+            directoryUsage["/sdcard/DCIM"] = AdbDirectoryUsage(4_128L, 2)
+        }
+        return gateway to listOf(subPhoto.remotePath, subDoc.remotePath)
+    }
 
     @Test
-    fun `device picker resolves default device and switches active scan target`() =
+    fun `device picker switches target and prompts OpenDocumentTree when destination unset`() =
         runTest(mainDispatcherRule.dispatcher) {
-            val dev1 = sampleDevice(
-                id = "dev-1",
-                displayName = "REDMI Note 10 Pro",
-                lastSeen = 2_000L
-            )
-            val dev2 = sampleDevice(
-                id = "dev-2",
-                displayName = "Pixel 7a",
-                lastSeen = 1_000L
-            )
+            val dev1 =
+                sampleDevice(id = "dev-1", displayName = "REDMI Note 10 Pro", lastSeen = 2_000L)
+            val dev2 = sampleDevice(id = "dev-2", displayName = "Pixel 7a", lastSeen = 1_000L)
             val store = InMemoryDeviceStore().apply {
                 upsert(dev1)
                 upsert(dev2)
             }
             val gateway = FakeFileRecoveryGateway()
-            gateway.itemsByDeviceAndPreset["dev-1" to RescuePreset.PHOTOS_AND_VIDEOS] = listOf(
-                sampleMediaItem("/sdcard/DCIM/Camera/redmi.jpg", 1_000L)
+            val item2 = sampleMediaItem("/sdcard/DCIM/Camera/pixel7a.jpg", 2_000L)
+            gateway.foldersByDevice["dev-1"] = listOf(
+                MediaFolderSummary(
+                    "Camera",
+                    "/sdcard/DCIM/Camera",
+                    1,
+                    1_000L,
+                    100L,
+                    sampleMediaItem("/sdcard/DCIM/Camera/redmi.jpg", 1_000L)
+                )
             )
-            gateway.itemsByDeviceAndPreset["dev-2" to RescuePreset.PHOTOS_AND_VIDEOS] = listOf(
-                sampleMediaItem("/sdcard/DCIM/Camera/pixel7a.jpg", 2_000L)
+            gateway.foldersByDevice["dev-2"] = listOf(
+                MediaFolderSummary(
+                    "Camera",
+                    "/sdcard/DCIM/Camera",
+                    1,
+                    2_000L,
+                    200L,
+                    item2,
+                    listOf(item2)
+                )
             )
 
-            val vm = FileRecoveryViewModel(
-                deviceId = "",
-                deviceStore = store,
-                gateway = gateway,
-                todayProvider = { fixedToday }
-            )
+            val vm = FileRecoveryViewModel(deviceId = "", deviceStore = store, gateway = gateway)
             runCurrent()
             assertEquals("dev-1", vm.uiState.value.deviceId)
-            assertEquals("REDMI Note 10 Pro", vm.uiState.value.deviceName)
-            assertEquals(2, vm.uiState.value.pairedDevices.size)
-
-            vm.onAction(FileRecoveryAction.SelectPreset(RescuePreset.PHOTOS_AND_VIDEOS))
+            vm.onAction(FileRecoveryAction.LoadFiles)
             advanceUntilIdle()
-            assertEquals("redmi.jpg", vm.uiState.value.items.single().item.name)
 
             vm.onAction(FileRecoveryAction.OpenDevicePicker)
             assertTrue(vm.uiState.value.isDevicePickerOpen)
-
             vm.onAction(FileRecoveryAction.SelectDevice("dev-2"))
             advanceUntilIdle()
+
             assertFalse(vm.uiState.value.isDevicePickerOpen)
             assertEquals("dev-2", vm.uiState.value.deviceId)
-            assertEquals("Pixel 7a", vm.uiState.value.deviceName)
-            assertEquals("pixel7a.jpg", vm.uiState.value.items.single().item.name)
-        }
+            vm.onAction(FileRecoveryAction.ToggleFolderSelection("/sdcard/DCIM/Camera"))
 
-    @Test
-    fun `prompts OpenDocumentTree when destination unset and completes verified pull`() =
-        runTest(mainDispatcherRule.dispatcher) {
-            val store = InMemoryDeviceStore().apply { upsert(sampleDevice(id = "dev-1")) }
-            val gateway = FakeFileRecoveryGateway()
-            val doc = sampleMediaItem(
-                "/sdcard/Documents/passport.pdf",
-                4_096L,
-                RecoverableMediaKind.DOCUMENT
-            )
-            gateway.presetItems[RescuePreset.DOWNLOADS_AND_DOCUMENTS] = listOf(doc)
-
-            var now = 1_000L
-            val vm = FileRecoveryViewModel(
-                deviceId = "dev-1",
-                deviceStore = store,
-                gateway = gateway,
-                nowMs = { now },
-                todayProvider = { fixedToday }
-            )
-            vm.onAction(FileRecoveryAction.SelectPreset(RescuePreset.DOWNLOADS_AND_DOCUMENTS))
-            advanceUntilIdle()
-            vm.onAction(FileRecoveryAction.SelectAll)
-
-            vm.onAction(FileRecoveryAction.StartRecovery)
+            vm.onAction(FileRecoveryAction.StartCopy)
             runCurrent()
             assertEquals(FileRecoveryEvent.LaunchOpenDocumentTree, vm.events.first())
 
-            now = 2_000L
-            vm.onAction(
-                FileRecoveryAction.DestinationSelected("content://tree/backup", "Restore")
-            )
+            vm.onAction(FileRecoveryAction.DestinationSelected("content://tree/backup", "Restore"))
             advanceUntilIdle()
-
-            val state = vm.uiState.value
-            assertTrue(state.isTransferSheetOpen)
-            assertEquals(RecoveryTransferPhase.COMPLETED, state.transferPhase)
-            assertEquals(1, state.progress.completedFiles)
-            assertEquals(1, state.progress.verifiedFiles)
-            assertEquals("Restore", state.destinationLabel)
-            assertTrue(
-                state.items.first().transferStatus is FileItemTransferStatus.Completed
-            )
-
-            vm.onAction(FileRecoveryAction.DismissTransferSheet)
-            assertFalse(vm.uiState.value.isTransferSheetOpen)
+            assertEquals(RecoveryTransferPhase.COMPLETED, vm.uiState.value.transferPhase)
+            assertEquals(listOf(item2.remotePath), gateway.pulledPaths)
         }
 
     @Test
@@ -304,7 +375,17 @@ class FileRecoveryViewModelTest {
             }
             val item1 = sampleMediaItem("/sdcard/DCIM/Camera/A.jpg", 1_000L)
             val item2 = sampleMediaItem("/sdcard/DCIM/Camera/B.jpg", 2_000L)
-            gateway.presetItems[RescuePreset.PHOTOS_AND_VIDEOS] = listOf(item1, item2)
+            gateway.mediaFolders = listOf(
+                MediaFolderSummary(
+                    "Camera",
+                    "/sdcard/DCIM/Camera",
+                    2,
+                    3_000L,
+                    100L,
+                    item1,
+                    listOf(item1, item2)
+                )
+            )
             val secondGate = CompletableDeferred<Unit>()
             gateway.beforePull = { item, onProgress ->
                 if (item.remotePath == item2.remotePath) {
@@ -313,24 +394,18 @@ class FileRecoveryViewModelTest {
                 }
             }
 
-            val vm = FileRecoveryViewModel("dev-1", store, gateway, todayProvider = { fixedToday })
-            vm.onAction(FileRecoveryAction.SelectPreset(RescuePreset.PHOTOS_AND_VIDEOS))
+            val vm = FileRecoveryViewModel("dev-1", store, gateway)
+            vm.onAction(FileRecoveryAction.LoadFiles)
             advanceUntilIdle()
-            vm.onAction(FileRecoveryAction.SelectAll)
-
-            vm.onAction(FileRecoveryAction.StartRecovery)
+            vm.onAction(FileRecoveryAction.ToggleSelectAllFolders)
+            vm.onAction(FileRecoveryAction.StartCopy)
             runCurrent()
 
             assertEquals(RecoveryTransferPhase.TRANSFERRING, vm.uiState.value.transferPhase)
-            assertTrue(vm.uiState.value.isTransferSheetOpen)
             vm.onAction(FileRecoveryAction.PauseRecovery)
             runCurrent()
-
             assertEquals(RecoveryTransferPhase.PAUSED, vm.uiState.value.transferPhase)
             assertTrue(vm.uiState.value.isTransferSheetOpen)
-            assertTrue(vm.uiState.value.canResumeRecovery)
-            val pausedItem2 = vm.uiState.value.items[1].transferStatus
-            assertTrue(pausedItem2 is FileItemTransferStatus.PausedPartial)
 
             vm.onAction(FileRecoveryAction.CancelRecovery)
             assertFalse(vm.uiState.value.isTransferSheetOpen)
@@ -338,7 +413,6 @@ class FileRecoveryViewModelTest {
             gateway.beforePull = { _, _ -> }
             vm.onAction(FileRecoveryAction.ResumeRecovery)
             advanceUntilIdle()
-
             assertEquals(RecoveryTransferPhase.COMPLETED, vm.uiState.value.transferPhase)
             assertEquals(
                 listOf(item1.remotePath, item2.remotePath, item2.remotePath),
@@ -347,7 +421,7 @@ class FileRecoveryViewModelTest {
         }
 
     @Test
-    fun `error mapping redacts user media filenames and paths from diagnostics and ui details`() =
+    fun `error mapping redacts user media paths from diagnostics and UI details`() =
         runTest(mainDispatcherRule.dispatcher) {
             val store = InMemoryDeviceStore().apply { upsert(sampleDevice(id = "dev-1")) }
             val gateway = FakeFileRecoveryGateway().apply {
@@ -357,11 +431,22 @@ class FileRecoveryViewModelTest {
                 "/sdcard/Android/media/com.whatsapp/WhatsApp/Media/private_passport_scan.jpg",
                 3_000L
             )
-            gateway.presetItems[RescuePreset.MESSAGING_MEDIA] = listOf(secretItem)
+            gateway.mediaFolders = listOf(
+                MediaFolderSummary(
+                    "WhatsApp Media",
+                    "/sdcard/Android/media/com.whatsapp/WhatsApp/Media",
+                    1,
+                    3_000L,
+                    100L,
+                    secretItem,
+                    listOf(secretItem)
+                )
+            )
             gateway.beforePull = { _, _ ->
                 throw AdbClientException(
                     AdbFailure.TransportError(
-                        "Failed on /sdcard/Android/media/com.whatsapp/WhatsApp/Media/private_passport_scan.jpg"
+                        "Failed on /sdcard/Android/media/com.whatsapp/WhatsApp/Media/" +
+                            "private_passport_scan.jpg"
                     )
                 )
             }
@@ -370,61 +455,32 @@ class FileRecoveryViewModelTest {
                 deviceId = "dev-1",
                 deviceStore = store,
                 gateway = gateway,
-                recordDiagnosticEvent = { cat, msg, lvl -> logged += Triple(cat, msg, lvl) },
-                todayProvider = { fixedToday }
+                recordDiagnosticEvent = { cat, msg, lvl -> logged += Triple(cat, msg, lvl) }
             )
 
-            vm.onAction(FileRecoveryAction.SelectPreset(RescuePreset.MESSAGING_MEDIA))
+            vm.onAction(FileRecoveryAction.LoadFiles)
             advanceUntilIdle()
-            vm.onAction(FileRecoveryAction.SelectAll)
-            vm.onAction(FileRecoveryAction.StartRecovery)
+            vm.onAction(FileRecoveryAction.ToggleSelectAllFolders)
+            vm.onAction(FileRecoveryAction.StartCopy)
             advanceUntilIdle()
 
-            val state = vm.uiState.value
-            assertEquals(RecoveryTransferPhase.ERROR, state.transferPhase)
-            val details = state.error?.details.orEmpty()
-            assertFalse(
-                "Media filename leaked in UI details: $details",
-                details.contains("private_passport_scan.jpg")
-            )
+            val details = vm.uiState.value.error?.details.orEmpty()
+            assertFalse("Filename leaked: $details", details.contains("private_passport_scan.jpg"))
             assertTrue(logged.isNotEmpty())
             logged.forEach { (_, msg, _) ->
-                assertFalse(
-                    "Media filename leaked in diagnostics: $msg",
-                    msg.contains("private_passport_scan.jpg")
-                )
-                assertFalse("Media path leaked in diagnostics: $msg", msg.contains("com.whatsapp"))
+                assertFalse("Filename leaked: $msg", msg.contains("private_passport_scan.jpg"))
+                assertFalse("Path leaked: $msg", msg.contains("com.whatsapp"))
             }
 
-            gateway.beforePull = { _, _ -> }
-            vm.onAction(FileRecoveryAction.ErrorFix(ErrorFixAction.Retry))
+            gateway.scanFailure = IOException("Connection reset by peer")
+            vm.onAction(FileRecoveryAction.Refresh)
             advanceUntilIdle()
-            assertEquals(RecoveryTransferPhase.COMPLETED, vm.uiState.value.transferPhase)
-        }
-
-    @Test
-    fun `scan failure maps IOException cleanly and Retry rescans`() =
-        runTest(mainDispatcherRule.dispatcher) {
-            val store = InMemoryDeviceStore().apply { upsert(sampleDevice(id = "dev-1")) }
-            val gateway = FakeFileRecoveryGateway().apply {
-                scanFailure = IOException("Connection reset by peer")
-            }
-            val vm = FileRecoveryViewModel("dev-1", store, gateway, todayProvider = { fixedToday })
-            vm.onAction(FileRecoveryAction.SelectPreset(RescuePreset.PHOTOS_AND_VIDEOS))
-            advanceUntilIdle()
-
-            assertEquals(RecoveryTransferPhase.ERROR, vm.uiState.value.transferPhase)
             assertNotNull(vm.uiState.value.error)
 
             gateway.scanFailure = null
-            gateway.presetItems[RescuePreset.PHOTOS_AND_VIDEOS] = listOf(
-                sampleMediaItem("/sdcard/DCIM/Camera/IMG_99.jpg", 512L)
-            )
             vm.onAction(FileRecoveryAction.ErrorFix(ErrorFixAction.Retry))
             advanceUntilIdle()
-
-            assertEquals(1, vm.uiState.value.items.size)
-            assertEquals(null, vm.uiState.value.error)
+            assertNull(vm.uiState.value.error)
         }
 }
 
@@ -432,40 +488,58 @@ private fun sampleMediaItem(
     remotePath: String,
     sizeBytes: Long,
     kind: RecoverableMediaKind = RecoverableMediaKind.IMAGE,
-    modifiedEpochSeconds: Long = 1_700_000_000L
+    mtime: Long = 1_700_000_000L
 ): RecoverableFileItem = RecoverableFileItem(
     remotePath = remotePath,
     name = remotePath.substringAfterLast('/'),
     parentFolder = remotePath.substringBeforeLast('/').substringAfterLast('/'),
     relativePath = remotePath.removePrefix("/sdcard/"),
     sizeBytes = sizeBytes,
-    modifiedEpochSeconds = modifiedEpochSeconds,
+    modifiedEpochSeconds = mtime,
     mediaKind = kind
 )
 
 private class FakeFileRecoveryGateway : FileRecoveryGateway {
-    val presetItems = LinkedHashMap<RescuePreset, List<RecoverableFileItem>>()
-    val itemsByDeviceAndPreset =
-        LinkedHashMap<Pair<String, RescuePreset>, List<RecoverableFileItem>>()
+    var mediaFolders: List<MediaFolderSummary> = emptyList()
+    val foldersByDevice = LinkedHashMap<String, List<MediaFolderSummary>>()
+    val directoryEntries = LinkedHashMap<String, List<ExplorerEntry>>()
+    val directoryUsage = LinkedHashMap<String, AdbDirectoryUsage>()
+    val recursiveFolderItems = LinkedHashMap<String, List<RecoverableFileItem>>()
     val thumbnails = LinkedHashMap<String, ByteArray>()
-    val thumbnailFetches = LinkedHashMap<String, Int>()
+    val fullPreviews = LinkedHashMap<String, ByteArray>()
+    val backupResults = LinkedHashMap<DeviceDataBackupKind, DeviceDataBackupResult>()
+    val restrictedBackupKinds = HashSet<DeviceDataBackupKind>()
     val pulledPaths = ArrayList<String>()
     var savedDestination: Pair<String, String>? = null
     var scanFailure: Throwable? = null
     var beforePull: suspend (RecoverableFileItem, (Long, Long) -> Unit) -> Unit = { _, _ -> }
+    var beforeMeasureDir: suspend (String) -> Unit = {}
 
-    override suspend fun scanPreset(
-        deviceId: String,
-        preset: RescuePreset
-    ): List<RecoverableFileItem> {
+    override suspend fun scanMediaFolders(deviceId: String): List<MediaFolderSummary> {
         scanFailure?.let { throw it }
-        return itemsByDeviceAndPreset[deviceId to preset] ?: presetItems[preset].orEmpty()
+        return foldersByDevice[deviceId] ?: mediaFolders
     }
 
-    override suspend fun fetchThumbnail(deviceId: String, item: RecoverableFileItem): ByteArray? {
-        thumbnailFetches[item.remotePath] = (thumbnailFetches[item.remotePath] ?: 0) + 1
-        return thumbnails[item.remotePath]
+    override suspend fun listDirectory(deviceId: String, remoteDir: String): List<ExplorerEntry> {
+        scanFailure?.let { throw it }
+        return directoryEntries[remoteDir].orEmpty()
     }
+
+    override suspend fun measureDirectory(deviceId: String, remoteDir: String): AdbDirectoryUsage {
+        beforeMeasureDir(remoteDir)
+        return directoryUsage[remoteDir] ?: AdbDirectoryUsage(sizeBytes = 0L, itemCount = 0)
+    }
+
+    override suspend fun listFolderFilesRecursive(
+        deviceId: String,
+        remoteDir: String
+    ): List<RecoverableFileItem> = recursiveFolderItems[remoteDir].orEmpty()
+
+    override suspend fun fetchThumbnail(deviceId: String, item: RecoverableFileItem): ByteArray? =
+        thumbnails[item.remotePath]
+
+    override suspend fun fetchFullPreview(deviceId: String, item: RecoverableFileItem): ByteArray? =
+        fullPreviews[item.remotePath]
 
     override suspend fun pullFile(
         deviceId: String,
@@ -485,6 +559,15 @@ private class FakeFileRecoveryGateway : FileRecoveryGateway {
             remoteSha256Hex = "a".repeat(64),
             verificationStatus = AdbSyncVerificationStatus.VERIFIED
         )
+    }
+
+    override suspend fun exportDeviceBackup(
+        deviceId: String,
+        kind: DeviceDataBackupKind,
+        destinationTreeUri: String
+    ): DeviceDataBackupResult {
+        if (kind in restrictedBackupKinds) throw DeviceDataBackupRestrictedException(kind)
+        return backupResults[kind] ?: DeviceDataBackupResult(kind, primaryCount = 0)
     }
 
     override fun readSavedDestination(): Pair<String, String>? = savedDestination

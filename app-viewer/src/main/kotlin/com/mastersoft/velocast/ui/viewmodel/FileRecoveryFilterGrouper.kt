@@ -5,9 +5,6 @@ import com.mastersoft.velocast.client.Device
 import com.mastersoft.velocast.client.DeviceReadiness
 import com.mastersoft.velocast.designsystem.components.DeviceStatus
 import com.mastersoft.velocast.launcher.adb.PrepareStepId
-import java.time.Instant
-import java.time.LocalDate
-import java.time.ZoneId
 import java.util.Locale
 
 internal object RecoveryDeviceSync {
@@ -69,101 +66,101 @@ internal object RecoveryDeviceSync {
     }
 }
 
-internal object RecoveryFilterGrouper {
-    fun recomputeDerivedState(state: FileRecoveryUiState, today: LocalDate): FileRecoveryUiState {
-        val selected = state.items.filter { it.isSelected }
-        val filtered = filterItems(state.items, state.mediaFilter, state.searchQuery)
-        val sections = buildDateSections(filtered, state.sortOrder, today)
+internal object RecoverySorter {
+    fun recomputeAll(state: FileRecoveryUiState): FileRecoveryUiState {
+        val sortedFolders = sortFolders(state.mediaFolders, state.sortField, state.sortAscending)
+        val sortedPhotos = sortItems(state.albumItems, state.sortField, state.sortAscending)
+        val sortedExplorer = sortExplorer(
+            state.explorerEntries,
+            state.sortField,
+            state.sortAscending
+        )
+        val selFolders = sortedFolders.filter { it.isSelected }
+        val selPhotos = sortedPhotos.filter { it.isSelected }
         return state.copy(
-            visibleSections = sections,
-            visibleItemCount = filtered.size,
-            selectedCount = selected.size,
-            totalSelectedSizeBytes = selected.sumOf { it.item.sizeBytes }
+            mediaFolders = sortedFolders,
+            totalMediaItemCount = sortedFolders.sumOf { it.summary.itemCount },
+            totalMediaBytes = sortedFolders.sumOf { it.summary.totalBytes },
+            selectedFolderCount = selFolders.size,
+            selectedFolderItemCount = selFolders.sumOf { it.summary.itemCount },
+            selectedFolderBytes = selFolders.sumOf { it.summary.totalBytes },
+            albumItems = sortedPhotos,
+            selectedPhotoCount = selPhotos.size,
+            selectedPhotoBytes = selPhotos.sumOf { it.item.sizeBytes },
+            explorerEntries = sortedExplorer
         )
     }
 
-    private fun filterItems(
+    fun sortFolders(
+        folders: List<MediaFolderUi>,
+        field: RecoverySortField,
+        ascending: Boolean
+    ): List<MediaFolderUi> {
+        val cmp = when (field) {
+            RecoverySortField.DATE -> compareBy<MediaFolderUi>(
+                { it.summary.latestModifiedEpochSeconds },
+                { it.summary.name.lowercase(Locale.ROOT) }
+            )
+
+            RecoverySortField.SIZE -> compareBy<MediaFolderUi>(
+                { it.summary.totalBytes },
+                { it.summary.name.lowercase(Locale.ROOT) }
+            )
+
+            RecoverySortField.NAME -> compareBy<MediaFolderUi>(
+                { it.summary.name.lowercase(Locale.ROOT) },
+                { it.summary.latestModifiedEpochSeconds }
+            )
+        }
+        return folders.sortedWith(if (ascending) cmp else cmp.reversed())
+    }
+
+    fun sortItems(
         items: List<RecoverableItemUi>,
-        filter: RecoveryMediaFilter,
-        query: String
+        field: RecoverySortField,
+        ascending: Boolean
     ): List<RecoverableItemUi> {
-        val trimmedQuery = query.trim()
-        return items.filter { itemUi ->
-            val kindMatches = when (filter) {
-                RecoveryMediaFilter.ALL -> true
+        val cmp = when (field) {
+            RecoverySortField.DATE -> compareBy<RecoverableItemUi>(
+                { it.item.modifiedEpochSeconds },
+                { it.item.name.lowercase(Locale.ROOT) }
+            )
 
-                RecoveryMediaFilter.PHOTOS -> itemUi.item.mediaKind == RecoverableMediaKind.IMAGE
+            RecoverySortField.SIZE -> compareBy<RecoverableItemUi>(
+                { it.item.sizeBytes },
+                { it.item.name.lowercase(Locale.ROOT) }
+            )
 
-                RecoveryMediaFilter.VIDEOS -> itemUi.item.mediaKind == RecoverableMediaKind.VIDEO
-
-                RecoveryMediaFilter.DOCS ->
-                    itemUi.item.mediaKind == RecoverableMediaKind.DOCUMENT ||
-                        itemUi.item.mediaKind == RecoverableMediaKind.OTHER
-            }
-            val queryMatches = trimmedQuery.isEmpty() ||
-                itemUi.item.name.contains(trimmedQuery, ignoreCase = true) ||
-                itemUi.item.parentFolder.contains(trimmedQuery, ignoreCase = true)
-            kindMatches && queryMatches
+            RecoverySortField.NAME -> compareBy<RecoverableItemUi>(
+                { it.item.name.lowercase(Locale.ROOT) },
+                { it.item.modifiedEpochSeconds }
+            )
         }
+        return items.sortedWith(if (ascending) cmp else cmp.reversed())
     }
 
-    private fun buildDateSections(
-        items: List<RecoverableItemUi>,
-        sortOrder: RecoverySortOrder,
-        today: LocalDate
-    ): List<RecoveryDateSectionUi> {
-        val yesterday = today.minusDays(1L)
-        val zoneId = ZoneId.systemDefault()
-        val grouped = items.groupBy { itemUi ->
-            classifyDateGroup(itemUi.item.modifiedEpochSeconds, today, yesterday, zoneId)
+    fun sortExplorer(
+        entries: List<ExplorerEntryUi>,
+        field: RecoverySortField,
+        ascending: Boolean
+    ): List<ExplorerEntryUi> {
+        val cmp = when (field) {
+            RecoverySortField.DATE -> compareBy<ExplorerEntryUi>(
+                { it.entry.modifiedEpochSeconds },
+                { it.entry.name.lowercase(Locale.ROOT) }
+            )
+
+            RecoverySortField.SIZE -> compareBy<ExplorerEntryUi>(
+                { it.effectiveSizeBytes },
+                { it.entry.name.lowercase(Locale.ROOT) }
+            )
+
+            RecoverySortField.NAME -> compareBy<ExplorerEntryUi>(
+                { it.entry.name.lowercase(Locale.ROOT) },
+                { it.entry.modifiedEpochSeconds }
+            )
         }
-        return RecoveryDateGroup.entries.mapNotNull { group ->
-            val list = grouped[group].orEmpty()
-            if (list.isEmpty()) {
-                null
-            } else {
-                val sorted = sortItems(list, sortOrder)
-                RecoveryDateSectionUi(
-                    group = group,
-                    items = sorted,
-                    allSelectedInGroup = sorted.all { it.isSelected }
-                )
-            }
-        }
-    }
-
-    private fun classifyDateGroup(
-        epochSeconds: Long,
-        today: LocalDate,
-        yesterday: LocalDate,
-        zoneId: ZoneId
-    ): RecoveryDateGroup {
-        if (epochSeconds <= 0L) return RecoveryDateGroup.EARLIER
-        val itemDate = Instant.ofEpochSecond(epochSeconds).atZone(zoneId).toLocalDate()
-        return when {
-            !itemDate.isBefore(today) -> RecoveryDateGroup.TODAY
-            itemDate == yesterday -> RecoveryDateGroup.YESTERDAY
-            else -> RecoveryDateGroup.EARLIER
-        }
-    }
-
-    private fun sortItems(
-        items: List<RecoverableItemUi>,
-        sortOrder: RecoverySortOrder
-    ): List<RecoverableItemUi> = when (sortOrder) {
-        RecoverySortOrder.NEWEST -> items.sortedWith(
-            compareByDescending<RecoverableItemUi> { it.item.modifiedEpochSeconds }
-                .thenBy { it.item.name.lowercase(Locale.ROOT) }
-        )
-
-        RecoverySortOrder.LARGEST -> items.sortedWith(
-            compareByDescending<RecoverableItemUi> { it.item.sizeBytes }
-                .thenBy { it.item.name.lowercase(Locale.ROOT) }
-        )
-
-        RecoverySortOrder.NAME_ASC -> items.sortedWith(
-            compareBy<RecoverableItemUi> { it.item.name.lowercase(Locale.ROOT) }
-                .thenByDescending { it.item.modifiedEpochSeconds }
-        )
+        val ordered = entries.sortedWith(if (ascending) cmp else cmp.reversed())
+        return ordered.sortedByDescending { it.entry.isDirectory }
     }
 }

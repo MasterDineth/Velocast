@@ -3,16 +3,16 @@ package com.mastersoft.velocast.ui.viewmodel
 import com.mastersoft.velocast.client.Device
 import com.mastersoft.velocast.client.SessionError
 import com.mastersoft.velocast.launcher.adb.AdbClientException
+import com.mastersoft.velocast.launcher.adb.AdbDirectoryUsage
 import com.mastersoft.velocast.protocol.ErrorCode
 import com.mastersoft.velocast.protocol.SecretRedactor
 import com.mastersoft.velocast.ui.error.ViewerErrorMapper
 import com.mastersoft.velocast.ui.error.ViewerErrorUiModel
 import java.io.IOException
-import java.time.LocalDate
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 
-internal object RecoveryStateReducer {
+internal object RecoveryMediaReducer {
     fun syncDevices(
         mutableState: MutableStateFlow<FileRecoveryUiState>,
         devices: List<Device>,
@@ -36,13 +36,28 @@ internal object RecoveryStateReducer {
         mutableState.update { state ->
             RecoveryDeviceSync.applyDeviceList(state, devices, deviceId).copy(
                 isDevicePickerOpen = false,
-                isScanning = false,
-                items = emptyList(),
-                visibleSections = emptyList(),
-                visibleItemCount = 0,
-                selectedCount = 0,
-                totalSelectedSizeBytes = 0L,
-                presetTotalBytes = emptyMap(),
+                hasLoadedMedia = false,
+                isScanningMedia = false,
+                mediaFolders = emptyList(),
+                totalMediaItemCount = 0,
+                totalMediaBytes = 0L,
+                selectedFolderCount = 0,
+                selectedFolderItemCount = 0,
+                selectedFolderBytes = 0L,
+                openAlbumPath = null,
+                openAlbumTitle = "",
+                albumItems = emptyList(),
+                selectedPhotoCount = 0,
+                selectedPhotoBytes = 0L,
+                lightbox = null,
+                explorerPath = FileRecoveryUiState.DEFAULT_EXPLORER_ROOT,
+                hasLoadedExplorer = false,
+                isLoadingExplorer = false,
+                explorerEntries = emptyList(),
+                selectedExplorerPaths = emptySet(),
+                contactsBackupState = DeviceBackupStatusUi.Idle,
+                smsCallsBackupState = DeviceBackupStatusUi.Idle,
+                backupBannerKind = null,
                 transferPhase = RecoveryTransferPhase.IDLE,
                 isTransferSheetOpen = false,
                 progress = RecoveryProgressUi(),
@@ -51,133 +66,275 @@ internal object RecoveryStateReducer {
         }
     }
 
-    fun beginScan(mutableState: MutableStateFlow<FileRecoveryUiState>, preset: RescuePreset) {
-        val defaultMode = if (preset == RescuePreset.DOWNLOADS_AND_DOCUMENTS) {
-            RecoveryViewMode.LIST
-        } else {
-            RecoveryViewMode.GRID
-        }
+    fun beginMediaScan(mutableState: MutableStateFlow<FileRecoveryUiState>) {
         mutableState.update {
             it.copy(
-                activePreset = preset,
-                isScanning = true,
-                viewMode = defaultMode,
-                items = emptyList(),
-                visibleSections = emptyList(),
-                visibleItemCount = 0,
-                selectedCount = 0,
-                totalSelectedSizeBytes = 0L,
-                transferPhase = RecoveryTransferPhase.IDLE,
-                isTransferSheetOpen = false,
-                progress = RecoveryProgressUi(),
+                isScanningMedia = true,
+                openAlbumPath = null,
+                albumItems = emptyList(),
+                selectedPhotoCount = 0,
+                selectedPhotoBytes = 0L,
+                lightbox = null,
                 error = null
             )
         }
     }
 
-    fun finishScan(
+    fun finishMediaScan(
         mutableState: MutableStateFlow<FileRecoveryUiState>,
-        preset: RescuePreset,
-        discovered: List<RecoverableFileItem>,
-        today: LocalDate
+        folders: List<MediaFolderSummary>
     ) {
-        val uiItems = discovered.map { RecoverableItemUi(item = it, isSelected = false) }
-        val totalBytes = discovered.sumOf { it.sizeBytes }
         mutableState.update { state ->
-            val updatedPresets = state.presetTotalBytes + (preset to totalBytes)
-            RecoveryFilterGrouper.recomputeDerivedState(
-                state = state.copy(
-                    isScanning = false,
-                    items = uiItems,
-                    presetTotalBytes = updatedPresets
-                ),
-                today = today
+            val existingThumbs = state.mediaFolders.associate {
+                it.summary.coverItem.remotePath to it.coverThumbnail
+            }
+            val uiFolders = folders.map { summary ->
+                MediaFolderUi(
+                    summary = summary,
+                    isSelected = false,
+                    coverThumbnail = existingThumbs[summary.coverItem.remotePath]
+                )
+            }
+            RecoverySorter.recomputeAll(
+                state.copy(
+                    hasLoadedMedia = true,
+                    isScanningMedia = false,
+                    mediaFolders = uiFolders,
+                    error = null
+                )
             )
         }
     }
 
-    fun toggleSelection(
+    fun toggleFolderSelection(
         mutableState: MutableStateFlow<FileRecoveryUiState>,
-        remotePath: String,
-        today: LocalDate
+        folderRemotePath: String
     ) {
         if (mutableState.value.transferPhase == RecoveryTransferPhase.TRANSFERRING) return
         mutableState.update { state ->
-            val updated = state.items.map { item ->
+            val updated = state.mediaFolders.map { folder ->
+                if (folder.summary.remotePath == folderRemotePath) {
+                    folder.copy(isSelected = !folder.isSelected)
+                } else {
+                    folder
+                }
+            }
+            RecoverySorter.recomputeAll(state.copy(mediaFolders = updated))
+        }
+    }
+
+    fun setAllFoldersSelected(
+        mutableState: MutableStateFlow<FileRecoveryUiState>,
+        selected: Boolean
+    ) {
+        if (mutableState.value.transferPhase == RecoveryTransferPhase.TRANSFERRING) return
+        mutableState.update { state ->
+            val updated = state.mediaFolders.map { it.copy(isSelected = selected) }
+            RecoverySorter.recomputeAll(state.copy(mediaFolders = updated))
+        }
+    }
+
+    fun openAlbum(
+        mutableState: MutableStateFlow<FileRecoveryUiState>,
+        folder: MediaFolderSummary,
+        items: List<RecoverableFileItem>
+    ) {
+        mutableState.update { state ->
+            val uiItems = items.map { RecoverableItemUi(item = it, isSelected = false) }
+            RecoverySorter.recomputeAll(
+                state.copy(
+                    openAlbumPath = folder.remotePath,
+                    openAlbumTitle = folder.name,
+                    openAlbumItemCount = folder.itemCount,
+                    openAlbumTotalBytes = folder.totalBytes,
+                    albumItems = uiItems,
+                    selectedPhotoCount = 0,
+                    selectedPhotoBytes = 0L
+                )
+            )
+        }
+    }
+
+    fun togglePhotoSelection(
+        mutableState: MutableStateFlow<FileRecoveryUiState>,
+        remotePath: String
+    ) {
+        if (mutableState.value.transferPhase == RecoveryTransferPhase.TRANSFERRING) return
+        mutableState.update { state ->
+            val updated = state.albumItems.map { item ->
                 if (item.item.remotePath == remotePath) {
                     item.copy(isSelected = !item.isSelected)
                 } else {
                     item
                 }
             }
-            RecoveryFilterGrouper.recomputeDerivedState(state.copy(items = updated), today)
+            RecoverySorter.recomputeAll(state.copy(albumItems = updated))
         }
     }
 
-    fun toggleGroupSelection(
+    fun setAllPhotosSelected(
         mutableState: MutableStateFlow<FileRecoveryUiState>,
-        group: RecoveryDateGroup,
-        today: LocalDate
+        selected: Boolean
     ) {
         if (mutableState.value.transferPhase == RecoveryTransferPhase.TRANSFERRING) return
         mutableState.update { state ->
-            val section = state.visibleSections.firstOrNull { it.group == group }
-                ?: return@update state
-            val targetSelected = !section.allSelectedInGroup
-            val groupPaths = section.items.mapTo(HashSet()) { it.item.remotePath }
-            val updated = state.items.map { item ->
-                if (item.item.remotePath in groupPaths) {
-                    item.copy(isSelected = targetSelected)
+            val updated = state.albumItems.map { it.copy(isSelected = selected) }
+            RecoverySorter.recomputeAll(state.copy(albumItems = updated))
+        }
+    }
+
+    fun applyThumbnail(
+        mutableState: MutableStateFlow<FileRecoveryUiState>,
+        remotePath: String,
+        bytes: ByteArray
+    ) {
+        val wrapped = ThumbnailBytes(bytes)
+        mutableState.update { state ->
+            val updatedFolders = state.mediaFolders.map { folder ->
+                if (folder.summary.coverItem.remotePath == remotePath) {
+                    folder.copy(coverThumbnail = wrapped)
+                } else {
+                    folder
+                }
+            }
+            val updatedAlbum = state.albumItems.map { item ->
+                if (item.item.remotePath == remotePath) {
+                    item.copy(thumbnail = wrapped)
                 } else {
                     item
                 }
             }
-            RecoveryFilterGrouper.recomputeDerivedState(state.copy(items = updated), today)
+            state.copy(mediaFolders = updatedFolders, albumItems = updatedAlbum)
+        }
+    }
+}
+
+internal object RecoveryExplorerReducer {
+    fun beginExplorerLoad(mutableState: MutableStateFlow<FileRecoveryUiState>, targetPath: String) {
+        mutableState.update {
+            it.copy(
+                explorerPath = targetPath,
+                isLoadingExplorer = true,
+                error = null
+            )
         }
     }
 
-    fun setAllSelection(
+    fun finishExplorerLoad(
         mutableState: MutableStateFlow<FileRecoveryUiState>,
-        selected: Boolean,
-        today: LocalDate
+        targetPath: String,
+        entries: List<ExplorerEntry>
+    ) {
+        mutableState.update { state ->
+            val selected = state.selectedExplorerPaths
+            val uiEntries = entries.map { entry ->
+                ExplorerEntryUi(
+                    entry = entry,
+                    isSelected = entry.remotePath in selected,
+                    isCalculatingSize = entry.isDirectory
+                )
+            }
+            RecoverySorter.recomputeAll(
+                state.copy(
+                    explorerPath = targetPath,
+                    hasLoadedExplorer = true,
+                    isLoadingExplorer = false,
+                    explorerEntries = uiEntries,
+                    error = null
+                )
+            )
+        }
+    }
+
+    fun applyDirectoryUsage(
+        mutableState: MutableStateFlow<FileRecoveryUiState>,
+        remoteDirPath: String,
+        usage: AdbDirectoryUsage?,
+        failed: Boolean
+    ) {
+        mutableState.update { state ->
+            val updated = state.explorerEntries.map { row ->
+                if (row.entry.remotePath == remoteDirPath) {
+                    row.copy(
+                        isCalculatingSize = false,
+                        calculatedSizeBytes = usage?.sizeBytes,
+                        calculatedItemCount = usage?.itemCount,
+                        sizeUnavailable = failed
+                    )
+                } else {
+                    row
+                }
+            }
+            RecoverySorter.recomputeAll(state.copy(explorerEntries = updated))
+        }
+    }
+
+    fun toggleExplorerSelection(
+        mutableState: MutableStateFlow<FileRecoveryUiState>,
+        remotePath: String
     ) {
         if (mutableState.value.transferPhase == RecoveryTransferPhase.TRANSFERRING) return
         mutableState.update { state ->
-            val targetPaths = if (selected) {
-                state.visibleSections.flatMap { it.items }.mapTo(HashSet()) { it.item.remotePath }
+            val nextSet = if (remotePath in state.selectedExplorerPaths) {
+                state.selectedExplorerPaths - remotePath
             } else {
-                null
+                state.selectedExplorerPaths + remotePath
             }
-            val updated = state.items.map { item ->
-                if (targetPaths == null || item.item.remotePath in targetPaths) {
-                    item.copy(isSelected = selected)
+            val updatedRows = state.explorerEntries.map {
+                it.copy(isSelected = it.entry.remotePath in nextSet)
+            }
+            state.copy(selectedExplorerPaths = nextSet, explorerEntries = updatedRows)
+        }
+    }
+
+    fun toggleSelectAllInView(mutableState: MutableStateFlow<FileRecoveryUiState>) {
+        if (mutableState.value.transferPhase == RecoveryTransferPhase.TRANSFERRING) return
+        mutableState.update { state ->
+            val visiblePaths = state.explorerEntries.map { it.entry.remotePath }
+            val allVisibleSelected = visiblePaths.isNotEmpty() &&
+                visiblePaths.all { it in state.selectedExplorerPaths }
+            val nextSet = if (allVisibleSelected) {
+                state.selectedExplorerPaths - visiblePaths.toSet()
+            } else {
+                state.selectedExplorerPaths + visiblePaths
+            }
+            val updatedRows = state.explorerEntries.map {
+                it.copy(isSelected = it.entry.remotePath in nextSet)
+            }
+            state.copy(selectedExplorerPaths = nextSet, explorerEntries = updatedRows)
+        }
+    }
+
+    fun discardExplorerSelection(mutableState: MutableStateFlow<FileRecoveryUiState>) {
+        if (mutableState.value.transferPhase == RecoveryTransferPhase.TRANSFERRING) return
+        mutableState.update { state ->
+            val updatedRows = state.explorerEntries.map { it.copy(isSelected = false) }
+            state.copy(selectedExplorerPaths = emptySet(), explorerEntries = updatedRows)
+        }
+    }
+
+    fun updateItemStatus(
+        mutableState: MutableStateFlow<FileRecoveryUiState>,
+        remotePath: String,
+        status: FileItemTransferStatus
+    ) {
+        mutableState.update { state ->
+            val updatedAlbum = state.albumItems.map { itemUi ->
+                if (itemUi.item.remotePath == remotePath) {
+                    itemUi.copy(transferStatus = status)
                 } else {
-                    item
+                    itemUi
                 }
             }
-            RecoveryFilterGrouper.recomputeDerivedState(state.copy(items = updated), today)
+            state.copy(albumItems = updatedAlbum)
         }
     }
 
-    fun updateQueryFilterOrSort(
-        mutableState: MutableStateFlow<FileRecoveryUiState>,
-        today: LocalDate,
-        transform: (FileRecoveryUiState) -> FileRecoveryUiState
-    ) {
+    fun markActiveItems(mutableState: MutableStateFlow<FileRecoveryUiState>, paused: Boolean) {
         mutableState.update { state ->
-            RecoveryFilterGrouper.recomputeDerivedState(transform(state), today)
-        }
-    }
-
-    fun markActiveItems(
-        mutableState: MutableStateFlow<FileRecoveryUiState>,
-        paused: Boolean,
-        today: LocalDate
-    ) {
-        mutableState.update { state ->
-            val updated = state.items.map { itemUi ->
-                val status = itemUi.transferStatus
-                if (status is FileItemTransferStatus.InProgress) {
+            val updatedAlbum = state.albumItems.map { itemUi ->
+                if (itemUi.transferStatus is FileItemTransferStatus.InProgress) {
+                    val status = itemUi.transferStatus
                     val replacement = if (paused) {
                         FileItemTransferStatus.PausedPartial(
                             status.bytesTransferred,
@@ -191,96 +348,9 @@ internal object RecoveryStateReducer {
                     itemUi
                 }
             }
-            RecoveryFilterGrouper.recomputeDerivedState(state.copy(items = updated), today)
+            state.copy(albumItems = updatedAlbum)
         }
     }
-
-    fun updateItemStatus(
-        mutableState: MutableStateFlow<FileRecoveryUiState>,
-        remotePath: String,
-        status: FileItemTransferStatus,
-        today: LocalDate
-    ) {
-        mutableState.update { state ->
-            val updated = state.items.map { itemUi ->
-                if (itemUi.item.remotePath == remotePath) {
-                    itemUi.copy(transferStatus = status)
-                } else {
-                    itemUi
-                }
-            }
-            RecoveryFilterGrouper.recomputeDerivedState(state.copy(items = updated), today)
-        }
-    }
-
-    fun applyThumbnail(
-        mutableState: MutableStateFlow<FileRecoveryUiState>,
-        remotePath: String,
-        bytes: ByteArray,
-        today: LocalDate
-    ) {
-        val wrapped = ThumbnailBytes(bytes)
-        mutableState.update { state ->
-            val updated = state.items.map { itemUi ->
-                if (itemUi.item.remotePath == remotePath) {
-                    itemUi.copy(thumbnail = wrapped)
-                } else {
-                    itemUi
-                }
-            }
-            RecoveryFilterGrouper.recomputeDerivedState(state.copy(items = updated), today)
-        }
-    }
-}
-
-internal fun dispatchFilterOrSelectionAction(
-    mutableState: MutableStateFlow<FileRecoveryUiState>,
-    today: LocalDate,
-    action: FileRecoveryAction,
-    onSelectPreset: (RescuePreset) -> Unit
-): Boolean {
-    var handled = true
-    when (action) {
-        is FileRecoveryAction.SelectPreset -> onSelectPreset(action.preset)
-
-        is FileRecoveryAction.SearchQueryChanged ->
-            RecoveryStateReducer.updateQueryFilterOrSort(mutableState, today) {
-                it.copy(searchQuery = action.query)
-            }
-
-        FileRecoveryAction.CycleSortOrder ->
-            RecoveryStateReducer.updateQueryFilterOrSort(mutableState, today) {
-                it.copy(sortOrder = it.sortOrder.next())
-            }
-
-        is FileRecoveryAction.SetMediaFilter ->
-            RecoveryStateReducer.updateQueryFilterOrSort(mutableState, today) {
-                it.copy(mediaFilter = action.filter)
-            }
-
-        FileRecoveryAction.ResetFilters ->
-            RecoveryStateReducer.updateQueryFilterOrSort(mutableState, today) {
-                it.copy(searchQuery = "", mediaFilter = RecoveryMediaFilter.ALL)
-            }
-
-        is FileRecoveryAction.ToggleSelection ->
-            RecoveryStateReducer.toggleSelection(mutableState, action.remotePath, today)
-
-        is FileRecoveryAction.ToggleGroupSelection ->
-            RecoveryStateReducer.toggleGroupSelection(mutableState, action.group, today)
-
-        FileRecoveryAction.SelectAll ->
-            RecoveryStateReducer.setAllSelection(mutableState, selected = true, today)
-
-        FileRecoveryAction.ClearSelection ->
-            RecoveryStateReducer.setAllSelection(mutableState, selected = false, today)
-
-        is FileRecoveryAction.SetViewMode ->
-            mutableState.update { it.copy(viewMode = action.mode) }
-
-        else -> handled = false
-    }
-    return handled
 }
 
 internal object RecoveryErrorMapper {
@@ -300,4 +370,118 @@ internal object RecoveryErrorMapper {
             )
         )
     }
+}
+
+internal fun dispatchSyncRecoveryAction(
+    mutableState: MutableStateFlow<FileRecoveryUiState>,
+    action: FileRecoveryAction
+): Boolean = dispatchSheetOrSortAction(mutableState, action) ||
+    dispatchMediaSelectionAction(mutableState, action) ||
+    dispatchExplorerSelectionAction(mutableState, action)
+
+private fun dispatchSheetOrSortAction(
+    mutableState: MutableStateFlow<FileRecoveryUiState>,
+    action: FileRecoveryAction
+): Boolean {
+    var handled = true
+    when (action) {
+        FileRecoveryAction.OpenDevicePicker ->
+            mutableState.update { it.copy(isDevicePickerOpen = true) }
+
+        FileRecoveryAction.DismissDevicePicker ->
+            mutableState.update { it.copy(isDevicePickerOpen = false) }
+
+        FileRecoveryAction.OpenSortSheet ->
+            mutableState.update { it.copy(isSortSheetOpen = true) }
+
+        FileRecoveryAction.DismissSortSheet ->
+            mutableState.update { it.copy(isSortSheetOpen = false) }
+
+        is FileRecoveryAction.SetViewMode ->
+            mutableState.update { it.copy(viewMode = action.mode) }
+
+        is FileRecoveryAction.SetSortField ->
+            mutableState.update { RecoverySorter.recomputeAll(it.copy(sortField = action.field)) }
+
+        is FileRecoveryAction.SetSortAscending ->
+            mutableState.update {
+                RecoverySorter.recomputeAll(it.copy(sortAscending = action.ascending))
+            }
+
+        FileRecoveryAction.OpenTransferSheet ->
+            mutableState.update { it.copy(isTransferSheetOpen = true) }
+
+        FileRecoveryAction.DismissTransferSheet ->
+            mutableState.update { it.copy(isTransferSheetOpen = false) }
+
+        FileRecoveryAction.DismissBackupBanner ->
+            mutableState.update { it.copy(backupBannerKind = null) }
+
+        else -> handled = false
+    }
+    return handled
+}
+
+private fun dispatchMediaSelectionAction(
+    mutableState: MutableStateFlow<FileRecoveryUiState>,
+    action: FileRecoveryAction
+): Boolean {
+    var handled = true
+    when (action) {
+        is FileRecoveryAction.ToggleFolderSelection ->
+            RecoveryMediaReducer.toggleFolderSelection(mutableState, action.folderRemotePath)
+
+        FileRecoveryAction.ToggleSelectAllFolders -> {
+            val allSel = mutableState.value.mediaFolders.let {
+                it.isNotEmpty() && it.all { f -> f.isSelected }
+            }
+            RecoveryMediaReducer.setAllFoldersSelected(mutableState, !allSel)
+        }
+
+        FileRecoveryAction.DiscardFolderSelection ->
+            RecoveryMediaReducer.setAllFoldersSelected(mutableState, selected = false)
+
+        FileRecoveryAction.CloseAlbum ->
+            mutableState.update {
+                it.copy(
+                    openAlbumPath = null,
+                    openAlbumTitle = "",
+                    albumItems = emptyList(),
+                    selectedPhotoCount = 0,
+                    selectedPhotoBytes = 0L
+                )
+            }
+
+        is FileRecoveryAction.TogglePhotoSelection ->
+            RecoveryMediaReducer.togglePhotoSelection(mutableState, action.remotePath)
+
+        FileRecoveryAction.SelectAllPhotos ->
+            RecoveryMediaReducer.setAllPhotosSelected(mutableState, selected = true)
+
+        FileRecoveryAction.DiscardPhotoSelection ->
+            RecoveryMediaReducer.setAllPhotosSelected(mutableState, selected = false)
+
+        else -> handled = false
+    }
+    return handled
+}
+
+private fun dispatchExplorerSelectionAction(
+    mutableState: MutableStateFlow<FileRecoveryUiState>,
+    action: FileRecoveryAction
+): Boolean {
+    var handled = true
+    when (action) {
+        is FileRecoveryAction.ToggleExplorerSelection ->
+            RecoveryExplorerReducer.toggleExplorerSelection(mutableState, action.remotePath)
+
+        FileRecoveryAction.ToggleSelectAllExplorer ->
+            RecoveryExplorerReducer.toggleSelectAllInView(mutableState)
+
+        FileRecoveryAction.DiscardExplorerSelection ->
+            RecoveryExplorerReducer.discardExplorerSelection(mutableState)
+
+        else -> handled = false
+    }
+    return handled
 }

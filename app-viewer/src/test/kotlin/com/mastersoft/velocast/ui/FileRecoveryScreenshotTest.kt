@@ -18,15 +18,13 @@ import com.mastersoft.velocast.ui.screens.DevicePickerSheetContent
 import com.mastersoft.velocast.ui.screens.FileRecoveryContent
 import com.mastersoft.velocast.ui.screens.LiveTransferSheetContent
 import com.mastersoft.velocast.ui.viewmodel.FileRecoveryUiState
+import com.mastersoft.velocast.ui.viewmodel.MediaFolderSummary
+import com.mastersoft.velocast.ui.viewmodel.MediaFolderUi
 import com.mastersoft.velocast.ui.viewmodel.RecoverableFileItem
-import com.mastersoft.velocast.ui.viewmodel.RecoverableItemUi
 import com.mastersoft.velocast.ui.viewmodel.RecoverableMediaKind
-import com.mastersoft.velocast.ui.viewmodel.RecoveryDateGroup
-import com.mastersoft.velocast.ui.viewmodel.RecoveryDateSectionUi
 import com.mastersoft.velocast.ui.viewmodel.RecoveryDeviceOptionUi
 import com.mastersoft.velocast.ui.viewmodel.RecoveryProgressUi
 import com.mastersoft.velocast.ui.viewmodel.RecoveryTransferPhase
-import com.mastersoft.velocast.ui.viewmodel.RescuePreset
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -106,15 +104,16 @@ class FileRecoveryScreenshotTest {
                 state = sampleGalleryState().copy(
                     transferPhase = RecoveryTransferPhase.TRANSFERRING,
                     progress = RecoveryProgressUi(
-                        completedFiles = 2,
-                        totalFiles = 3,
-                        verifiedFiles = 2,
+                        completedFiles = 74,
+                        totalFiles = 120,
+                        verifiedFiles = 74,
                         activeFileName = "VID-20261207-WA0004.mp4",
                         activeFileBytes = 15_000_000L,
                         activeFileTotalBytes = 24_600_000L,
-                        overallBytesTransferred = 16_000_000L,
-                        overallTotalBytes = 25_000_000L,
-                        bytesPerSecond = 29_400_000L
+                        overallBytesTransferred = 620_000_000L,
+                        overallTotalBytes = 1_000_000_000L,
+                        bytesPerSecond = 27_000_000L,
+                        estimatedSecondsRemaining = 14L
                     )
                 ),
                 onAction = {}
@@ -124,98 +123,76 @@ class FileRecoveryScreenshotTest {
 }
 
 private fun sampleGalleryState(): FileRecoveryUiState {
-    val todayItems = sampleTodayItems()
-    val yesterdayItems = sampleYesterdayItems()
-    val sections = listOf(
-        RecoveryDateSectionUi(RecoveryDateGroup.TODAY, todayItems, allSelectedInGroup = true),
-        RecoveryDateSectionUi(
-            RecoveryDateGroup.YESTERDAY,
-            yesterdayItems,
-            allSelectedInGroup = false
-        )
-    )
+    val folders = sampleFolders()
     return FileRecoveryUiState(
         deviceId = "dev-1",
         deviceName = "REDMI Note 10 Pro",
         deviceStatus = DeviceStatus.Ready,
-        activePreset = RescuePreset.MESSAGING_MEDIA,
-        presetTotalBytes = mapOf(RescuePreset.MESSAGING_MEDIA to 2_544_767_795L),
+        hasLoadedMedia = true,
         destinationTreeUri = "content://tree/restore",
         destinationLabel = "Restore",
-        items = todayItems + yesterdayItems,
-        visibleSections = sections,
-        visibleItemCount = 5,
-        selectedCount = 3,
-        totalSelectedSizeBytes = 26_087_628L
+        mediaFolders = folders,
+        totalMediaItemCount = folders.sumOf { it.summary.itemCount },
+        totalMediaBytes = folders.sumOf { it.summary.totalBytes },
+        selectedFolderCount = 1,
+        selectedFolderItemCount = folders[1].summary.itemCount,
+        selectedFolderBytes = folders[1].summary.totalBytes
     )
 }
 
-private fun sampleTodayItems(): List<RecoverableItemUi> {
+private fun sampleFolders(): List<MediaFolderUi> {
     val waRoot = "/sdcard/Android/media/com.whatsapp/WhatsApp/Media"
     return listOf(
-        RecoverableItemUi(
-            item = RecoverableFileItem(
-                remotePath = "$waRoot/WhatsApp Images/IMG-20261207-WA0018.jpg",
-                name = "IMG-20261207-WA0018.jpg",
-                parentFolder = "WhatsApp Images",
-                relativePath = "WhatsApp/Media/WhatsApp Images/IMG-20261207-WA0018.jpg",
-                sizeBytes = 109_363L,
-                modifiedEpochSeconds = 1_796_640_000L,
-                mediaKind = RecoverableMediaKind.IMAGE
-            ),
-            isSelected = true
+        sampleFolderUi(
+            name = "Camera",
+            folderPath = "/sdcard/DCIM/Camera",
+            coverPath = "/sdcard/DCIM/Camera/PXL_20261208_101502.jpg",
+            count = 1_120,
+            bytes = 6_893_422_592L,
+            mtime = 1_796_640_000L,
+            selected = false
         ),
-        RecoverableItemUi(
-            item = RecoverableFileItem(
-                remotePath = "$waRoot/WhatsApp Images/IMG-20261207-WA0012.jpg",
-                name = "IMG-20261207-WA0012.jpg",
-                parentFolder = "WhatsApp Images",
-                relativePath = "WhatsApp/Media/WhatsApp Images/IMG-20261207-WA0012.jpg",
-                sizeBytes = 183_296L,
-                modifiedEpochSeconds = 1_796_630_000L,
-                mediaKind = RecoverableMediaKind.IMAGE
-            ),
-            isSelected = true
+        sampleFolderUi(
+            name = "WhatsApp Images",
+            folderPath = "$waRoot/WhatsApp Images",
+            coverPath = "$waRoot/WhatsApp Images/IMG-20261208-WA0018.jpg",
+            count = 3_420,
+            bytes = 1_589_137_899L,
+            mtime = 1_796_635_000L,
+            selected = true
         ),
-        RecoverableItemUi(
-            item = RecoverableFileItem(
-                remotePath = "$waRoot/WhatsApp Video/VID-20261207-WA0004.mp4",
-                name = "VID-20261207-WA0004.mp4",
-                parentFolder = "WhatsApp Video",
-                relativePath = "WhatsApp/Media/WhatsApp Video/VID-20261207-WA0004.mp4",
-                sizeBytes = 25_794_969L,
-                modifiedEpochSeconds = 1_796_620_000L,
-                mediaKind = RecoverableMediaKind.VIDEO,
-                durationSeconds = 48L
-            ),
-            isSelected = true
+        sampleFolderUi(
+            name = "Telegram",
+            folderPath = "/sdcard/Pictures/Telegram",
+            coverPath = "/sdcard/Pictures/Telegram/IMG-20261206-TG0091.png",
+            count = 884,
+            bytes = 463_470_592L,
+            mtime = 1_796_550_000L,
+            selected = false
         )
     )
 }
 
-private fun sampleYesterdayItems(): List<RecoverableItemUi> = listOf(
-    RecoverableItemUi(
-        item = RecoverableFileItem(
-            remotePath = "/sdcard/Pictures/Telegram/IMG-20261206-TG0091.png",
-            name = "IMG-20261206-TG0091.png",
-            parentFolder = "Telegram",
-            relativePath = "Telegram/IMG-20261206-TG0091.png",
-            sizeBytes = 438_272L,
-            modifiedEpochSeconds = 1_796_550_000L,
-            mediaKind = RecoverableMediaKind.IMAGE
-        ),
-        isSelected = false
-    ),
-    RecoverableItemUi(
-        item = RecoverableFileItem(
-            remotePath = "/sdcard/Documents/Invoice_Dec_2026.pdf",
-            name = "Invoice_Dec_2026.pdf",
-            parentFolder = "Documents",
-            relativePath = "Documents/Invoice_Dec_2026.pdf",
-            sizeBytes = 1_468_006L,
-            modifiedEpochSeconds = 1_796_540_000L,
-            mediaKind = RecoverableMediaKind.DOCUMENT
-        ),
-        isSelected = false
+private fun sampleFolderUi(
+    name: String,
+    folderPath: String,
+    coverPath: String,
+    count: Int,
+    bytes: Long,
+    mtime: Long,
+    selected: Boolean
+): MediaFolderUi {
+    val cover = RecoverableFileItem(
+        remotePath = coverPath,
+        name = coverPath.substringAfterLast('/'),
+        parentFolder = name,
+        relativePath = coverPath.removePrefix("/sdcard/"),
+        sizeBytes = 500_000L,
+        modifiedEpochSeconds = mtime,
+        mediaKind = RecoverableMediaKind.IMAGE
     )
-)
+    return MediaFolderUi(
+        summary = MediaFolderSummary(name, folderPath, count, bytes, mtime, cover),
+        isSelected = selected
+    )
+}

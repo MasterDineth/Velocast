@@ -82,6 +82,11 @@ interface AdbSyncOutputSink {
 }
 
 /**
+ * Real directory size and item count returned by [AdbSyncClient.measureDirectory] (`S18A`).
+ */
+data class AdbDirectoryUsage(val sizeBytes: Long, val itemCount: Int?)
+
+/**
  * ADB `sync:` (`LIST`, `STAT`, `RECV`) client facet exposed via [AdbClient.sync] (`S18A`).
  */
 interface AdbSyncClient {
@@ -125,6 +130,8 @@ interface AdbSyncClient {
     suspend fun pullBytes(remotePath: String, maxBytes: Int): ByteArray
 
     suspend fun sha256(remotePath: String): String?
+
+    suspend fun measureDirectory(remoteDirPath: String): AdbDirectoryUsage
 
     companion object {
         const val DEFAULT_MAX_DEPTH = 4
@@ -215,6 +222,15 @@ internal class StreamBackedAdbSyncClient(
             remotePath = remotePath
         )
     }
+
+    override suspend fun measureDirectory(remoteDirPath: String): AdbDirectoryUsage =
+        withContext(ioDispatcher) {
+            AdbDirectoryUsageCalculator.measureDirectory(
+                openSyncStream = { client.openStream(SYNC_SERVICE) },
+                runShell = { cmd -> client.shell(cmd) },
+                remoteDirPath = remoteDirPath
+            )
+        }
 
     private companion object {
         const val SYNC_SERVICE = "sync:"
@@ -361,6 +377,29 @@ internal class SessionBackedAdbSyncClient(
             remotePath = remotePath
         )
     }
+
+    override suspend fun measureDirectory(remoteDirPath: String): AdbDirectoryUsage =
+        withContext(ioDispatcher) {
+            try {
+                AdbDirectoryUsageCalculator.measureDirectory(
+                    openSyncStream = {
+                        executeOnSession { session ->
+                            session.openStream(SYNC_SERVICE)
+                        } as AdbByteStream
+                    },
+                    runShell = { cmd ->
+                        executeOnSession { session ->
+                            AdbServices.executeShell(session, cmd)
+                        } as AdbShellResult
+                    },
+                    remoteDirPath = remoteDirPath
+                )
+            } catch (e: AdbClientException) {
+                throw e
+            } catch (e: IOException) {
+                throw AdbClientException(errorMapper.map(e, AdbOperationStage.STREAM), e)
+            }
+        }
 
     private companion object {
         const val SYNC_SERVICE = "sync:"
@@ -1093,5 +1132,75 @@ internal object AdbSyncPullExecutor {
                 else -> remoteSha to AdbSyncVerificationStatus.VERIFIED
             }
         }
+    }
+}
+
+internal object AdbDirectoryUsageCalculator {
+    private const val KIB_BYTES = 1_024L
+    private val DU_LINE_REGEX = Regex("^(\\d+)\\s*(.*)$")
+
+    suspend fun measureDirectory(
+        openSyncStream: suspend () -> AdbByteStream,
+        runShell: suspend (String) -> AdbShellResult,
+        remoteDirPath: String
+    ): AdbDirectoryUsage {
+        AdbSyncWireCodec.validateRemotePath(remoteDirPath)
+        val normalized = remoteDirPath.trimEnd('/').ifEmpty { "/" }
+        val duKib = tryQueryDuKilobytes(runShell, normalized)
+        return if (duKib != null) {
+            val bytes = if (duKib >
+                Long.MAX_VALUE / KIB_BYTES
+            ) {
+                Long.MAX_VALUE
+            } else {
+                duKib * KIB_BYTES
+            }
+            val immediateCount = runCatching {
+                AdbSyncOperations.list(openSyncStream, normalized).size
+            }.getOrNull()
+            AdbDirectoryUsage(sizeBytes = bytes, itemCount = immediateCount)
+        } else {
+            val entries = AdbSyncOperations.listRecursive(
+                openSyncStream = openSyncStream,
+                rootDirs = listOf(normalized),
+                maxDepth = AdbSyncClient.DEFAULT_MAX_DEPTH,
+                maxEntries = AdbSyncClient.DEFAULT_MAX_ENTRIES,
+                skipHiddenDirs = true
+            )
+            AdbDirectoryUsage(
+                sizeBytes = entries.sumOf { it.sizeBytes },
+                itemCount = entries.size
+            )
+        }
+    }
+
+    private suspend fun tryQueryDuKilobytes(
+        runShell: suspend (String) -> AdbShellResult,
+        normalizedPath: String
+    ): Long? {
+        val result = runCatching {
+            runShell("du -sk ${AdbSyncWireCodec.shellQuote(normalizedPath)}")
+        }.getOrNull()
+        return result?.let { parseDuSkKilobytes(it.stdout, normalizedPath) }
+    }
+
+    fun parseDuSkKilobytes(stdout: String, targetPath: String): Long? {
+        val normalizedTarget = targetPath.trimEnd('/').ifEmpty { "/" }
+        var fallbackKib: Long? = null
+        var exactKib: Long? = null
+        for (rawLine in stdout.lineSequence()) {
+            val match = DU_LINE_REGEX.matchEntire(rawLine.trim())
+            val kib = match?.groupValues?.getOrNull(1)?.toLongOrNull()
+            if (match != null && kib != null) {
+                val pathPart = match.groupValues[2].trim()
+                val linePath = pathPart.trimEnd('/').ifEmpty { "/" }
+                if (pathPart.isNotBlank() && linePath == normalizedTarget) {
+                    exactKib = kib
+                } else {
+                    fallbackKib = kib
+                }
+            }
+        }
+        return exactKib ?: fallbackKib
     }
 }

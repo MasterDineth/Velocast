@@ -420,9 +420,11 @@ class ViewerNavigationTest {
         composeRule.onNodeWithText("Rescue").assertIsDisplayed().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Rescue Pixel").assertIsDisplayed()
-        composeRule.onAllNodesWithText("Photos & Videos").onFirst().assertIsDisplayed()
-        composeRule.onNodeWithText("Messaging Media").assertIsDisplayed()
-        composeRule.onNodeWithText("Downloads & Docs").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Photos & Videos").assertIsDisplayed()
+        composeRule.onNodeWithText("Advanced").assertIsDisplayed()
+        composeRule.onNodeWithText(
+            "Load files from old phone"
+        ).performScrollTo().assertIsDisplayed()
 
         composeRule.onNodeWithText("Devices").performClick()
         composeRule.waitForIdle()
@@ -448,7 +450,7 @@ class ViewerNavigationTest {
                 launchSource = ConnectionLaunchSource.USER_SELECTION
             )
             composeRule.waitForIdle()
-            composeRule.onAllNodesWithText("Photos & Videos").onFirst().assertIsDisplayed()
+            composeRule.onNodeWithText("Photos & Videos").assertIsDisplayed()
         } finally {
             secret.fill(0)
             auth.close()
