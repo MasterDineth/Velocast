@@ -11,6 +11,7 @@ import com.mastersoft.velocast.client.DeviceStore
 import com.mastersoft.velocast.client.LaunchMethod
 import com.mastersoft.velocast.launcher.adb.AdbClient
 import com.mastersoft.velocast.launcher.adb.AdbClientException
+import com.mastersoft.velocast.launcher.adb.AdbDirectoryUsage
 import com.mastersoft.velocast.launcher.adb.AdbFailure
 import com.mastersoft.velocast.launcher.adb.AdbSyncEntry
 import com.mastersoft.velocast.launcher.adb.AdbSyncPullResult
@@ -19,6 +20,9 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -27,14 +31,15 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
- * One-Tap Rescue Presets surfacing common recovery locations on the old phone (`S18A`).
+ * Legacy preset identifier kept for deep-link compatibility (`S18A`).
  */
 enum class RescuePreset(val remoteRoots: List<String>) {
-    PHOTOS_AND_VIDEOS(listOf("/sdcard/DCIM")),
+    PHOTOS_AND_VIDEOS(MEDIA_DISCOVERY_ROOTS),
     DOWNLOADS_AND_DOCUMENTS(listOf("/sdcard/Download", "/sdcard/Documents")),
     MESSAGING_MEDIA(
         listOf(
             "/sdcard/Android/media/com.whatsapp/WhatsApp/Media",
+            "/sdcard/WhatsApp/Media",
             "/sdcard/Pictures/Telegram"
         )
     )
@@ -66,11 +71,66 @@ data class RecoverableFileItem(
     }
 }
 
+/** Aggregated media folder discovered across standard Android photo/video roots (`S18A`). */
+@Immutable
+data class MediaFolderSummary(
+    val name: String,
+    val remotePath: String,
+    val itemCount: Int,
+    val totalBytes: Long,
+    val latestModifiedEpochSeconds: Long,
+    val coverItem: RecoverableFileItem,
+    val items: List<RecoverableFileItem> = emptyList()
+)
+
+/** Directory or regular file entry returned by the Advanced `/sdcard` explorer (`S18A`). */
+@Immutable
+data class ExplorerEntry(
+    val name: String,
+    val remotePath: String,
+    val isDirectory: Boolean,
+    val sizeBytes: Long,
+    val modifiedEpochSeconds: Long
+)
+
+/** Device data export categories supported in Advanced mode (`S18A`). */
+enum class DeviceDataBackupKind {
+    CONTACTS,
+    SMS_AND_CALLS
+}
+
+/** Summary of a completed Contacts or SMS & Call Logs export written to SAF (`S18A`). */
+@Immutable
+data class DeviceDataBackupResult(
+    val kind: DeviceDataBackupKind,
+    val primaryCount: Int,
+    val secondaryCount: Int = 0,
+    val outputRelativePaths: List<String> = emptyList(),
+    val partialRestricted: Boolean = false
+)
+
+/** Raised when an OEM firmware restricts ADB shell `content query` access (`S18A`). */
+class DeviceDataBackupRestrictedException(
+    val kind: DeviceDataBackupKind,
+    message: String = "Device restricts shell backup access"
+) : IOException(message)
+
 /** Gateway backing `FileRecoveryViewModel` (`S18A`). */
 interface FileRecoveryGateway {
-    suspend fun scanPreset(deviceId: String, preset: RescuePreset): List<RecoverableFileItem>
+    suspend fun scanMediaFolders(deviceId: String): List<MediaFolderSummary>
+
+    suspend fun listDirectory(deviceId: String, remoteDir: String): List<ExplorerEntry>
+
+    suspend fun measureDirectory(deviceId: String, remoteDir: String): AdbDirectoryUsage
+
+    suspend fun listFolderFilesRecursive(
+        deviceId: String,
+        remoteDir: String
+    ): List<RecoverableFileItem>
 
     suspend fun fetchThumbnail(deviceId: String, item: RecoverableFileItem): ByteArray?
+
+    suspend fun fetchFullPreview(deviceId: String, item: RecoverableFileItem): ByteArray?
 
     suspend fun pullFile(
         deviceId: String,
@@ -78,6 +138,12 @@ interface FileRecoveryGateway {
         destinationTreeUri: String,
         onProgress: (bytesTransferred: Long, totalBytes: Long) -> Unit
     ): AdbSyncPullResult
+
+    suspend fun exportDeviceBackup(
+        deviceId: String,
+        kind: DeviceDataBackupKind,
+        destinationTreeUri: String
+    ): DeviceDataBackupResult
 
     fun readSavedDestination(): Pair<String, String>?
 
@@ -92,42 +158,118 @@ class AdbFileRecoveryGateway(
     private val adbClientProvider: () -> AdbClient,
     private val destinationFactory: RecoveryDestinationFactory =
         AndroidSafRecoveryDestinationFactory(context),
-    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+    private val backupWriter: BackupDestinationWriter? =
+        destinationFactory as? BackupDestinationWriter,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val nowMs: () -> Long = System::currentTimeMillis
 ) : FileRecoveryGateway {
     private val connectMutex = Mutex()
 
-    override suspend fun scanPreset(
+    override suspend fun scanMediaFolders(deviceId: String): List<MediaFolderSummary> =
+        withContext(ioDispatcher) {
+            val client = AdbDeviceConnector.ensureConnected(
+                connectMutex,
+                deviceStore,
+                adbClientProvider,
+                deviceId
+            )
+            val entries = client.sync.listRecursive(
+                rootDirs = MEDIA_DISCOVERY_ROOTS,
+                maxDepth = MEDIA_SCAN_MAX_DEPTH,
+                maxEntries = MEDIA_SCAN_MAX_ENTRIES,
+                skipHiddenDirs = true
+            )
+            groupMediaFolders(entries, MEDIA_DISCOVERY_ROOTS)
+        }
+
+    override suspend fun listDirectory(deviceId: String, remoteDir: String): List<ExplorerEntry> =
+        withContext(ioDispatcher) {
+            val client = AdbDeviceConnector.ensureConnected(
+                connectMutex,
+                deviceStore,
+                adbClientProvider,
+                deviceId
+            )
+            client.sync.list(remoteDir)
+                .filter { it.isDirectory || it.isRegularFile }
+                .map { entry ->
+                    ExplorerEntry(
+                        name = entry.name,
+                        remotePath = entry.remotePath,
+                        isDirectory = entry.isDirectory,
+                        sizeBytes = entry.sizeBytes,
+                        modifiedEpochSeconds = entry.modifiedEpochSeconds
+                    )
+                }
+        }
+
+    override suspend fun measureDirectory(deviceId: String, remoteDir: String): AdbDirectoryUsage =
+        withContext(ioDispatcher) {
+            val client = AdbDeviceConnector.ensureConnected(
+                connectMutex,
+                deviceStore,
+                adbClientProvider,
+                deviceId
+            )
+            client.sync.measureDirectory(remoteDir)
+        }
+
+    override suspend fun listFolderFilesRecursive(
         deviceId: String,
-        preset: RescuePreset
+        remoteDir: String
     ): List<RecoverableFileItem> = withContext(ioDispatcher) {
-        val client = ensureConnectedClient(deviceId)
-        val entries = client.sync.listRecursive(rootDirs = preset.remoteRoots)
-        entries
-            .map { entry -> entry.toRecoverableItem(preset.remoteRoots) }
-            .sortedByDescending { it.modifiedEpochSeconds }
+        val client = AdbDeviceConnector.ensureConnected(
+            connectMutex,
+            deviceStore,
+            adbClientProvider,
+            deviceId
+        )
+        val entries = client.sync.listRecursive(
+            rootDirs = listOf(remoteDir),
+            maxDepth = RECURSIVE_COPY_MAX_DEPTH,
+            maxEntries = RECURSIVE_COPY_MAX_ENTRIES,
+            skipHiddenDirs = true
+        )
+        val roots = listOf(remoteDir)
+        entries.filter { it.isRegularFile }.map { it.toRecoverableItem(roots) }
     }
 
     override suspend fun fetchThumbnail(deviceId: String, item: RecoverableFileItem): ByteArray? =
         withContext(ioDispatcher) {
-            if (item.sizeBytes !in 1L..MAX_THUMB_SOURCE_BYTES) return@withContext null
-            val canThumb = item.mediaKind == RecoverableMediaKind.IMAGE ||
-                item.mediaKind == RecoverableMediaKind.VIDEO
-            if (!canThumb) return@withContext null
+            RecoveryThumbnailCodec.fetchPreviewBytes(
+                cacheDir = context.cacheDir,
+                ensureConnected = {
+                    AdbDeviceConnector.ensureConnected(
+                        connectMutex,
+                        deviceStore,
+                        adbClientProvider,
+                        deviceId
+                    )
+                },
+                item = item,
+                maxSourceBytes = MAX_THUMB_SOURCE_BYTES,
+                targetPx = THUMB_TARGET_PX,
+                quality = THUMB_JPEG_QUALITY
+            )
+        }
 
-            val client = ensureConnectedClient(deviceId)
-            when (item.mediaKind) {
-                RecoverableMediaKind.IMAGE -> {
-                    val bytes = runCatching {
-                        client.sync.pullBytes(item.remotePath, MAX_THUMB_SOURCE_BYTES.toInt())
-                    }.getOrNull() ?: return@withContext null
-                    RecoveryThumbnailCodec.decodeSampledImageBytes(bytes)
-                }
-
-                RecoverableMediaKind.VIDEO -> fetchVideoThumbnail(client, item)
-
-                RecoverableMediaKind.DOCUMENT,
-                RecoverableMediaKind.OTHER -> null
-            }
+    override suspend fun fetchFullPreview(deviceId: String, item: RecoverableFileItem): ByteArray? =
+        withContext(ioDispatcher) {
+            RecoveryThumbnailCodec.fetchPreviewBytes(
+                cacheDir = context.cacheDir,
+                ensureConnected = {
+                    AdbDeviceConnector.ensureConnected(
+                        connectMutex,
+                        deviceStore,
+                        adbClientProvider,
+                        deviceId
+                    )
+                },
+                item = item,
+                maxSourceBytes = MAX_PREVIEW_SOURCE_BYTES,
+                targetPx = PREVIEW_TARGET_PX,
+                quality = PREVIEW_JPEG_QUALITY
+            )
         }
 
     override suspend fun pullFile(
@@ -136,7 +278,12 @@ class AdbFileRecoveryGateway(
         destinationTreeUri: String,
         onProgress: (bytesTransferred: Long, totalBytes: Long) -> Unit
     ): AdbSyncPullResult = withContext(ioDispatcher) {
-        val client = ensureConnectedClient(deviceId)
+        val client = AdbDeviceConnector.ensureConnected(
+            connectMutex,
+            deviceStore,
+            adbClientProvider,
+            deviceId
+        )
         val sink = destinationFactory.openSink(destinationTreeUri, item)
         val result = client.sync.pull(
             remotePath = item.remotePath,
@@ -153,6 +300,27 @@ class AdbFileRecoveryGateway(
         result
     }
 
+    override suspend fun exportDeviceBackup(
+        deviceId: String,
+        kind: DeviceDataBackupKind,
+        destinationTreeUri: String
+    ): DeviceDataBackupResult = withContext(ioDispatcher) {
+        val writer = backupWriter ?: throw IOException("Backup writer unavailable")
+        val client = AdbDeviceConnector.ensureConnected(
+            connectMutex,
+            deviceStore,
+            adbClientProvider,
+            deviceId
+        )
+        AdbDeviceDataBackupRunner.export(
+            client = client,
+            writer = writer,
+            kind = kind,
+            destinationTreeUri = destinationTreeUri,
+            nowMs = nowMs()
+        )
+    }
+
     override fun readSavedDestination(): Pair<String, String>? {
         val uri = prefs.recoveryDestinationTreeUri?.takeIf(String::isNotBlank) ?: return null
         val label = prefs.recoveryDestinationLabel?.takeIf(String::isNotBlank) ?: "Selected folder"
@@ -164,17 +332,137 @@ class AdbFileRecoveryGateway(
         prefs.recoveryDestinationLabel = displayName
     }
 
-    private suspend fun ensureConnectedClient(deviceId: String): AdbClient = connectMutex.withLock {
+    private companion object {
+        const val MEDIA_SCAN_MAX_DEPTH = 6
+        const val MEDIA_SCAN_MAX_ENTRIES = 25_000
+        const val RECURSIVE_COPY_MAX_DEPTH = 16
+        const val RECURSIVE_COPY_MAX_ENTRIES = 20_000
+        const val MAX_THUMB_SOURCE_BYTES = 12L * 1024L * 1024L
+        const val MAX_PREVIEW_SOURCE_BYTES = 64L * 1024L * 1024L
+        const val THUMB_TARGET_PX = 240
+        const val PREVIEW_TARGET_PX = 1280
+        const val THUMB_JPEG_QUALITY = 80
+        const val PREVIEW_JPEG_QUALITY = 88
+    }
+}
+
+internal object AdbDeviceDataBackupRunner {
+    private const val QUERY_CONTACTS =
+        "content query --uri content://com.android.contacts/data " +
+            "--projection contact_id:display_name:mimetype:data1:data2:data3:data4"
+    private const val QUERY_SMS =
+        "content query --uri content://sms --projection _id:address:date:type:body"
+    private const val QUERY_CALLS =
+        "content query --uri content://call_log/calls " +
+            "--projection _id:number:name:date:duration:type"
+    private val TIMESTAMP_FORMATTER: DateTimeFormatter =
+        DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss", Locale.US)
+
+    suspend fun export(
+        client: AdbClient,
+        writer: BackupDestinationWriter,
+        kind: DeviceDataBackupKind,
+        destinationTreeUri: String,
+        nowMs: Long
+    ): DeviceDataBackupResult {
+        val stamp = TIMESTAMP_FORMATTER.format(
+            Instant.ofEpochMilli(nowMs).atZone(ZoneId.systemDefault())
+        )
+        return when (kind) {
+            DeviceDataBackupKind.CONTACTS -> exportContacts(
+                client,
+                writer,
+                destinationTreeUri,
+                stamp
+            )
+
+            DeviceDataBackupKind.SMS_AND_CALLS ->
+                exportSmsAndCalls(client, writer, destinationTreeUri, stamp)
+        }
+    }
+
+    private suspend fun exportContacts(
+        client: AdbClient,
+        writer: BackupDestinationWriter,
+        treeUri: String,
+        stamp: String
+    ): DeviceDataBackupResult {
+        val shellRes = client.shell(QUERY_CONTACTS)
+        if (ContentQueryParser.isPermissionRestricted(shellRes)) {
+            throw DeviceDataBackupRestrictedException(DeviceDataBackupKind.CONTACTS)
+        }
+        val rows = ContentQueryParser.parseRows(shellRes.stdout)
+        val (vcfContent, contactCount) = VCardExporter.buildVCard30(rows)
+        val outputPath = writer.writeTextDocument(
+            treeUriString = treeUri,
+            fileName = "contacts_$stamp.vcf",
+            mimeType = "text/x-vcard",
+            content = vcfContent
+        )
+        return DeviceDataBackupResult(
+            kind = DeviceDataBackupKind.CONTACTS,
+            primaryCount = contactCount,
+            outputRelativePaths = listOf(outputPath)
+        )
+    }
+
+    private suspend fun exportSmsAndCalls(
+        client: AdbClient,
+        writer: BackupDestinationWriter,
+        treeUri: String,
+        stamp: String
+    ): DeviceDataBackupResult {
+        val smsRes = client.shell(QUERY_SMS)
+        val callsRes = client.shell(QUERY_CALLS)
+        val smsRestricted = ContentQueryParser.isPermissionRestricted(smsRes)
+        val callsRestricted = ContentQueryParser.isPermissionRestricted(callsRes)
+        if (smsRestricted && callsRestricted) {
+            throw DeviceDataBackupRestrictedException(DeviceDataBackupKind.SMS_AND_CALLS)
+        }
+        val outputs = ArrayList<String>(2)
+        var smsCount = 0
+        var callsCount = 0
+        if (!smsRestricted) {
+            val (json, count) = SmsCallLogExporter.buildSmsJson(
+                ContentQueryParser.parseRows(smsRes.stdout)
+            )
+            smsCount = count
+            outputs +=
+                writer.writeTextDocument(treeUri, "sms_$stamp.json", "application/json", json)
+        }
+        if (!callsRestricted) {
+            val (csv, count) = SmsCallLogExporter.buildCallLogCsv(
+                ContentQueryParser.parseRows(callsRes.stdout)
+            )
+            callsCount = count
+            outputs += writer.writeTextDocument(treeUri, "call_logs_$stamp.csv", "text/csv", csv)
+        }
+        return DeviceDataBackupResult(
+            kind = DeviceDataBackupKind.SMS_AND_CALLS,
+            primaryCount = smsCount,
+            secondaryCount = callsCount,
+            outputRelativePaths = outputs,
+            partialRestricted = smsRestricted || callsRestricted
+        )
+    }
+}
+
+private object AdbDeviceConnector {
+    suspend fun ensureConnected(
+        mutex: Mutex,
+        deviceStore: DeviceStore,
+        adbClientProvider: () -> AdbClient,
+        deviceId: String
+    ): AdbClient = mutex.withLock {
         val device = deviceStore.get(deviceId)
             ?: throw AdbClientException(AdbFailure.NotPaired("Saved device not found"))
         val client = adbClientProvider()
         val current = client.connectedDevice
-        if (current != null &&
+        val alreadyMatches = current != null &&
             matchesDevice(current.transportKind, current.host, current.usbSerialNumber, device)
-        ) {
-            return@withLock client
+        if (!alreadyMatches) {
+            connectForDevice(client, device)
         }
-        connectForDevice(client, device)
         client
     }
 
@@ -207,12 +495,72 @@ class AdbFileRecoveryGateway(
         }
     }
 
-    private suspend fun fetchVideoThumbnail(
-        client: AdbClient,
-        item: RecoverableFileItem
+    private fun matchesDevice(
+        transportKind: AdbTransportKind,
+        connectedHost: String,
+        connectedUsbSerial: String?,
+        device: Device
+    ): Boolean = when {
+        transportKind == AdbTransportKind.USB && device.method == LaunchMethod.ADB_USB ->
+            device.lastAddress.isNullOrBlank() || device.lastAddress == connectedUsbSerial
+
+        transportKind == AdbTransportKind.WIFI && device.method == LaunchMethod.ADB_WIFI -> {
+            val (host, _) = parseHostPort(device.lastAddress)
+            host != null && host == connectedHost
+        }
+
+        else -> false
+    }
+
+    private fun parseHostPort(address: String?): Pair<String?, Int?> {
+        val trimmed = address?.trim()?.takeIf(String::isNotEmpty) ?: return null to null
+        val colonIdx = trimmed.lastIndexOf(':')
+        return if (colonIdx > 0 && colonIdx < trimmed.length - 1) {
+            val port = trimmed.substring(colonIdx + 1).toIntOrNull()
+            if (port != null) trimmed.substring(0, colonIdx) to port else trimmed to null
+        } else {
+            trimmed to null
+        }
+    }
+}
+
+private object RecoveryThumbnailCodec {
+    suspend fun fetchPreviewBytes(
+        cacheDir: File,
+        ensureConnected: suspend () -> AdbClient,
+        item: RecoverableFileItem,
+        maxSourceBytes: Long,
+        targetPx: Int,
+        quality: Int
     ): ByteArray? {
-        val thumbDir = File(context.cacheDir, "recovery_thumbs").apply { mkdirs() }
-        val tempFile = File.createTempFile("thumb_", ".tmp", thumbDir)
+        val isMedia = item.mediaKind == RecoverableMediaKind.IMAGE ||
+            item.mediaKind == RecoverableMediaKind.VIDEO
+        return if (item.sizeBytes !in 1L..maxSourceBytes || !isMedia) {
+            null
+        } else {
+            val client = ensureConnected()
+            withTempMediaFile(cacheDir, client, item) { tempFile ->
+                when (item.mediaKind) {
+                    RecoverableMediaKind.IMAGE ->
+                        decodeSampledImageFile(tempFile, targetPx, quality)
+
+                    RecoverableMediaKind.VIDEO ->
+                        extractVideoFrameJpeg(tempFile, targetPx, quality)
+
+                    RecoverableMediaKind.DOCUMENT, RecoverableMediaKind.OTHER -> null
+                }
+            }
+        }
+    }
+
+    private suspend fun withTempMediaFile(
+        cacheDir: File,
+        client: AdbClient,
+        item: RecoverableFileItem,
+        decode: (File) -> ByteArray?
+    ): ByteArray? {
+        val thumbDir = File(cacheDir, "recovery_thumbs").apply { mkdirs() }
+        val tempFile = File.createTempFile("preview_", ".tmp", thumbDir)
         return try {
             FileOutputStream(tempFile).use { fos ->
                 client.sync.pull(
@@ -221,7 +569,7 @@ class AdbFileRecoveryGateway(
                     verifySha256 = false
                 )
             }
-            RecoveryThumbnailCodec.extractVideoFrameJpeg(tempFile)
+            decode(tempFile)
         } catch (_: AdbClientException) {
             null
         } catch (_: IOException) {
@@ -233,23 +581,14 @@ class AdbFileRecoveryGateway(
         }
     }
 
-    private companion object {
-        const val MAX_THUMB_SOURCE_BYTES = 12L * 1024L * 1024L
-    }
-}
-
-private object RecoveryThumbnailCodec {
-    private const val THUMB_TARGET_PX = 180
-    private const val THUMB_JPEG_QUALITY = 80
-
-    fun extractVideoFrameJpeg(file: File): ByteArray? {
+    fun extractVideoFrameJpeg(file: File, targetPx: Int, quality: Int): ByteArray? {
         val retriever = MediaMetadataRetriever()
         return try {
             retriever.setDataSource(file.absolutePath)
             val bitmap = retriever.getFrameAtTime(0L) ?: return null
-            val scaled = scaleDownBitmap(bitmap)
+            val scaled = scaleDownBitmap(bitmap, targetPx)
             if (scaled !== bitmap) bitmap.recycle()
-            compressJpeg(scaled).also { scaled.recycle() }
+            compressJpeg(scaled, quality).also { scaled.recycle() }
         } catch (_: RuntimeException) {
             null
         } finally {
@@ -257,50 +596,97 @@ private object RecoveryThumbnailCodec {
         }
     }
 
-    fun decodeSampledImageBytes(rawBytes: ByteArray): ByteArray? {
+    fun decodeSampledImageFile(file: File, targetPx: Int, quality: Int): ByteArray? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, bounds)
+        BitmapFactory.decodeFile(file.absolutePath, bounds)
         val decoded = if (bounds.outWidth > 0 && bounds.outHeight > 0) {
-            val sampleSize = computeInSampleSize(bounds.outWidth, bounds.outHeight, THUMB_TARGET_PX)
+            val sampleSize = computeInSampleSize(bounds.outWidth, bounds.outHeight, targetPx)
             val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
-            BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, decodeOpts)
+            BitmapFactory.decodeFile(file.absolutePath, decodeOpts)
         } else {
             null
         }
         return decoded?.let { bmp ->
-            val scaled = scaleDownBitmap(bmp)
+            val scaled = scaleDownBitmap(bmp, targetPx)
             if (scaled !== bmp) bmp.recycle()
-            compressJpeg(scaled).also { scaled.recycle() }
+            compressJpeg(scaled, quality).also { scaled.recycle() }
         }
     }
 
-    private fun scaleDownBitmap(bitmap: Bitmap): Bitmap {
+    private fun scaleDownBitmap(bitmap: Bitmap, targetPx: Int): Bitmap {
         val maxDim = maxOf(bitmap.width, bitmap.height)
-        return if (maxDim <= THUMB_TARGET_PX) {
+        return if (maxDim <= targetPx) {
             bitmap
         } else {
-            val scale = THUMB_TARGET_PX.toFloat() / maxDim.toFloat()
+            val scale = targetPx.toFloat() / maxDim.toFloat()
             val targetW = (bitmap.width * scale).toInt().coerceAtLeast(1)
             val targetH = (bitmap.height * scale).toInt().coerceAtLeast(1)
             Bitmap.createScaledBitmap(bitmap, targetW, targetH, true)
         }
     }
 
-    private fun compressJpeg(bitmap: Bitmap): ByteArray = ByteArrayOutputStream().use { out ->
-        bitmap.compress(Bitmap.CompressFormat.JPEG, THUMB_JPEG_QUALITY, out)
-        out.toByteArray()
+    private fun compressJpeg(bitmap: Bitmap, quality: Int): ByteArray =
+        ByteArrayOutputStream().use { out ->
+            bitmap.compress(Bitmap.CompressFormat.JPEG, quality, out)
+            out.toByteArray()
+        }
+
+    private fun computeInSampleSize(width: Int, height: Int, targetPx: Int): Int {
+        var sample = 1
+        while (width / (sample * 2) >= targetPx && height / (sample * 2) >= targetPx) {
+            sample *= 2
+        }
+        return sample
     }
+}
+
+internal fun groupMediaFolders(
+    entries: List<AdbSyncEntry>,
+    roots: List<String> = MEDIA_DISCOVERY_ROOTS
+): List<MediaFolderSummary> {
+    val mediaItems = entries
+        .asSequence()
+        .filter { it.isRegularFile }
+        .distinctBy { it.remotePath }
+        .map { it.toRecoverableItem(roots) }
+        .filter {
+            it.mediaKind == RecoverableMediaKind.IMAGE ||
+                it.mediaKind == RecoverableMediaKind.VIDEO
+        }
+        .toList()
+    val grouped = mediaItems.groupBy { it.remotePath.substringBeforeLast('/', "") }
+    return grouped.entries.mapNotNull { (folderPath, items) ->
+        if (items.isEmpty() || folderPath.isBlank()) {
+            null
+        } else {
+            val sortedNewest = items.sortedByDescending { it.modifiedEpochSeconds }
+            val cover = sortedNewest.firstOrNull { it.mediaKind == RecoverableMediaKind.IMAGE }
+                ?: sortedNewest.first()
+            MediaFolderSummary(
+                name = folderPath.substringAfterLast('/', folderPath),
+                remotePath = folderPath,
+                itemCount = items.size,
+                totalBytes = items.sumOf { it.sizeBytes },
+                latestModifiedEpochSeconds = sortedNewest.first().modifiedEpochSeconds,
+                coverItem = cover,
+                items = sortedNewest
+            )
+        }
+    }.sortedByDescending { it.latestModifiedEpochSeconds }
 }
 
 internal fun AdbSyncEntry.toRecoverableItem(roots: List<String>): RecoverableFileItem {
     val matchingRoot = roots
         .map { it.trimEnd('/') }
-        .firstOrNull { remotePath.startsWith("$it/") }
+        .firstOrNull { remotePath == it || remotePath.startsWith("$it/") }
     val rootParent = matchingRoot?.substringBeforeLast('/', "") ?: ""
-    val relative = if (rootParent.isNotEmpty() && remotePath.startsWith("$rootParent/")) {
-        remotePath.removePrefix("$rootParent/")
-    } else {
-        remotePath.trimStart('/')
+    val relative = when {
+        rootParent.isNotEmpty() && remotePath.startsWith("$rootParent/") ->
+            remotePath.removePrefix("$rootParent/")
+
+        remotePath.startsWith("/sdcard/") -> remotePath.removePrefix("/sdcard/")
+
+        else -> remotePath.trimStart('/')
     }
     val parent = remotePath.substringBeforeLast('/', "").substringAfterLast('/', "")
     return RecoverableFileItem(
@@ -328,38 +714,12 @@ internal fun classifyMediaKind(name: String): RecoverableMediaKind {
     }
 }
 
-private fun computeInSampleSize(width: Int, height: Int, targetPx: Int): Int {
-    var sample = 1
-    while (width / (sample * 2) >= targetPx && height / (sample * 2) >= targetPx) {
-        sample *= 2
-    }
-    return sample
-}
-
-private fun matchesDevice(
-    transportKind: AdbTransportKind,
-    connectedHost: String,
-    connectedUsbSerial: String?,
-    device: Device
-): Boolean = when {
-    transportKind == AdbTransportKind.USB && device.method == LaunchMethod.ADB_USB ->
-        device.lastAddress.isNullOrBlank() || device.lastAddress == connectedUsbSerial
-
-    transportKind == AdbTransportKind.WIFI && device.method == LaunchMethod.ADB_WIFI -> {
-        val (host, _) = parseHostPort(device.lastAddress)
-        host != null && host == connectedHost
-    }
-
-    else -> false
-}
-
-private fun parseHostPort(address: String?): Pair<String?, Int?> {
-    val trimmed = address?.trim()?.takeIf(String::isNotEmpty) ?: return null to null
-    val colonIdx = trimmed.lastIndexOf(':')
-    return if (colonIdx > 0 && colonIdx < trimmed.length - 1) {
-        val port = trimmed.substring(colonIdx + 1).toIntOrNull()
-        if (port != null) trimmed.substring(0, colonIdx) to port else trimmed to null
-    } else {
-        trimmed to null
-    }
-}
+internal val MEDIA_DISCOVERY_ROOTS = listOf(
+    "/sdcard/DCIM",
+    "/sdcard/Pictures",
+    "/sdcard/Movies",
+    "/sdcard/Android/media/com.whatsapp/WhatsApp/Media",
+    "/sdcard/WhatsApp/Media",
+    "/sdcard/Pictures/Telegram",
+    "/sdcard/Download"
+)

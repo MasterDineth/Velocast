@@ -22,12 +22,23 @@ fun interface RecoveryDestinationFactory {
     fun openSink(treeUriString: String, item: RecoverableFileItem): RecoveryTargetSink
 }
 
+/** Writes exported device backup documents (`.vcf`, `.json`, `.csv`) into a SAF tree (`S18A`). */
+fun interface BackupDestinationWriter {
+    fun writeTextDocument(
+        treeUriString: String,
+        fileName: String,
+        mimeType: String,
+        content: String
+    ): String
+}
+
 /**
  * Storage Access Framework (`OpenDocumentTree`) destination implementation using
  * [DocumentsContract] with zero broad storage permissions (`S18A`).
  */
 class AndroidSafRecoveryDestinationFactory(private val context: Context) :
-    RecoveryDestinationFactory {
+    RecoveryDestinationFactory,
+    BackupDestinationWriter {
     override fun openSink(treeUriString: String, item: RecoverableFileItem): RecoveryTargetSink {
         val treeUri = Uri.parse(treeUriString)
         val resolver = context.contentResolver
@@ -42,6 +53,34 @@ class AndroidSafRecoveryDestinationFactory(private val context: Context) :
             targetName = item.name,
             mimeType = mimeTypeForItem(item)
         )
+    }
+
+    override fun writeTextDocument(
+        treeUriString: String,
+        fileName: String,
+        mimeType: String,
+        content: String
+    ): String {
+        val treeUri = Uri.parse(treeUriString)
+        val resolver = context.contentResolver
+        val rootDocId = DocumentsContract.getTreeDocumentId(treeUri)
+        val rootDocUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, rootDocId)
+        val backupsUri = ensureFolderHierarchy(
+            resolver,
+            treeUri,
+            rootDocUri,
+            listOf(BACKUPS_FOLDER_NAME)
+        )
+        val finalName = chooseUniqueName(resolver, treeUri, backupsUri, fileName)
+        val created = DocumentsContract.createDocument(resolver, backupsUri, mimeType, finalName)
+            ?: throw IOException("Unable to create backup document")
+        val out = resolver.openOutputStream(created, "w")
+            ?: throw IOException("Unable to open backup output stream")
+        out.use { stream ->
+            stream.write(content.toByteArray(Charsets.UTF_8))
+            stream.flush()
+        }
+        return "$BACKUPS_FOLDER_NAME/$finalName"
     }
 
     private fun ensureFolderHierarchy(
@@ -69,7 +108,9 @@ class AndroidSafRecoveryDestinationFactory(private val context: Context) :
 
     companion object {
         private const val PART_SUFFIX = ".velocast.part"
+        private const val BACKUPS_FOLDER_NAME = "Backups"
         private const val OCTET_STREAM = "application/octet-stream"
+        private const val MAX_DEDUP_ATTEMPTS = 99
 
         fun resolveTreeDisplayName(context: Context, treeUri: Uri): String {
             val docId = runCatching { DocumentsContract.getTreeDocumentId(treeUri) }.getOrNull()
@@ -154,6 +195,30 @@ class AndroidSafRecoveryDestinationFactory(private val context: Context) :
         }
 
         internal fun partFileName(targetName: String): String = "$targetName$PART_SUFFIX"
+
+        internal fun chooseUniqueName(
+            resolver: ContentResolver,
+            treeUri: Uri,
+            parentFolderUri: Uri,
+            baseName: String
+        ): String {
+            val existing = findChildByName(resolver, treeUri, parentFolderUri, baseName)
+            var chosen: String? = if (existing == null) baseName else null
+            if (chosen == null) {
+                val dotIdx = baseName.lastIndexOf('.')
+                val stem = if (dotIdx > 0) baseName.substring(0, dotIdx) else baseName
+                val ext = if (dotIdx > 0) baseName.substring(dotIdx) else ""
+                var suffix = 1
+                while (suffix <= MAX_DEDUP_ATTEMPTS && chosen == null) {
+                    val candidate = "$stem ($suffix)$ext"
+                    val conflict = findChildByName(resolver, treeUri, parentFolderUri, candidate)
+                    if (conflict == null) chosen = candidate
+                    suffix += 1
+                }
+                if (chosen == null) chosen = "${stem}_${System.currentTimeMillis()}$ext"
+            }
+            return chosen
+        }
     }
 }
 
@@ -189,7 +254,12 @@ private class SafRecoveryTargetSink(
 
     override fun commitFinal(finalFileName: String, mimeType: String) {
         val uri = partDocUri ?: return
-        val desiredName = chooseUniqueName(finalFileName)
+        val desiredName = AndroidSafRecoveryDestinationFactory.chooseUniqueName(
+            resolver,
+            treeUri,
+            parentFolderUri,
+            finalFileName
+        )
         val renamed = runCatching {
             DocumentsContract.renameDocument(resolver, uri, desiredName)
         }.getOrNull()
@@ -250,38 +320,5 @@ private class SafRecoveryTargetSink(
         )?.also { created -> partDocUri = created }
             ?: throw IOException("Unable to create partial destination document")
         return active
-    }
-
-    private fun chooseUniqueName(baseName: String): String {
-        val existing = AndroidSafRecoveryDestinationFactory.findChildByName(
-            resolver,
-            treeUri,
-            parentFolderUri,
-            baseName
-        )
-        var chosen: String? = if (existing == null) baseName else null
-        if (chosen == null) {
-            val dotIdx = baseName.lastIndexOf('.')
-            val stem = if (dotIdx > 0) baseName.substring(0, dotIdx) else baseName
-            val ext = if (dotIdx > 0) baseName.substring(dotIdx) else ""
-            var suffix = 1
-            while (suffix <= MAX_DEDUP_ATTEMPTS && chosen == null) {
-                val candidate = "$stem ($suffix)$ext"
-                val conflict = AndroidSafRecoveryDestinationFactory.findChildByName(
-                    resolver,
-                    treeUri,
-                    parentFolderUri,
-                    candidate
-                )
-                if (conflict == null) chosen = candidate
-                suffix += 1
-            }
-            if (chosen == null) chosen = "${stem}_${System.currentTimeMillis()}$ext"
-        }
-        return chosen
-    }
-
-    private companion object {
-        const val MAX_DEDUP_ATTEMPTS = 99
     }
 }

@@ -278,6 +278,53 @@ class AdbSyncServiceTest {
         assertEquals(AdbSyncVerificationStatus.VERIFIED, result.verificationStatus)
     }
 
+    @Test
+    fun `parses du -sk output and measures directory sizes with listRecursive fallback`() =
+        runBlocking {
+            assertEquals(
+                6_758_400L,
+                AdbDirectoryUsageCalculator.parseDuSkKilobytes(
+                    "6758400\t/sdcard/DCIM\n",
+                    "/sdcard/DCIM"
+                )
+            )
+            assertEquals(
+                42L,
+                AdbDirectoryUsageCalculator.parseDuSkKilobytes(
+                    "du: /sdcard/My Folder/sub: Permission denied\n42   /sdcard/My Folder\n",
+                    "/sdcard/My Folder"
+                )
+            )
+            assertNull(
+                AdbDirectoryUsageCalculator.parseDuSkKilobytes(
+                    "du: inaccessible or not found\n",
+                    "/sdcard/Missing"
+                )
+            )
+
+            val fs = FakeRemoteFilesystem()
+            fs.putFile("/sdcard/My Folder/a.jpg", ByteArray(2_048), mtime = 100L)
+            fs.putFile("/sdcard/My Folder/Sub/b.jpg", ByteArray(3_072), mtime = 200L)
+            fs.putFile("/sdcard/EmptyDir/.keep", ByteArray(0), mtime = 50L)
+
+            val authorized = Collections.synchronizedSet(LinkedHashSet<PublicKey>())
+            val server = FakeSyncTlsAdbdServer(authorized, fs).also {
+                it.start()
+                closeables += it
+            }
+            val client = createWifiClient(authorized).also { closeables += it }
+            client.connect("127.0.0.1", server.port)
+
+            val duUsage = client.sync.measureDirectory("/sdcard/My Folder")
+            assertEquals(5L * 1_024L, duUsage.sizeBytes)
+            assertEquals(2, duUsage.itemCount)
+
+            server.failDuCommand = true
+            val fallbackUsage = client.sync.measureDirectory("/sdcard/My Folder")
+            assertEquals(5_120L, fallbackUsage.sizeBytes)
+            assertEquals(2, fallbackUsage.itemCount)
+        }
+
     private fun createWifiClient(authorized: MutableSet<PublicKey>): InHouseAdbClient {
         val keyStore = InMemoryAdbKeyStore()
         val identity = keyStore.getOrCreateIdentity()
@@ -353,6 +400,19 @@ private class FakeRemoteFilesystem {
             }
         }.sortedBy { it.first }
     }
+
+    fun totalBytesUnder(dirPath: String): Long {
+        val prefix = dirPath.trimEnd('/')
+        return nodes.entries.sumOf { (path, node) ->
+            if ((path == prefix || path.startsWith("$prefix/")) &&
+                (node.mode and AdbSyncEntry.S_IFMT) == AdbSyncEntry.S_IFREG
+            ) {
+                node.bytes.size.toLong()
+            } else {
+                0L
+            }
+        }
+    }
 }
 
 private class FakeSyncTlsAdbdServer(
@@ -368,6 +428,9 @@ private class FakeSyncTlsAdbdServer(
 
     @Volatile
     var failTailCommand: Boolean = false
+
+    @Volatile
+    var failDuCommand: Boolean = false
 
     @Volatile
     var corruptSha256Response: Boolean = false
@@ -499,7 +562,13 @@ private class FakeSyncTlsAdbdServer(
         clientLocalId: Int,
         output: DataOutputStream
     ) {
-        val (stdout, exitCode) = executeFakeShell(fs, cmd, failTailCommand, corruptSha256Response)
+        val (stdout, exitCode) = executeFakeShell(
+            fs,
+            cmd,
+            failTailCommand,
+            failDuCommand,
+            corruptSha256Response
+        )
         if (stdout.isNotEmpty()) {
             val pkt = ByteBuffer.allocate(5 + stdout.size).order(ByteOrder.LITTLE_ENDIAN)
                 .put(1.toByte())
@@ -761,6 +830,7 @@ private class FakeSyncUsbBulkConnection(
                 fs,
                 service.removePrefix("shell,v2,raw:"),
                 failTail = false,
+                failDu = false,
                 corruptSha = false
             )
             if (stdout.isNotEmpty()) {
@@ -795,8 +865,20 @@ private fun executeFakeShell(
     fs: FakeRemoteFilesystem,
     cmd: String,
     failTail: Boolean,
+    failDu: Boolean,
     corruptSha: Boolean
 ): Pair<ByteArray, Int> = when {
+    cmd.startsWith("du -sk ") && !failDu -> {
+        val path = unquoteShellArg(cmd.removePrefix("du -sk ").trim())
+        val node = fs.stat(path)
+        if (node == null) {
+            ByteArray(0) to 1
+        } else {
+            val kib = (fs.totalBytesUnder(path) + 1_023L) / 1_024L
+            "$kib\t$path\n".toByteArray(Charsets.UTF_8) to 0
+        }
+    }
+
     cmd.startsWith("sha256sum ") -> {
         val path = unquoteShellArg(cmd.removePrefix("sha256sum ").trim())
         val node = fs.stat(path)

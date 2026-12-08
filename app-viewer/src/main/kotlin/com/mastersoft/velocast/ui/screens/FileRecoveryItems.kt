@@ -1,8 +1,6 @@
 package com.mastersoft.velocast.ui.screens
 
 import android.graphics.BitmapFactory
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -13,7 +11,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -22,16 +19,16 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,7 +36,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -56,106 +52,207 @@ import com.mastersoft.velocast.designsystem.theme.Spacing
 import com.mastersoft.velocast.designsystem.theme.VeloCastIcons
 import com.mastersoft.velocast.designsystem.theme.VeloCastTheme
 import com.mastersoft.velocast.ui.viewmodel.FileItemTransferStatus
+import com.mastersoft.velocast.ui.viewmodel.FileRecoveryAction
+import com.mastersoft.velocast.ui.viewmodel.FileRecoveryUiState
+import com.mastersoft.velocast.ui.viewmodel.MediaFolderUi
 import com.mastersoft.velocast.ui.viewmodel.RecoverableFileItem
-import com.mastersoft.velocast.ui.viewmodel.RecoverableItemUi
 import com.mastersoft.velocast.ui.viewmodel.RecoverableMediaKind
-import com.mastersoft.velocast.ui.viewmodel.RecoveryDateGroup
-import com.mastersoft.velocast.ui.viewmodel.RecoveryDateSectionUi
+import com.mastersoft.velocast.ui.viewmodel.RecoveryViewMode
 import com.mastersoft.velocast.ui.viewmodel.ThumbnailBytes
 import com.mastersoft.velocast.ui.viewmodel.formatByteSize
-import com.mastersoft.velocast.ui.viewmodel.formatDurationSeconds
-import com.mastersoft.velocast.ui.viewmodel.formatShortTimestamp
-import java.util.Locale
+import java.text.NumberFormat
 
-private const val GRID_COLUMNS = 3
-private const val SELECTED_THUMB_SCALE = 0.90f
+private const val ALBUM_GRID_COLUMNS = 2
+private const val ALBUM_COVER_RATIO = 4f / 3f
 private const val UNSELECTED_BADGE_ALPHA = 0.35f
-private val GridSpacing = 4.dp
-private val ListThumbSize = 48.dp
+private const val SCRIM_PILL_ALPHA = 0.55f
+private const val TONE_BUCKET_COUNT = 4
+
+private val AlbumCardRadius = 28.dp
+private val AlbumListRadius = 24.dp
+private val AlbumCoverRadius = 22.dp
+private val AlbumListThumbSize = 56.dp
+private val CheckBadgeSize = 24.dp
+private val CheckGlyphSize = 14.dp
 private val PlaceholderIconSize = 24.dp
 private val StatusIconSize = 14.dp
-private val CheckBadgeSize = 20.dp
-private val CheckGlyphSize = 12.dp
-private val PlayBadgeIconSize = 10.dp
-private val SelectedBorderWidth = 2.dp
 private val UnselectedBadgeBorder = 1.5.dp
-private val BottomFabClearance = 88.dp
+private val BottomDockClearance = 96.dp
 
 @Composable
-internal fun RecoveryDateGroupedGrid(
-    sections: List<RecoveryDateSectionUi>,
-    onToggleSelection: (String) -> Unit,
-    onToggleGroupSelection: (RecoveryDateGroup) -> Unit,
+internal fun RecoveryMediaAlbumsContent(
+    state: FileRecoveryUiState,
+    onAction: (FileRecoveryAction) -> Unit,
     onThumbnailRequested: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    if (state.viewMode == RecoveryViewMode.GRID) {
+        AlbumsGridView(state, onAction, onThumbnailRequested, modifier)
+    } else {
+        AlbumsListView(state, onAction, onThumbnailRequested, modifier)
+    }
+}
+
+@Composable
+private fun AlbumsGridView(
+    state: FileRecoveryUiState,
+    onAction: (FileRecoveryAction) -> Unit,
+    onThumbnailRequested: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val allSelected = state.mediaFolders.isNotEmpty() && state.mediaFolders.all { it.isSelected }
     LazyVerticalGrid(
-        columns = GridCells.Fixed(GRID_COLUMNS),
+        columns = GridCells.Fixed(ALBUM_GRID_COLUMNS),
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(
-            start = Spacing.sm,
-            end = Spacing.sm,
+            start = Spacing.md,
+            end = Spacing.md,
             top = Spacing.xs,
-            bottom = BottomFabClearance
+            bottom = BottomDockClearance
         ),
-        horizontalArrangement = Arrangement.spacedBy(GridSpacing),
-        verticalArrangement = Arrangement.spacedBy(GridSpacing)
+        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+        verticalArrangement = Arrangement.spacedBy(Spacing.sm)
     ) {
-        sections.forEach { section ->
-            item(
-                key = "header_${section.group.name}",
-                span = { GridItemSpan(GRID_COLUMNS) }
-            ) {
-                DateGroupHeaderRow(
-                    section = section,
-                    onToggleGroup = { onToggleGroupSelection(section.group) }
-                )
-            }
-            items(items = section.items, key = { it.item.remotePath }) { itemUi ->
-                LaunchedEffect(itemUi.item.remotePath) {
-                    onThumbnailRequested(itemUi.item.remotePath)
+        item(span = { GridItemSpan(ALBUM_GRID_COLUMNS) }) {
+            RecoveryHeroSummaryCard(
+                folderCount = state.mediaFolders.size,
+                totalItemCount = state.totalMediaItemCount,
+                totalBytes = state.totalMediaBytes,
+                allSelected = allSelected,
+                onToggleSelectAll = { onAction(FileRecoveryAction.ToggleSelectAllFolders) }
+            )
+        }
+        item(span = { GridItemSpan(ALBUM_GRID_COLUMNS) }) {
+            RecoveryControlsRow(
+                title = stringResource(R.string.file_recovery_folders_heading),
+                sortField = state.sortField,
+                sortAscending = state.sortAscending,
+                viewMode = state.viewMode,
+                onOpenSort = { onAction(FileRecoveryAction.OpenSortSheet) },
+                onToggleViewMode = {
+                    onAction(FileRecoveryAction.SetViewMode(RecoveryViewMode.LIST))
                 }
-                RecoveryGridTile(
-                    itemUi = itemUi,
-                    onClick = { onToggleSelection(itemUi.item.remotePath) }
-                )
+            )
+        }
+        itemsIndexed(
+            items = state.mediaFolders,
+            key = { _, folder -> folder.summary.remotePath }
+        ) { index, folder ->
+            LaunchedEffect(folder.summary.coverItem.remotePath) {
+                onThumbnailRequested(folder.summary.coverItem.remotePath)
             }
+            AlbumGridCard(
+                folder = folder,
+                toneIndex = index,
+                onOpenAlbum = { onAction(FileRecoveryAction.OpenAlbum(folder.summary.remotePath)) },
+                onToggleSelect = {
+                    onAction(FileRecoveryAction.ToggleFolderSelection(folder.summary.remotePath))
+                }
+            )
         }
     }
 }
 
 @Composable
-internal fun RecoveryDateGroupedList(
-    sections: List<RecoveryDateSectionUi>,
-    onToggleSelection: (String) -> Unit,
-    onToggleGroupSelection: (RecoveryDateGroup) -> Unit,
+private fun AlbumsListView(
+    state: FileRecoveryUiState,
+    onAction: (FileRecoveryAction) -> Unit,
     onThumbnailRequested: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val allSelected = state.mediaFolders.isNotEmpty() && state.mediaFolders.all { it.isSelected }
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             start = Spacing.md,
             end = Spacing.md,
             top = Spacing.xs,
-            bottom = BottomFabClearance
+            bottom = BottomDockClearance
         ),
         verticalArrangement = Arrangement.spacedBy(Spacing.xs)
     ) {
-        sections.forEach { section ->
-            item(key = "header_${section.group.name}") {
-                DateGroupHeaderRow(
-                    section = section,
-                    onToggleGroup = { onToggleGroupSelection(section.group) }
-                )
+        item {
+            RecoveryHeroSummaryCard(
+                folderCount = state.mediaFolders.size,
+                totalItemCount = state.totalMediaItemCount,
+                totalBytes = state.totalMediaBytes,
+                allSelected = allSelected,
+                onToggleSelectAll = { onAction(FileRecoveryAction.ToggleSelectAllFolders) },
+                modifier = Modifier.padding(bottom = Spacing.xxs)
+            )
+        }
+        item {
+            RecoveryControlsRow(
+                title = stringResource(R.string.file_recovery_folders_heading),
+                sortField = state.sortField,
+                sortAscending = state.sortAscending,
+                viewMode = state.viewMode,
+                onOpenSort = { onAction(FileRecoveryAction.OpenSortSheet) },
+                onToggleViewMode = {
+                    onAction(FileRecoveryAction.SetViewMode(RecoveryViewMode.GRID))
+                },
+                modifier = Modifier.padding(bottom = Spacing.xxs)
+            )
+        }
+        itemsIndexed(
+            items = state.mediaFolders,
+            key = { _, folder -> folder.summary.remotePath }
+        ) { index, folder ->
+            LaunchedEffect(folder.summary.coverItem.remotePath) {
+                onThumbnailRequested(folder.summary.coverItem.remotePath)
             }
-            items(items = section.items, key = { it.item.remotePath }) { itemUi ->
-                LaunchedEffect(itemUi.item.remotePath) {
-                    onThumbnailRequested(itemUi.item.remotePath)
+            AlbumListRow(
+                folder = folder,
+                toneIndex = index,
+                onOpenAlbum = { onAction(FileRecoveryAction.OpenAlbum(folder.summary.remotePath)) },
+                onToggleSelect = {
+                    onAction(FileRecoveryAction.ToggleFolderSelection(folder.summary.remotePath))
                 }
-                RecoveryListRow(
-                    itemUi = itemUi,
-                    onClick = { onToggleSelection(itemUi.item.remotePath) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun AlbumGridCard(
+    folder: MediaFolderUi,
+    toneIndex: Int,
+    onOpenAlbum: () -> Unit,
+    onToggleSelect: () -> Unit
+) {
+    val (bgColor, fgColor) = resolveHarmonizedTone(folder.isSelected, toneIndex)
+    Surface(
+        shape = RoundedCornerShape(AlbumCardRadius),
+        color = bgColor,
+        contentColor = fgColor
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(Spacing.xs),
+            verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+        ) {
+            AlbumCoverBox(folder, onOpenAlbum, onToggleSelect)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onOpenAlbum)
+                    .padding(horizontal = Spacing.xxs, vertical = 2.dp)
+            ) {
+                Text(
+                    text = folder.summary.name,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = stringResource(
+                        R.string.file_recovery_folder_meta_grid,
+                        formatByteSize(folder.summary.totalBytes)
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = fgColor.copy(alpha = 0.75f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -163,114 +260,136 @@ internal fun RecoveryDateGroupedList(
 }
 
 @Composable
-private fun DateGroupHeaderRow(section: RecoveryDateSectionUi, onToggleGroup: () -> Unit) {
-    val groupLabelRes = when (section.group) {
-        RecoveryDateGroup.TODAY -> R.string.file_recovery_group_today
-        RecoveryDateGroup.YESTERDAY -> R.string.file_recovery_group_yesterday
-        RecoveryDateGroup.EARLIER -> R.string.file_recovery_group_earlier
-    }
-    val actionLabelRes = if (section.allSelectedInGroup) {
-        R.string.file_recovery_group_clear
-    } else {
-        R.string.file_recovery_group_select
-    }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = Spacing.xxs, vertical = Spacing.xxs),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = stringResource(groupLabelRes),
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontWeight = FontWeight.SemiBold
-        )
-        Text(
-            text = stringResource(actionLabelRes),
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.primary,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier
-                .clip(MaterialTheme.shapes.small)
-                .clickable(onClick = onToggleGroup)
-                .padding(horizontal = Spacing.xs, vertical = Spacing.xxs)
-        )
-    }
-}
-
-@Composable
-private fun RecoveryGridTile(itemUi: RecoverableItemUi, onClick: () -> Unit) {
-    val item = itemUi.item
-    val thumbScale by animateFloatAsState(
-        targetValue = if (itemUi.isSelected) SELECTED_THUMB_SCALE else 1f,
-        label = "thumbScale"
-    )
-    val selectedBorder = if (itemUi.isSelected) {
-        Modifier.border(
-            SelectedBorderWidth,
-            MaterialTheme.colorScheme.primary,
-            MaterialTheme.shapes.medium
-        )
-    } else {
-        Modifier
-    }
+private fun AlbumCoverBox(
+    folder: MediaFolderUi,
+    onOpenAlbum: () -> Unit,
+    onToggleSelect: () -> Unit
+) {
+    val numFmt = NumberFormat.getIntegerInstance()
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .aspectRatio(1f)
-            .clip(MaterialTheme.shapes.medium)
-            .background(MaterialTheme.colorScheme.surfaceContainer)
-            .clickable(onClick = onClick)
-            .semantics {
-                role = Role.Checkbox
-                contentDescription = "${item.name}, ${formatByteSize(item.sizeBytes)}"
-            }
+            .aspectRatio(ALBUM_COVER_RATIO)
+            .clip(RoundedCornerShape(AlbumCoverRadius))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .clickable(onClick = onOpenAlbum)
     ) {
+        MediaThumbnailOrPlaceholder(
+            item = folder.summary.coverItem,
+            thumbnail = folder.coverThumbnail,
+            modifier = Modifier.fillMaxSize()
+        )
+        Surface(
+            shape = CircleShape,
+            color = Color.Black.copy(alpha = SCRIM_PILL_ALPHA),
+            contentColor = Color.White,
+            modifier = Modifier.align(Alignment.BottomStart).padding(Spacing.xs)
+        ) {
+            Text(
+                text = numFmt.format(folder.summary.itemCount),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(horizontal = Spacing.xs, vertical = 2.dp)
+            )
+        }
         Box(
             modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    scaleX = thumbScale
-                    scaleY = thumbScale
+                .align(Alignment.TopEnd)
+                .clickable(onClick = onToggleSelect)
+                .padding(Spacing.xs)
+                .semantics {
+                    role = Role.Checkbox
+                    contentDescription = folder.summary.name
                 }
-                .clip(MaterialTheme.shapes.medium)
-                .then(selectedBorder)
         ) {
-            RecoveryThumbnailOrPlaceholder(item, itemUi.thumbnail, true, Modifier.fillMaxSize())
-            if (item.mediaKind == RecoverableMediaKind.VIDEO) {
-                VideoDurationBadge(
-                    item.durationSeconds,
-                    Modifier.align(Alignment.BottomEnd).padding(Spacing.xxs)
-                )
-            }
+            SelectionCheckBadge(selected = folder.isSelected, onDarkMedia = true)
         }
-        GridCheckBadge(
-            itemUi.isSelected,
-            Modifier.align(Alignment.TopStart).padding(Spacing.xs)
-        )
-        ItemStatusBadge(
-            itemUi.transferStatus,
-            Modifier.align(Alignment.TopEnd).padding(Spacing.xs)
-        )
     }
 }
 
 @Composable
-private fun GridCheckBadge(selected: Boolean, modifier: Modifier = Modifier) {
-    val bgColor = if (selected) {
-        MaterialTheme.colorScheme.primary
-    } else {
-        Color.Black.copy(alpha = UNSELECTED_BADGE_ALPHA)
+private fun AlbumListRow(
+    folder: MediaFolderUi,
+    toneIndex: Int,
+    onOpenAlbum: () -> Unit,
+    onToggleSelect: () -> Unit
+) {
+    val numFmt = NumberFormat.getIntegerInstance()
+    val (bgColor, fgColor) = resolveHarmonizedTone(folder.isSelected, toneIndex)
+    val meta = stringResource(
+        R.string.file_recovery_folder_meta_list,
+        numFmt.format(folder.summary.itemCount),
+        formatByteSize(folder.summary.totalBytes),
+        folder.summary.remotePath.removePrefix("/sdcard/")
+    )
+    Surface(
+        shape = RoundedCornerShape(AlbumListRadius),
+        color = bgColor,
+        contentColor = fgColor,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenAlbum).padding(Spacing.sm),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+        ) {
+            Box(
+                modifier = Modifier.size(AlbumListThumbSize).clip(MaterialTheme.shapes.large)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            ) {
+                MediaThumbnailOrPlaceholder(
+                    folder.summary.coverItem,
+                    folder.coverThumbnail,
+                    Modifier.fillMaxSize()
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = folder.summary.name,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = meta,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = fgColor.copy(alpha = 0.75f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Box(
+                modifier = Modifier.clickable(onClick = onToggleSelect).padding(Spacing.xxs)
+                    .semantics {
+                        role = Role.Checkbox
+                        contentDescription = folder.summary.name
+                    }
+            ) { SelectionCheckBadge(selected = folder.isSelected, onDarkMedia = false) }
+        }
     }
-    val borderMod = if (selected) {
-        Modifier
-    } else {
-        Modifier.border(width = UnselectedBadgeBorder, color = Color.White, shape = CircleShape)
+}
+
+@Composable
+internal fun SelectionCheckBadge(selected: Boolean, onDarkMedia: Boolean) {
+    val bgColor = when {
+        selected -> MaterialTheme.colorScheme.primary
+        onDarkMedia -> Color.Black.copy(alpha = UNSELECTED_BADGE_ALPHA)
+        else -> Color.Transparent
+    }
+    val borderMod = when {
+        selected -> Modifier
+
+        onDarkMedia -> Modifier.border(UnselectedBadgeBorder, Color.White, CircleShape)
+
+        else -> Modifier.border(
+            UnselectedBadgeBorder,
+            MaterialTheme.colorScheme.outline,
+            CircleShape
+        )
     }
     Box(
-        modifier = modifier
+        modifier = Modifier
             .size(CheckBadgeSize)
             .clip(CircleShape)
             .background(bgColor)
@@ -289,117 +408,9 @@ private fun GridCheckBadge(selected: Boolean, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun VideoDurationBadge(durationSeconds: Long?, modifier: Modifier = Modifier) {
-    Surface(
-        modifier = modifier,
-        shape = MaterialTheme.shapes.extraSmall,
-        color = VeloCastTheme.colors.hudScrim,
-        contentColor = VeloCastTheme.colors.onHudScrim
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = Spacing.xxs, vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_play_arrow),
-                contentDescription = if (durationSeconds == null) {
-                    stringResource(R.string.file_recovery_video_badge)
-                } else {
-                    null
-                },
-                modifier = Modifier.size(PlayBadgeIconSize)
-            )
-            if (durationSeconds != null && durationSeconds > 0L) {
-                Text(
-                    text = formatDurationSeconds(durationSeconds),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun RecoveryListRow(itemUi: RecoverableItemUi, onClick: () -> Unit) {
-    val item = itemUi.item
-    val metaText = formatListMeta(item)
-    val rowBg = if (itemUi.isSelected) {
-        MaterialTheme.colorScheme.primaryContainer
-    } else {
-        MaterialTheme.colorScheme.surfaceContainerLow
-    }
-    Surface(
-        onClick = onClick,
-        shape = MaterialTheme.shapes.large,
-        color = rowBg,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = Modifier
-            .fillMaxWidth()
-            .defaultMinSize(minHeight = Spacing.minTouchTarget)
-            .semantics { role = Role.Checkbox }
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(
-                horizontal = Spacing.sm,
-                vertical = Spacing.xs
-            ),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
-        ) {
-            Box(modifier = Modifier.size(ListThumbSize).clip(MaterialTheme.shapes.medium)) {
-                RecoveryThumbnailOrPlaceholder(
-                    item,
-                    itemUi.thumbnail,
-                    false,
-                    Modifier.fillMaxSize()
-                )
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = item.name,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = metaText,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            ItemStatusBadge(status = itemUi.transferStatus)
-            GridCheckBadge(selected = itemUi.isSelected)
-        }
-    }
-}
-
-@Composable
-private fun formatListMeta(item: RecoverableFileItem): String {
-    val folder = item.parentFolder.ifBlank { item.relativePath.substringBeforeLast('/', "") }
-        .ifBlank { "/" }
-    val timestamp = formatShortTimestamp(item.modifiedEpochSeconds)
-    return if (timestamp.isNotEmpty()) {
-        stringResource(
-            R.string.file_recovery_item_meta_with_time,
-            folder,
-            formatByteSize(item.sizeBytes),
-            timestamp
-        )
-    } else {
-        stringResource(R.string.file_recovery_item_meta, folder, formatByteSize(item.sizeBytes))
-    }
-}
-
-@Composable
-private fun RecoveryThumbnailOrPlaceholder(
+internal fun MediaThumbnailOrPlaceholder(
     item: RecoverableFileItem,
     thumbnail: ThumbnailBytes?,
-    isGrid: Boolean,
     modifier: Modifier = Modifier
 ) {
     val bitmap = rememberDecodedBitmap(thumbnail)
@@ -411,65 +422,39 @@ private fun RecoveryThumbnailOrPlaceholder(
             modifier = modifier
         )
     } else {
-        val ext = item.name.substringAfterLast('.', "").uppercase(Locale.ROOT).take(4)
-        val isDoc = item.mediaKind == RecoverableMediaKind.DOCUMENT ||
-            item.mediaKind == RecoverableMediaKind.OTHER
         Box(
             modifier = modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh),
             contentAlignment = Alignment.Center
         ) {
-            if (isDoc && ext.isNotEmpty()) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(Spacing.xxs),
-                    modifier = Modifier.padding(horizontal = Spacing.xs)
-                ) {
-                    Text(
-                        text = ext,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.Bold
-                    )
-                    if (isGrid) {
-                        Text(
-                            text = item.name,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            } else {
-                val iconRes = when (item.mediaKind) {
-                    RecoverableMediaKind.IMAGE -> VeloCastIcons.Screenshot
-                    RecoverableMediaKind.VIDEO -> R.drawable.ic_play_arrow
-                    else -> VeloCastIcons.Copy
-                }
-                Icon(
-                    painter = painterResource(iconRes),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(PlaceholderIconSize)
-                )
+            val iconRes = when (item.mediaKind) {
+                RecoverableMediaKind.IMAGE -> VeloCastIcons.Screenshot
+                RecoverableMediaKind.VIDEO -> R.drawable.ic_play_arrow
+                else -> VeloCastIcons.Copy
             }
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(PlaceholderIconSize)
+            )
         }
     }
 }
 
 @Composable
-private fun rememberDecodedBitmap(thumbnail: ThumbnailBytes?): ImageBitmap? = remember(thumbnail) {
+internal fun rememberDecodedBitmap(thumbnail: ThumbnailBytes?): ImageBitmap? = remember(thumbnail) {
     if (thumbnail == null || thumbnail.bytes.isEmpty()) {
         null
     } else {
         runCatching {
-            BitmapFactory.decodeByteArray(thumbnail.bytes, 0, thumbnail.bytes.size)?.asImageBitmap()
+            BitmapFactory.decodeByteArray(thumbnail.bytes, 0, thumbnail.bytes.size)
+                ?.asImageBitmap()
         }.getOrNull()
     }
 }
 
 @Composable
-private fun ItemStatusBadge(status: FileItemTransferStatus, modifier: Modifier = Modifier) {
+internal fun ItemStatusBadge(status: FileItemTransferStatus, modifier: Modifier = Modifier) {
     val spec = when (status) {
         FileItemTransferStatus.Idle -> null
 
@@ -499,11 +484,11 @@ private fun ItemStatusBadge(status: FileItemTransferStatus, modifier: Modifier =
     } ?: return
 
     val statusText = when (status) {
-        is FileItemTransferStatus.Completed ->
-            stringResource(R.string.file_recovery_badge_verified)
+        is FileItemTransferStatus.Completed -> stringResource(R.string.file_recovery_badge_verified)
 
-        is FileItemTransferStatus.PausedPartial ->
-            stringResource(R.string.file_recovery_badge_partial)
+        is FileItemTransferStatus.PausedPartial -> stringResource(
+            R.string.file_recovery_badge_partial
+        )
 
         FileItemTransferStatus.Failed -> stringResource(R.string.file_recovery_badge_failed)
 
@@ -521,9 +506,32 @@ private fun ItemStatusBadge(status: FileItemTransferStatus, modifier: Modifier =
         Icon(
             painter = painterResource(spec.first),
             contentDescription = null,
-            modifier = Modifier
-                .padding(Spacing.xxs)
-                .size(StatusIconSize)
+            modifier = Modifier.padding(Spacing.xxs).size(StatusIconSize)
         )
+    }
+}
+
+@Composable
+private fun resolveHarmonizedTone(selected: Boolean, index: Int): Pair<Color, Color> {
+    if (!selected) {
+        return MaterialTheme.colorScheme.surfaceContainerLowest to
+            MaterialTheme.colorScheme.onSurface
+    }
+    return when (index % TONE_BUCKET_COUNT) {
+        0 ->
+            MaterialTheme.colorScheme.primaryContainer to
+                MaterialTheme.colorScheme.onPrimaryContainer
+
+        1 ->
+            MaterialTheme.colorScheme.secondaryContainer to
+                MaterialTheme.colorScheme.onSecondaryContainer
+
+        2 ->
+            MaterialTheme.colorScheme.tertiaryContainer to
+                MaterialTheme.colorScheme.onTertiaryContainer
+
+        else ->
+            MaterialTheme.colorScheme.surfaceContainerHigh to
+                MaterialTheme.colorScheme.onSurface
     }
 }

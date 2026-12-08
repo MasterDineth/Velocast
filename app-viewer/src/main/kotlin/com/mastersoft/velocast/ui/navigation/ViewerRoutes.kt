@@ -5,11 +5,15 @@ import androidx.annotation.StringRes
 import com.mastersoft.velocast.R
 import com.mastersoft.velocast.client.DeviceStore
 import com.mastersoft.velocast.designsystem.theme.VeloCastIcons
+import com.mastersoft.velocast.launcher.adb.AdbDirectoryUsage
 import com.mastersoft.velocast.launcher.adb.AdbSyncPullResult
+import com.mastersoft.velocast.ui.viewmodel.DeviceDataBackupKind
+import com.mastersoft.velocast.ui.viewmodel.DeviceDataBackupResult
+import com.mastersoft.velocast.ui.viewmodel.ExplorerEntry
 import com.mastersoft.velocast.ui.viewmodel.FileRecoveryGateway
+import com.mastersoft.velocast.ui.viewmodel.MediaFolderSummary
 import com.mastersoft.velocast.ui.viewmodel.OnboardingGateway
 import com.mastersoft.velocast.ui.viewmodel.RecoverableFileItem
-import com.mastersoft.velocast.ui.viewmodel.RescuePreset
 import com.mastersoft.velocast.ui.viewmodel.ViewerDiagnosticsGateway
 import com.mastersoft.velocast.ui.viewmodel.ViewerMirrorGateway
 import com.mastersoft.velocast.ui.viewmodel.ViewerPairingGateway
@@ -105,12 +109,23 @@ data class ViewerAppDependencies(
 )
 
 private object NoOpFileRecoveryGateway : FileRecoveryGateway {
-    override suspend fun scanPreset(
+    override suspend fun scanMediaFolders(deviceId: String): List<MediaFolderSummary> = emptyList()
+
+    override suspend fun listDirectory(deviceId: String, remoteDir: String): List<ExplorerEntry> =
+        emptyList()
+
+    override suspend fun measureDirectory(deviceId: String, remoteDir: String): AdbDirectoryUsage =
+        AdbDirectoryUsage(sizeBytes = 0L, itemCount = 0)
+
+    override suspend fun listFolderFilesRecursive(
         deviceId: String,
-        preset: RescuePreset
+        remoteDir: String
     ): List<RecoverableFileItem> = emptyList()
 
     override suspend fun fetchThumbnail(deviceId: String, item: RecoverableFileItem): ByteArray? =
+        null
+
+    override suspend fun fetchFullPreview(deviceId: String, item: RecoverableFileItem): ByteArray? =
         null
 
     override suspend fun pullFile(
@@ -119,6 +134,12 @@ private object NoOpFileRecoveryGateway : FileRecoveryGateway {
         destinationTreeUri: String,
         onProgress: (bytesTransferred: Long, totalBytes: Long) -> Unit
     ): AdbSyncPullResult = error("FileRecoveryGateway not configured")
+
+    override suspend fun exportDeviceBackup(
+        deviceId: String,
+        kind: DeviceDataBackupKind,
+        destinationTreeUri: String
+    ): DeviceDataBackupResult = error("FileRecoveryGateway not configured")
 
     override fun readSavedDestination(): Pair<String, String>? = null
 
