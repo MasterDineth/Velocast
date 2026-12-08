@@ -17,6 +17,7 @@ import androidx.navigation.NavDestination
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
+import com.mastersoft.velocast.FeatureFlags
 import com.mastersoft.velocast.R
 import com.mastersoft.velocast.designsystem.theme.VeloCastIcons
 
@@ -39,9 +40,13 @@ internal fun ViewerTopBar(title: String, canNavigateBack: Boolean, onBack: () ->
 }
 
 @Composable
-internal fun ViewerBottomBar(destination: NavDestination?, onSelectTab: (TopLevelTab) -> Unit) {
+internal fun ViewerBottomBar(
+    destination: NavDestination?,
+    fileRecoveryEnabled: Boolean = FeatureFlags.FILE_RECOVERY,
+    onSelectTab: (TopLevelTab) -> Unit
+) {
     NavigationBar {
-        TopLevelTab.entries.forEach { tab ->
+        visibleTopLevelTabs(fileRecoveryEnabled).forEach { tab ->
             NavigationBarItem(
                 selected = destination.matchesTab(tab),
                 onClick = { onSelectTab(tab) },
@@ -57,10 +62,11 @@ internal fun ViewerBottomBar(destination: NavDestination?, onSelectTab: (TopLeve
 @Composable
 internal fun ViewerNavigationRail(
     destination: NavDestination?,
+    fileRecoveryEnabled: Boolean = FeatureFlags.FILE_RECOVERY,
     onSelectTab: (TopLevelTab) -> Unit
 ) {
     NavigationRail {
-        TopLevelTab.entries.forEach { tab ->
+        visibleTopLevelTabs(fileRecoveryEnabled).forEach { tab ->
             NavigationRailItem(
                 selected = destination.matchesTab(tab),
                 onClick = { onSelectTab(tab) },
@@ -73,14 +79,25 @@ internal fun ViewerNavigationRail(
     }
 }
 
-internal fun NavDestination?.isTopLevelDestination(): Boolean = this != null && (
+internal fun visibleTopLevelTabs(fileRecoveryEnabled: Boolean): List<TopLevelTab> =
+    if (fileRecoveryEnabled) {
+        TopLevelTab.entries
+    } else {
+        TopLevelTab.entries.filter { it != TopLevelTab.Rescue }
+    }
+
+internal fun NavDestination?.isTopLevelDestination(
+    fileRecoveryEnabled: Boolean = FeatureFlags.FILE_RECOVERY
+): Boolean = this != null && (
     hasRoute<DevicesRoute>() ||
+        (fileRecoveryEnabled && hasRoute<FileRecoveryRoute>()) ||
         hasRoute<RescueGuideRoute>() ||
         hasRoute<SettingsRoute>()
     )
 
 private fun NavDestination?.matchesTab(tab: TopLevelTab): Boolean = when (tab) {
     TopLevelTab.Devices -> this?.hasRoute<DevicesRoute>() == true
+    TopLevelTab.Rescue -> this?.hasRoute<FileRecoveryRoute>() == true
     TopLevelTab.Guide -> this?.hasRoute<RescueGuideRoute>() == true
     TopLevelTab.Settings -> this?.hasRoute<SettingsRoute>() == true
 }

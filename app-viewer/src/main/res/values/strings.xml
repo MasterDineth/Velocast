@@ -21,6 +21,8 @@
 
     <!-- Bottom navigation tab label for saved old phones. -->
     <string name="nav_tab_devices">Devices</string>
+    <!-- Bottom navigation tab label for File & Photo Recovery. -->
+    <string name="nav_tab_rescue">Rescue</string>
     <!-- Bottom navigation tab label for the Rescue guide. -->
     <string name="nav_tab_guide">Guide</string>
     <!-- Bottom navigation tab label for viewer Settings. -->
@@ -687,13 +689,101 @@
     <!-- Preset 1 folder hint. -->
     <string name="file_recovery_preset_photos_paths">DCIM</string>
     <!-- Preset 2 title: Downloads and Documents. -->
-    <string name="file_recovery_preset_docs_title">Downloads &amp; Documents</string>
+    <string name="file_recovery_preset_docs_title">Downloads &amp; Docs</string>
     <!-- Preset 2 folder hint. -->
     <string name="file_recovery_preset_docs_paths">Download, Documents</string>
     <!-- Preset 3 title: WhatsApp and Telegram media. -->
     <string name="file_recovery_preset_messaging_title">Messaging Media</string>
     <!-- Preset 3 folder hint. -->
     <string name="file_recovery_preset_messaging_paths">WhatsApp Media, Telegram</string>
+    <!-- Preset chip label when scanned total size is available; %1$s title, %2$s size. -->
+    <string name="file_recovery_preset_with_size">%1$s · %2$s</string>
+    <!-- Compact header placeholder when no paired phone is selected. -->
+    <string name="file_recovery_choose_phone">Choose phone</string>
+    <!-- Content description for paired phone switcher pill; %1$s is phone name. -->
+    <string name="file_recovery_device_pill_cd">Selected phone: %1$s. Tap to switch.</string>
+    <!-- Compact header SAF destination pill when no folder is chosen yet. -->
+    <string name="file_recovery_dest_pill_unset">Set folder</string>
+    <!-- Content description for SAF destination pill; %1$s is folder label. -->
+    <string name="file_recovery_dest_pill_cd">Destination folder: %1$s. Tap to change.</string>
+    <!-- Device picker bottom sheet title. -->
+    <string name="file_recovery_device_picker_title">Choose paired phone</string>
+    <!-- Device picker bottom sheet subtitle explaining direct ADB sync. -->
+    <string name="file_recovery_device_picker_subtitle">Connects directly via ADB sync — no mirror view needed.</string>
+    <!-- Device picker empty message when no phones are paired yet. -->
+    <string name="file_recovery_device_picker_empty">No paired phones yet. Pair your old phone on the Devices tab first.</string>
+    <!-- Device picker row subtitle; %1$s model, %2$s method, %3$s status. -->
+    <string name="file_recovery_device_meta">%1$s · %2$s · %3$s</string>
+    <!-- Device picker trailing action label for switchable devices. -->
+    <string name="file_recovery_device_connect">Connect</string>
+    <!-- Device picker status label for ready devices. -->
+    <string name="file_recovery_device_ready">Ready</string>
+    <!-- Device picker status label for devices needing prepare checks. -->
+    <string name="file_recovery_device_needs_attention">Needs attention</string>
+    <!-- Device picker status label for offline devices. -->
+    <string name="file_recovery_device_offline">Offline</string>
+    <!-- Search field placeholder inside File & Photo Recovery. -->
+    <string name="file_recovery_search_placeholder">Search files…</string>
+    <!-- Content description for clearing search text. -->
+    <string name="file_recovery_search_clear">Clear search</string>
+    <!-- Sort order label: newest modified first. -->
+    <string name="file_recovery_sort_newest">Newest</string>
+    <!-- Sort order label: largest file size first. -->
+    <string name="file_recovery_sort_largest">Largest</string>
+    <!-- Sort order label: alphabetical by filename. -->
+    <string name="file_recovery_sort_name">A–Z</string>
+    <!-- Media filter chip: all file types. -->
+    <string name="file_recovery_filter_all">All</string>
+    <!-- Media filter chip: images only. -->
+    <string name="file_recovery_filter_photos">Photos</string>
+    <!-- Media filter chip: videos only. -->
+    <string name="file_recovery_filter_videos">Videos</string>
+    <!-- Media filter chip: documents and other files. -->
+    <string name="file_recovery_filter_docs">Docs</string>
+    <!-- Clear selection button showing selected count; %1$d is count. -->
+    <string name="file_recovery_clear_count">Clear (%1$d)</string>
+    <!-- Date group header for files modified today. -->
+    <string name="file_recovery_group_today">Today</string>
+    <!-- Date group header for files modified yesterday. -->
+    <string name="file_recovery_group_yesterday">Yesterday</string>
+    <!-- Date group header for files modified before yesterday. -->
+    <string name="file_recovery_group_earlier">Earlier</string>
+    <!-- Per-group action to select all files in the date group. -->
+    <string name="file_recovery_group_select">Select</string>
+    <!-- Per-group action to clear all files in the date group. -->
+    <string name="file_recovery_group_clear">Clear</string>
+    <!-- Accessibility label for video items without known duration. -->
+    <string name="file_recovery_video_badge">Video</string>
+    <!-- Transfer modal sheet title while files are actively copying. -->
+    <string name="file_recovery_transfer_sheet_title">Recovering files…</string>
+    <!-- Transfer modal sheet title when paused. -->
+    <string name="file_recovery_transfer_sheet_paused">Transfer paused</string>
+    <!-- Transfer modal sheet title when completed. -->
+    <string name="file_recovery_transfer_sheet_completed">Recovery complete</string>
+    <!-- Transfer modal sheet title when interrupted by error. -->
+    <string name="file_recovery_transfer_sheet_error">Transfer interrupted</string>
+    <!-- Transfer sheet active file and speed line; %1$s filename, %2$s speed. -->
+    <string name="file_recovery_transfer_speed">%1$s · %2$s</string>
+    <!-- Transfer sheet file count and destination; %1$d completed, %2$d total, %3$s dest. -->
+    <string name="file_recovery_transfer_files_dest">%1$d / %2$d files · Saving to %3$s</string>
+    <!-- Transfer sheet SHA-256 verified file counter; %1$d verified count. -->
+    <string name="file_recovery_transfer_verified_count">%1$d SHA-256 verified</string>
+    <!-- Transfer sheet pause button label. -->
+    <string name="file_recovery_action_pause">Pause</string>
+    <!-- Transfer sheet resume button label. -->
+    <string name="file_recovery_action_resume">Resume</string>
+    <!-- Transfer sheet done button label. -->
+    <string name="file_recovery_action_done">Done</string>
+    <!-- Compact list subtitle with folder, size, and timestamp; %1$s folder, %2$s size, %3$s time. -->
+    <string name="file_recovery_item_meta_with_time">%1$s · %2$s · %3$s</string>
+    <!-- Empty state when search or filter yields zero files. -->
+    <string name="file_recovery_empty_filtered">No matching files found for your current search or filter.</string>
+    <!-- Action to reset search and media filters. -->
+    <string name="file_recovery_clear_filters">Reset filters</string>
+    <!-- Empty state when no paired devices exist. -->
+    <string name="file_recovery_no_devices_empty">Pair your old phone on the Devices tab to browse and recover files over ADB.</string>
+    <!-- Live status chip shown when transfer is running and sheet is collapsed; %1$d done, %2$d total. -->
+    <string name="file_recovery_transfer_active_chip">Recovering %1$d / %2$d…</string>
     <!-- Destination folder card label when a folder is selected; %1$s is the folder name. -->
     <string name="file_recovery_dest_selected">Saving to: %1$s</string>
     <!-- Destination folder card label when no folder has been chosen yet. -->

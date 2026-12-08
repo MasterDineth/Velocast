@@ -71,19 +71,18 @@ fun ViewerNavHost(
 ) {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val destination = backStackEntry?.destination
-    val isTopLevel = destination.isTopLevelDestination()
+    val prefs by dependencies.settingsGateway.preferencesFlow.collectAsStateWithLifecycle()
+    val fileRecoveryEnabled = prefs.fileRecoveryEnabled
+    val isTopLevel = destination.isTopLevelDestination(fileRecoveryEnabled)
     val isMirrorViewer = destination?.hasRoute<ViewerRoute>() == true
+    val hideTopBar = destination == null || destination.hasRoute<OnboardingRoute>() ||
+        isMirrorViewer || destination.hasRoute<FileRecoveryRoute>()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val copiedMessage = stringResource(R.string.diagnostics_copied_feedback)
     val showMessage: (String) -> Unit = { message ->
-        scope.launch {
-            snackbarHostState.showSnackbar(
-                message = message,
-                withDismissAction = true
-            )
-        }
+        scope.launch { snackbarHostState.showSnackbar(message = message, withDismissAction = true) }
     }
     val notifyDiagnosticsCopied: () -> Unit = {
         dependencies.sessionGateway.copyDiagnostics()
@@ -95,9 +94,7 @@ fun ViewerNavHost(
         contentWindowInsets = if (isMirrorViewer) WindowInsets(0) else WindowInsets.safeDrawing,
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
-            if (destination != null && !destination.hasRoute<OnboardingRoute>() &&
-                !isMirrorViewer
-            ) {
+            if (!hideTopBar) {
                 ViewerTopBar(
                     title = resolveTopBarTitle(destination, context),
                     canNavigateBack = !isTopLevel,
@@ -107,13 +104,17 @@ fun ViewerNavHost(
         },
         bottomBar = {
             if (isTopLevel && windowSizeClass.widthSizeClass == WindowWidthSizeClass.Compact) {
-                ViewerBottomBar(destination) { navigateTopLevel(navController, it) }
+                ViewerBottomBar(destination, fileRecoveryEnabled) {
+                    navigateTopLevel(navController, it)
+                }
             }
         }
     ) { innerPadding ->
         Row(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
             if (isTopLevel && windowSizeClass.widthSizeClass != WindowWidthSizeClass.Compact) {
-                ViewerNavigationRail(destination) { navigateTopLevel(navController, it) }
+                ViewerNavigationRail(destination, fileRecoveryEnabled) {
+                    navigateTopLevel(navController, it)
+                }
             }
             Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
                 ViewerNavGraph(
@@ -354,10 +355,7 @@ private fun NavGraphBuilder.connectingAndViewerDestinations(
                     deviceId = route.deviceId,
                     deviceStore = dependencies.deviceStore,
                     mirrorGateway = dependencies.mirrorGateway,
-                    copyDiagnosticsAction = { dependencies.sessionGateway.copyDiagnostics() },
-                    fileRecoveryEnabledFlow = dependencies.settingsGateway.preferencesFlow.map {
-                        it.fileRecoveryEnabled
-                    }
+                    copyDiagnosticsAction = { dependencies.sessionGateway.copyDiagnostics() }
                 )
             }
         )
@@ -370,8 +368,7 @@ private fun NavGraphBuilder.connectingAndViewerDestinations(
                 navController.navigate(AddDeviceRoute(option.name))
             },
             onShowMessage = onShowMessage,
-            onShowDiagnosticsCopied = onNotifyDiagnosticsCopied,
-            onNavigateToFileRecovery = { navController.navigate(FileRecoveryRoute(it)) }
+            onShowDiagnosticsCopied = onNotifyDiagnosticsCopied
         )
     }
 }

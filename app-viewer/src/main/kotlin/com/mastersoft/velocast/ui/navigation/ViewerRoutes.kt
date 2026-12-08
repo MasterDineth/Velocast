@@ -48,7 +48,7 @@ data class ConnectingRoute(val deviceId: String)
 data class ViewerRoute(val deviceId: String)
 
 @Serializable
-data class FileRecoveryRoute(val deviceId: String)
+data class FileRecoveryRoute(val deviceId: String = "")
 
 @Serializable
 data object RescueGuideRoute
@@ -72,6 +72,11 @@ enum class TopLevelTab(
         route = DevicesRoute,
         labelRes = R.string.nav_tab_devices,
         iconRes = VeloCastIcons.PhoneRescue
+    ),
+    Rescue(
+        route = FileRecoveryRoute(),
+        labelRes = R.string.nav_tab_rescue,
+        iconRes = R.drawable.ic_rescue
     ),
     Guide(
         route = RescueGuideRoute,

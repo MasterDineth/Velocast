@@ -7,6 +7,7 @@ import androidx.compose.material3.windowsizeclass.WindowSizeClass
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -393,43 +394,45 @@ class ViewerNavigationTest {
     }
 
     @Test
-    fun fileRecoveryIsHiddenByDefaultAndReachableFromDetailsAndMirrorWhenEnabled() {
-        val store = InMemoryDeviceStore()
+    fun rescueTabAppearsWhenEnabledAndDeviceDetailsDeepLinkPreselectsDevice() {
         val device = sampleDevice(id = "dev-rec", displayName = "Rescue Pixel")
-        store.upsert(device)
+        val store = InMemoryDeviceStore().apply { upsert(device) }
         val settingsGateway = FakeViewerSettingsGateway()
         val sessionGateway = FakeViewerSessionGateway()
-        val deps = testDependencies(
-            store = store,
-            sessionGateway = sessionGateway,
-            settingsGateway = settingsGateway
-        )
+        val deps =
+            testDependencies(
+                store,
+                sessionGateway = sessionGateway,
+                settingsGateway = settingsGateway
+            )
         val compactSize = WindowSizeClass.calculateFromSize(DpSize(412.dp, 915.dp))
 
         composeRule.setContent {
             VeloCastTheme(reduceMotion = true) {
-                ViewerNavHost(
-                    windowSizeClass = compactSize,
-                    dependencies = deps,
-                    startDestination = DeviceDetailsRoute(device.id)
-                )
+                ViewerNavHost(compactSize, deps, startDestination = DevicesRoute)
             }
         }
-
         composeRule.waitForIdle()
-        assertEquals(0, composeRule.onAllNodesWithText("Recover files").fetchSemanticsNodes().size)
+        assertEquals(0, composeRule.onAllNodesWithText("Rescue").fetchSemanticsNodes().size)
 
         settingsGateway.featureFlags.setFileRecoveryEnabled(true)
         composeRule.waitForIdle()
+        composeRule.onNodeWithText("Rescue").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Rescue Pixel").assertIsDisplayed()
+        composeRule.onAllNodesWithText("Photos & Videos").onFirst().assertIsDisplayed()
+        composeRule.onNodeWithText("Messaging Media").assertIsDisplayed()
+        composeRule.onNodeWithText("Downloads & Docs").performScrollTo().assertIsDisplayed()
+
+        composeRule.onNodeWithText("Devices").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription("More options for Rescue Pixel").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Details").performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithText("Recover files").performScrollTo().performClick()
         composeRule.waitForIdle()
-
-        composeRule.onNodeWithText("One-tap rescue presets").assertIsDisplayed()
-        assertTrue(
-            composeRule.onAllNodesWithText("Photos & Videos").fetchSemanticsNodes().isNotEmpty()
-        )
-        composeRule.onNodeWithText("Downloads & Documents").assertIsDisplayed()
-        composeRule.onNodeWithText("Messaging Media").assertIsDisplayed()
+        composeRule.onNodeWithText("Rescue Pixel").assertIsDisplayed()
 
         val secret = SessionSecrets.generate()
         val auth = HkdfAuthenticator(secret)
@@ -438,14 +441,14 @@ class ViewerNavigationTest {
             sessionGateway.mutableCoordinatorState.value = CoordinatorState.Active(
                 device = device,
                 sessionState = SessionState.Streaming(
-                    endpoint = endpoint,
-                    negotiatedVersion = ProtocolV2.VERSION,
-                    negotiatedFeatures = Features.SECURE_CHANNEL
+                    endpoint,
+                    ProtocolV2.VERSION,
+                    Features.SECURE_CHANNEL
                 ),
                 launchSource = ConnectionLaunchSource.USER_SELECTION
             )
             composeRule.waitForIdle()
-            composeRule.onNodeWithText("One-tap rescue presets").assertIsDisplayed()
+            composeRule.onAllNodesWithText("Photos & Videos").onFirst().assertIsDisplayed()
         } finally {
             secret.fill(0)
             auth.close()
@@ -453,7 +456,7 @@ class ViewerNavigationTest {
     }
 
     @Test
-    fun mirrorViewerToolboxOpensFileRecoveryWhenEnabled() {
+    fun mirrorViewerToolboxOmitsFileRecoveryWhenEnabled() {
         val store = InMemoryDeviceStore()
         val device = sampleDevice(id = "dev-mir", displayName = "Mirror Pixel")
         store.upsert(device)
@@ -496,10 +499,10 @@ class ViewerNavigationTest {
                 .assertIsDisplayed()
                 .performClick()
             composeRule.waitForIdle()
-            composeRule.onNodeWithText("Recover files").performClick()
-            composeRule.waitForIdle()
-
-            composeRule.onNodeWithText("One-tap rescue presets").assertIsDisplayed()
+            assertEquals(
+                0,
+                composeRule.onAllNodesWithText("Recover files").fetchSemanticsNodes().size
+            )
         } finally {
             secret.fill(0)
             auth.close()
