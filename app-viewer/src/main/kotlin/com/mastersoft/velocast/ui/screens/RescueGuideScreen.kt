@@ -3,6 +3,7 @@ package com.mastersoft.velocast.ui.screens
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -13,10 +14,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.ElevatedCard
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -31,6 +32,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mastersoft.velocast.R
@@ -42,7 +45,11 @@ import com.mastersoft.velocast.ui.viewmodel.RescueGuideUiState
 import com.mastersoft.velocast.ui.viewmodel.RescueGuideViewModel
 
 private val LimitIconSize = 20.dp
+private val StepBadgeSize = 26.dp
+private val CardBorderWidth = 1.dp
 private val HighlightBorderWidth = 2.dp
+private const val CARD_BORDER_ALPHA = 0.6f
+private const val SUBCARD_BORDER_ALPHA = 0.4f
 
 /** Stateful Rescue guide destination wired to [RescueGuideViewModel] (`S13B`). */
 @Composable
@@ -85,12 +92,18 @@ fun RescueGuideContent(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(Spacing.md),
-        verticalArrangement = Arrangement.spacedBy(Spacing.md)
+            .padding(
+                start = Spacing.md,
+                end = Spacing.md,
+                top = Spacing.md,
+                bottom = Spacing.xxl
+            ),
+        verticalArrangement = Arrangement.spacedBy(Spacing.lg)
     ) {
         Text(
             text = stringResource(R.string.rescue_guide_intro),
-            style = MaterialTheme.typography.bodyLarge
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         RescueDecisionFlowCard(
             state = state,
@@ -106,6 +119,7 @@ fun RescueGuideContent(
         HonestLimitsSection(highlighted = state.highlightHonestLimits)
         Button(
             onClick = onPairWithUsb,
+            shape = CircleShape,
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(
@@ -129,10 +143,19 @@ private fun RescueDecisionFlowCard(
     onOpenAddDevice: () -> Unit,
     onOpenDevices: () -> Unit
 ) {
-    ElevatedCard(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        border = BorderStroke(
+            width = CardBorderWidth,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = CARD_BORDER_ALPHA)
+        ),
+        shadowElevation = Spacing.xxs
+    ) {
         Column(
             modifier = Modifier.padding(Spacing.md),
-            verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+            verticalArrangement = Arrangement.spacedBy(Spacing.md)
         ) {
             Text(
                 text = stringResource(R.string.rescue_flow_title),
@@ -256,13 +279,18 @@ private fun QuestionStep(
     onAnswerYes: () -> Unit,
     onAnswerNo: () -> Unit
 ) {
-    Text(text = stringResource(questionRes), style = MaterialTheme.typography.bodyLarge)
+    Text(
+        text = stringResource(questionRes),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
     ) {
         Button(
             onClick = onAnswerYes,
+            shape = CircleShape,
             modifier = Modifier
                 .weight(1f)
                 .defaultMinSize(
@@ -274,6 +302,10 @@ private fun QuestionStep(
         }
         OutlinedButton(
             onClick = onAnswerNo,
+            shape = CircleShape,
+            colors = ButtonDefaults.outlinedButtonColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+            ),
             modifier = Modifier
                 .weight(1f)
                 .defaultMinSize(
@@ -295,19 +327,20 @@ private fun OutcomeStep(
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.small,
+        shape = MaterialTheme.shapes.medium,
         color = VeloCastTheme.colors.infoContainer,
         contentColor = VeloCastTheme.colors.onInfoContainer
     ) {
         Column(
-            modifier = Modifier.padding(Spacing.sm),
-            verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+            modifier = Modifier.padding(Spacing.md),
+            verticalArrangement = Arrangement.spacedBy(Spacing.sm)
         ) {
             Text(text = stringResource(titleRes), style = MaterialTheme.typography.titleMedium)
             Text(text = stringResource(bodyRes), style = MaterialTheme.typography.bodyMedium)
             if (ctaRes != null) {
                 Button(
                     onClick = onCtaClick,
+                    shape = CircleShape,
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(
@@ -323,64 +356,6 @@ private fun OutcomeStep(
 }
 
 @Composable
-private fun OtgWalkthroughSection(highlighted: Boolean) {
-    val steps = listOf(
-        R.string.rescue_otg_step1_title to R.string.rescue_otg_step1_body,
-        R.string.rescue_otg_step2_title to R.string.rescue_otg_step2_body,
-        R.string.rescue_otg_step3_title to R.string.rescue_otg_step3_body,
-        R.string.rescue_otg_step4_title to R.string.rescue_otg_step4_body
-    )
-    val border = if (highlighted) {
-        BorderStroke(HighlightBorderWidth, MaterialTheme.colorScheme.primary)
-    } else {
-        null
-    }
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
-        tonalElevation = Spacing.xxs,
-        border = border
-    ) {
-        Column(
-            modifier = Modifier.padding(Spacing.md),
-            verticalArrangement = Arrangement.spacedBy(Spacing.sm)
-        ) {
-            Text(
-                text = stringResource(R.string.rescue_otg_section_title),
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.semantics { heading() }
-            )
-            steps.forEachIndexed { index, (titleRes, bodyRes) ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-                    verticalAlignment = Alignment.Top
-                ) {
-                    OtgStepIllustration(stepIndex = index)
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(Spacing.xxs)
-                    ) {
-                        Text(
-                            text = stringResource(titleRes),
-                            style = MaterialTheme.typography.titleSmall
-                        )
-                        Text(
-                            text = stringResource(bodyRes),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-                if (index < steps.lastIndex) {
-                    HorizontalDivider()
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun HonestLimitsSection(highlighted: Boolean) {
     val limits = listOf(
         R.string.rescue_limit_black_unprepared,
@@ -389,43 +364,75 @@ private fun HonestLimitsSection(highlighted: Boolean) {
         R.string.rescue_limit_flag_secure,
         R.string.rescue_limit_dead_boot
     )
-    val border = if (highlighted) {
-        BorderStroke(HighlightBorderWidth, VeloCastTheme.colors.warning)
-    } else {
-        null
-    }
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
-        color = VeloCastTheme.colors.warningContainer,
-        contentColor = VeloCastTheme.colors.onWarningContainer,
-        border = border
+        shape = MaterialTheme.shapes.extraLarge,
+        color = if (highlighted) {
+            VeloCastTheme.colors.warningContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        },
+        contentColor = if (highlighted) {
+            VeloCastTheme.colors.onWarningContainer
+        } else {
+            MaterialTheme.colorScheme.onSurface
+        },
+        border = if (highlighted) {
+            BorderStroke(HighlightBorderWidth, VeloCastTheme.colors.warning)
+        } else {
+            null
+        }
     ) {
         Column(
             modifier = Modifier.padding(Spacing.md),
             verticalArrangement = Arrangement.spacedBy(Spacing.xs)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
-            ) {
-                Icon(
-                    painter = painterResource(VeloCastIcons.Warning),
-                    contentDescription = null,
-                    modifier = Modifier.size(LimitIconSize)
-                )
-                Text(
-                    text = stringResource(R.string.rescue_limits_section_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.semantics { heading() }
-                )
-            }
+            HonestLimitsHeader()
             limits.forEach { limitRes ->
-                Text(
-                    text = stringResource(limitRes),
-                    style = MaterialTheme.typography.bodyMedium
-                )
+                HonestLimitItemCard(limitRes = limitRes)
             }
         }
+    }
+}
+
+@Composable
+private fun HonestLimitsHeader() {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+        modifier = Modifier.padding(bottom = Spacing.xxs)
+    ) {
+        Icon(
+            painter = painterResource(VeloCastIcons.Warning),
+            contentDescription = null,
+            tint = VeloCastTheme.colors.warning,
+            modifier = Modifier.size(LimitIconSize)
+        )
+        Text(
+            text = stringResource(R.string.rescue_limits_section_title),
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.semantics { heading() }
+        )
+    }
+}
+
+@Composable
+private fun HonestLimitItemCard(@StringRes limitRes: Int) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        border = BorderStroke(
+            width = CardBorderWidth,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = SUBCARD_BORDER_ALPHA)
+        )
+    ) {
+        Text(
+            text = stringResource(limitRes),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm)
+        )
     }
 }

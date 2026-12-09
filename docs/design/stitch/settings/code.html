@@ -1,0 +1,577 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Settings — Restore</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'success': '#146C2E',
+        'on-success': '#FFFFFF',
+        'success-container': '#C4EED0',
+        'on-success-container': '#072711',
+        'light-primary': '#005590',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#006EB8',
+        'light-on-primary-container': '#E2EDFF',
+        'light-secondary': '#386472',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#BCEAFA',
+        'light-on-secondary-container': '#3E6A78',
+        'light-tertiary': '#834000',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#A75401',
+        'light-on-tertiary-container': '#FFE8DA',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#F8F9FF',
+        'light-on-background': '#181C21',
+        'light-surface': '#F8F9FF',
+        'light-surface-dim': '#D8DAE0',
+        'light-surface-bright': '#F8F9FF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F1F3FA',
+        'light-surface-container': '#ECEEF4',
+        'light-surface-container-high': '#E6E8EF',
+        'light-surface-container-highest': '#E0E2E9',
+        'light-on-surface': '#181C21',
+        'light-surface-variant': '#DCE3EF',
+        'light-on-surface-variant': '#404751',
+        'light-outline': '#717782',
+        'light-outline-variant': '#C0C7D3',
+        'light-inverse-surface': '#2D3136',
+        'light-inverse-on-surface': '#EFF0F7',
+        'light-inverse-primary': '#9ECAFF',
+        'light-shadow': '#000000',
+        'light-scrim': '#000000',
+        'dark-primary': '#9ECAFF',
+        'dark-on-primary': '#003258',
+        'dark-primary-container': '#006EB8',
+        'dark-on-primary-container': '#E2EDFF',
+        'dark-secondary': '#A1CDDD',
+        'dark-on-secondary': '#003642',
+        'dark-secondary-container': '#1E4C5A',
+        'dark-on-secondary-container': '#8FBCCC',
+        'dark-tertiary': '#FFB785',
+        'dark-on-tertiary': '#502500',
+        'dark-tertiary-container': '#A75401',
+        'dark-on-tertiary-container': '#FFE8DA',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#101418',
+        'dark-on-background': '#E0E2E9',
+        'dark-surface': '#101418',
+        'dark-surface-dim': '#101418',
+        'dark-surface-bright': '#36393F',
+        'dark-surface-container-lowest': '#0B0E13',
+        'dark-surface-container-low': '#181C21',
+        'dark-surface-container': '#1C2025',
+        'dark-surface-container-high': '#272A2F',
+        'dark-surface-container-highest': '#32353A',
+        'dark-on-surface': '#E0E2E9',
+        'dark-surface-variant': '#404751',
+        'dark-on-surface-variant': '#C0C7D3',
+        'dark-outline': '#8A919C',
+        'dark-outline-variant': '#404751',
+        'dark-inverse-surface': '#E0E2E9',
+        'dark-inverse-on-surface': '#2D3136',
+        'dark-inverse-primary': '#0061A4',
+        'dark-shadow': '#000000',
+        'dark-scrim': '#000000',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '16px',
+        'lg': '20px',
+        'xl': '28px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        '2xl': '32px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Outfit"', 'sans-serif'],
+        'headline': ['"Outfit"', 'sans-serif'],
+        'title': ['"Outfit"', 'sans-serif'],
+        'body': ['"Ubuntu"', 'sans-serif'],
+        'label': ['"Ubuntu"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['40px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '36px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-md': ['24px', { lineHeight: '30px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-sm': ['20px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.25px', fontWeight: '500' }],
+        'mono-md': ['14px', { lineHeight: '18px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '180ms',
+        'sheet-enter': '320ms',
+        'progress-morph': '280ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'sheet-enter': '0ms',
+        'progress-morph': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'cubic-bezier(0.2, 0, 0, 1)',
+        'sheet-enter': 'cubic-bezier(0.05, 0.7, 0.1, 1)',
+        'progress-morph': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700&amp;family=Ubuntu:wght@400;500;700&amp;family=Spline+Sans+Mono:wght@500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+  </style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased selection:bg-light-secondary-container selection:text-light-on-secondary-container">
+  <div class="relative min-h-[884px] w-full max-w-[390px] mx-auto bg-light-surface flex flex-col justify-between" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Top Header -->
+    <header class="px-page-margin pt-xl pb-sm">
+      <h1 data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface">
+        Settings
+      </h1>
+    </header>
+
+    <!-- Main Settings Sections -->
+    <main class="flex-1 px-page-margin py-sm flex flex-col gap-md">
+
+      <!-- 1. Connection & Stream Quality -->
+      <section aria-label="Connection and stream" class="rounded-xl bg-light-surface-container-lowest border border-light-outline-variant/60 shadow-sm overflow-hidden flex flex-col divide-y divide-light-outline-variant/40">
+        <!-- Auto-connect on launch -->
+        <div class="p-lg flex items-center justify-between gap-md">
+          <div class="flex flex-col gap-xs min-w-0">
+            <h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Auto-connect on launch</h2>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant text-pretty">
+              Connect automatically to your last ready old phone when opening VeloCast.
+            </p>
+          </div>
+          <button type="button" role="switch" aria-checked="false" aria-label="Auto-connect on launch" class="m3-switch w-12 h-7 rounded-full bg-light-surface-container-highest border border-light-outline p-xs flex items-center transition-colors duration-state-change ease-state-change shrink-0">
+            <span class="m3-switch-thumb w-5 h-5 rounded-full bg-light-outline transition-transform duration-state-change ease-state-change translate-x-0"></span>
+          </button>
+        </div>
+
+        <!-- Keep old phone awake -->
+        <div class="p-lg flex items-center justify-between gap-md">
+          <div class="flex flex-col gap-xs min-w-0">
+            <h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Keep old phone awake</h2>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant text-pretty">
+              Keep the old phone screen from timing out while mirroring. Uses more battery when unplugged.
+            </p>
+          </div>
+          <button type="button" role="switch" aria-checked="true" aria-label="Keep old phone awake" class="m3-switch w-12 h-7 rounded-full bg-light-primary border border-light-primary p-xs flex items-center transition-colors duration-state-change ease-state-change shrink-0">
+            <span class="m3-switch-thumb w-5 h-5 rounded-full bg-light-on-primary transition-transform duration-state-change ease-state-change translate-x-5"></span>
+          </button>
+        </div>
+
+        <!-- Stream quality -->
+        <div class="p-lg flex flex-col gap-md">
+          <div class="flex flex-col gap-xs">
+            <h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Stream quality</h2>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">
+              Choose resolution and bitrate balance for the mirror stream.
+            </p>
+          </div>
+
+          <div role="radiogroup" aria-label="Stream quality" class="flex flex-col gap-xs">
+            <button type="button" role="radio" aria-checked="false" data-radio-group="quality" class="quality-radio rounded-lg bg-light-surface-container-low p-md flex items-start gap-md text-left transition-colors duration-state-change ease-state-change">
+              <span class="radio-dot w-5 h-5 mt-xs rounded-full border-2 border-light-outline flex items-center justify-center shrink-0"></span>
+              <div class="flex flex-col gap-xs">
+                <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface">Auto</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Native resolution at 8 Mbps, 60 FPS.</span>
+              </div>
+            </button>
+
+            <button type="button" role="radio" aria-checked="false" data-radio-group="quality" class="quality-radio rounded-lg bg-light-surface-container-low p-md flex items-start gap-md text-left transition-colors duration-state-change ease-state-change">
+              <span class="radio-dot w-5 h-5 mt-xs rounded-full border-2 border-light-outline flex items-center justify-center shrink-0"></span>
+              <div class="flex flex-col gap-xs">
+                <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface">Balanced</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">75% scale at 6 Mbps for steadier Wi-Fi.</span>
+              </div>
+            </button>
+
+            <button type="button" role="radio" aria-checked="true" data-radio-group="quality" class="quality-radio rounded-lg bg-light-secondary-container/60 p-md flex items-start gap-md text-left transition-colors duration-state-change ease-state-change">
+              <span class="radio-dot w-5 h-5 mt-xs rounded-full border-2 border-light-primary flex items-center justify-center shrink-0">
+                <span class="w-2.5 h-2.5 rounded-full bg-light-primary"></span>
+              </span>
+              <div class="flex flex-col gap-xs">
+                <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface">Max</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Native resolution at 12 Mbps for sharpest text.</span>
+              </div>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. Mirror Overlay -->
+      <section aria-label="Mirror overlay" class="rounded-xl bg-light-surface-container-lowest p-lg border border-light-outline-variant/60 shadow-sm flex flex-col gap-md">
+        <div class="flex items-center justify-between gap-sm">
+          <h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Mirror overlay</h2>
+          <span id="hud-session-badge" data-design-text-token="label-sm" class="font-label text-label-sm px-sm py-xs rounded-full bg-light-surface-container-high text-light-on-surface-variant">
+            Preview — no session data yet
+          </span>
+        </div>
+
+        <!-- Metrics Preview Box -->
+        <div class="rounded-lg bg-light-surface-container-low p-md flex flex-col gap-sm">
+          <div class="grid grid-cols-3 gap-sm">
+            <div class="flex flex-col gap-xs">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Latency</span>
+              <span id="hud-latency" data-design-text-token="mono-md" class="font-mono text-mono-md text-light-on-surface tabular-nums">--</span>
+            </div>
+            <div class="flex flex-col gap-xs">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Frame rate</span>
+              <span id="hud-fps" data-design-text-token="mono-md" class="font-mono text-mono-md text-light-on-surface tabular-nums">--</span>
+            </div>
+            <div class="flex flex-col gap-xs">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Bitrate</span>
+              <span id="hud-bitrate" data-design-text-token="mono-md" class="font-mono text-mono-md text-light-on-surface tabular-nums">--</span>
+            </div>
+          </div>
+
+          <div id="hud-preview-box" class="hidden rounded-md bg-light-surface-container-highest p-sm flex justify-end">
+            <span id="hud-preview-pill" data-design-text-token="mono-sm" class="font-mono text-mono-sm px-sm py-xs rounded-full bg-light-inverse-surface text-light-inverse-on-surface tabular-nums">
+              15 FPS · 1.10 MB/s
+            </span>
+          </div>
+        </div>
+
+        <!-- Show performance HUD Toggle -->
+        <div class="flex items-center justify-between gap-md">
+          <div class="flex flex-col gap-xs min-w-0">
+            <h3 data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface">Show performance HUD</h3>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant text-pretty">
+              Off by default so nothing covers the old phone screen.
+            </p>
+          </div>
+          <button id="hud-toggle-btn" type="button" role="switch" aria-checked="false" aria-label="Show performance HUD" class="m3-switch w-12 h-7 rounded-full bg-light-surface-container-highest border border-light-outline p-xs flex items-center transition-colors duration-state-change ease-state-change shrink-0">
+            <span class="m3-switch-thumb w-5 h-5 rounded-full bg-light-outline transition-transform duration-state-change ease-state-change translate-x-0"></span>
+          </button>
+        </div>
+
+        <!-- Expandable HUD Sub-settings -->
+        <div id="hud-options" class="hidden flex-col gap-md pt-sm border-t border-light-outline-variant/40">
+          <!-- HUD corner -->
+          <div class="flex flex-col gap-xs">
+            <h3 data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface">HUD corner</h3>
+            <div class="grid grid-cols-2 gap-xs">
+              <button type="button" data-corner="Top left" class="corner-btn py-xs px-md rounded-full border border-light-outline-variant bg-light-surface-container-low text-light-on-surface font-label text-label-sm">Top left</button>
+              <button type="button" data-corner="Top right" class="corner-btn py-xs px-md rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm">Top right</button>
+              <button type="button" data-corner="Bottom left" class="corner-btn py-xs px-md rounded-full border border-light-outline-variant bg-light-surface-container-low text-light-on-surface font-label text-label-sm">Bottom left</button>
+              <button type="button" data-corner="Bottom right" class="corner-btn py-xs px-md rounded-full border border-light-outline-variant bg-light-surface-container-low text-light-on-surface font-label text-label-sm">Bottom right</button>
+            </div>
+          </div>
+
+          <!-- HUD Metric Toggles -->
+          <div class="flex items-center justify-between gap-md">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface">Show frame rate (FPS)</span>
+            <button type="button" role="switch" aria-checked="true" aria-label="Show frame rate (FPS)" class="m3-switch w-12 h-7 rounded-full bg-light-primary border border-light-primary p-xs flex items-center transition-colors duration-state-change ease-state-change shrink-0">
+              <span class="m3-switch-thumb w-5 h-5 rounded-full bg-light-on-primary transition-transform duration-state-change ease-state-change translate-x-5"></span>
+            </button>
+          </div>
+
+          <div class="flex items-center justify-between gap-md">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface">Show latency (ms)</span>
+            <button type="button" role="switch" aria-checked="false" aria-label="Show latency (ms)" class="m3-switch w-12 h-7 rounded-full bg-light-surface-container-highest border border-light-outline p-xs flex items-center transition-colors duration-state-change ease-state-change shrink-0">
+              <span class="m3-switch-thumb w-5 h-5 rounded-full bg-light-outline transition-transform duration-state-change ease-state-change translate-x-0"></span>
+            </button>
+          </div>
+
+          <div class="flex items-center justify-between gap-md">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface">Show bitrate</span>
+            <button type="button" role="switch" aria-checked="true" aria-label="Show bitrate" class="m3-switch w-12 h-7 rounded-full bg-light-primary border border-light-primary p-xs flex items-center transition-colors duration-state-change ease-state-change shrink-0">
+              <span class="m3-switch-thumb w-5 h-5 rounded-full bg-light-on-primary transition-transform duration-state-change ease-state-change translate-x-5"></span>
+            </button>
+          </div>
+
+          <!-- Bitrate unit -->
+          <div class="flex items-center justify-between gap-md">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface">Bitrate unit</span>
+            <div class="inline-flex p-xs rounded-full bg-light-surface-container-high gap-xs">
+              <button type="button" data-unit="Mbps" class="unit-btn px-md py-xs rounded-full bg-transparent text-light-on-surface-variant font-label text-label-sm">Mbps</button>
+              <button type="button" data-unit="MB/s" class="unit-btn px-md py-xs rounded-full bg-light-surface-container-lowest text-light-primary font-label text-label-sm shadow-sm">MB/s</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. Unlock Helper -->
+      <section aria-label="Unlock helper" class="rounded-xl bg-light-surface-container-lowest p-lg border border-light-outline-variant/60 shadow-sm flex flex-col gap-md">
+        <div class="flex flex-col gap-xs">
+          <h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Unlock helper</h2>
+          <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant text-pretty">
+            Optionally store an old-phone PIN in encrypted Keystore storage to unlock once per connect.
+          </p>
+        </div>
+
+        <div class="rounded-lg bg-light-surface-container-low p-md flex items-center justify-between gap-md">
+          <div class="min-w-0">
+            <p data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface truncate">REDMI Note 10 Pro</p>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">No PIN saved</p>
+          </div>
+          <button type="button" class="px-md py-sm rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-lg shrink-0 transition-transform duration-state-change ease-state-change active:scale-95">
+            <span data-design-text-token="label-lg">Set up PIN</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- 4. Paired Phones -->
+      <section aria-label="Paired phones" class="rounded-xl bg-light-surface-container-lowest p-lg border border-light-outline-variant/60 shadow-sm flex flex-col gap-sm">
+        <h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Paired phones</h2>
+        <div class="rounded-lg bg-light-surface-container-low p-md flex items-center justify-between gap-md">
+          <div class="min-w-0">
+            <p data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface truncate">REDMI Note 10 Pro</p>
+            <p data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant">M2101K6G</p>
+          </div>
+          <button type="button" class="px-md py-xs rounded-full bg-light-error-container text-light-on-error-container font-label text-label-lg shrink-0 transition-transform duration-state-change ease-state-change active:scale-95">
+            <span data-design-text-token="label-lg">Revoke</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- 5. Diagnostics, Intro & Advanced -->
+      <section aria-label="Utilities and advanced" class="rounded-xl bg-light-surface-container-lowest p-lg border border-light-outline-variant/60 shadow-sm flex flex-col gap-sm">
+        <button type="button" class="w-full py-md px-lg rounded-full border border-light-outline-variant bg-light-surface-container-low text-light-on-surface font-label text-label-lg hover:bg-light-surface-container transition-colors duration-state-change ease-state-change">
+          <span data-design-text-token="label-lg">Diagnostics</span>
+        </button>
+
+        <button type="button" class="w-full py-sm px-lg rounded-full text-light-primary font-label text-label-lg hover:bg-light-surface-container-low transition-colors duration-state-change ease-state-change">
+          <span data-design-text-token="label-lg">View introduction again</span>
+        </button>
+
+        <div class="border-t border-light-outline-variant/40 pt-sm">
+          <button id="advanced-toggle-btn" type="button" aria-expanded="false" class="w-full py-sm px-md rounded-full text-light-primary font-label text-label-lg flex items-center justify-center gap-xs hover:bg-light-surface-container-low transition-colors duration-state-change ease-state-change">
+            <span data-design-text-token="label-lg">Advanced</span>
+            <span id="advanced-chevron" class="material-symbols-outlined text-title-md transition-transform duration-state-change ease-state-change" aria-hidden="true">expand_more</span>
+          </button>
+
+          <div id="advanced-panel" class="hidden flex-col gap-md pt-md">
+            <!-- Sync old-phone clipboard here -->
+            <div class="flex items-center justify-between gap-md">
+              <div class="flex flex-col gap-xs min-w-0">
+                <h3 data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface">Sync old-phone clipboard here</h3>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant text-pretty">
+                  Opt in to copy text from the old phone clipboard back to this viewer over the encrypted channel.
+                </p>
+              </div>
+              <button type="button" role="switch" aria-checked="false" aria-label="Sync old-phone clipboard here" class="m3-switch w-12 h-7 rounded-full bg-light-surface-container-highest border border-light-outline p-xs flex items-center transition-colors duration-state-change ease-state-change shrink-0">
+                <span class="m3-switch-thumb w-5 h-5 rounded-full bg-light-outline transition-transform duration-state-change ease-state-change translate-x-0"></span>
+              </button>
+            </div>
+
+            <!-- File & photo recovery -->
+            <div class="flex items-center justify-between gap-md">
+              <div class="flex flex-col gap-xs min-w-0">
+                <h3 data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface">File &amp; photo recovery</h3>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant text-pretty">
+                  Browse and recover photos, downloads, and messaging media over ADB without extra storage permissions.
+                </p>
+              </div>
+              <button type="button" role="switch" aria-checked="true" aria-label="File &amp; photo recovery" class="m3-switch w-12 h-7 rounded-full bg-light-primary border border-light-primary p-xs flex items-center transition-colors duration-state-change ease-state-change shrink-0">
+                <span class="m3-switch-thumb w-5 h-5 rounded-full bg-light-on-primary transition-transform duration-state-change ease-state-change translate-x-5"></span>
+              </button>
+            </div>
+
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant text-pretty">
+              Supported start methods: ADB over Wi-Fi or USB OTG, plus optional Shizuku or root via the Host app.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- 6. About & Licences -->
+      <section aria-label="About and licences" class="rounded-xl bg-light-surface-container-lowest p-lg border border-light-outline-variant/60 shadow-sm flex flex-col gap-md">
+        <div class="flex flex-col gap-xs">
+          <h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">About &amp; licences</h2>
+          <p data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-primary">VeloCast Viewer 2.1.0-7-gff468f7</p>
+          <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant text-pretty">
+            Licensed under Apache-2.0. Built for rescue-first mirroring with end-to-end authenticated encryption.
+          </p>
+        </div>
+
+        <button type="button" class="w-full py-md px-lg rounded-full border border-light-outline-variant bg-light-surface-container-low text-light-on-surface font-label text-label-lg hover:bg-light-surface-container transition-colors duration-state-change ease-state-change">
+          <span data-design-text-token="label-lg">Privacy &amp; licences</span>
+        </button>
+      </section>
+    </main>
+
+    <!-- Material 3 Expressive Floating Navigation Bar (matching Old Phones, Files, Guide) -->
+    <div class="px-page-margin pb-lg pt-md">
+      <nav aria-label="Primary navigation" class="rounded-full bg-light-surface-container-lowest border border-light-outline-variant/60 shadow-lg p-xs">
+        <ul class="grid grid-cols-4 items-center gap-xs">
+          <li>
+            <button type="button" data-nav-item="devices" class="nav-btn w-full flex flex-col items-center justify-center gap-xs py-sm rounded-full bg-transparent text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary">
+              <span class="nav-icon material-symbols-outlined text-title-md" aria-hidden="true">smartphone</span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm">Devices</span>
+            </button>
+          </li>
+
+          <li>
+            <button type="button" data-nav-item="files" class="nav-btn w-full flex flex-col items-center justify-center gap-xs py-sm rounded-full bg-transparent text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary">
+              <span class="nav-icon material-symbols-outlined text-title-md" aria-hidden="true">folder</span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm">Files</span>
+            </button>
+          </li>
+
+          <li>
+            <button type="button" data-nav-item="guide" class="nav-btn w-full flex flex-col items-center justify-center gap-xs py-sm rounded-full bg-transparent text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary">
+              <span class="nav-icon material-symbols-outlined text-title-md" aria-hidden="true">info</span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm">Guide</span>
+            </button>
+          </li>
+
+          <li>
+            <button type="button" data-nav-item="settings" aria-current="page" class="nav-btn w-full flex flex-col items-center justify-center gap-xs py-sm rounded-full bg-light-secondary-container text-light-on-secondary-container transition-colors duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary">
+              <span class="nav-icon material-symbols-outlined text-title-md" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">settings</span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm">Settings</span>
+            </button>
+          </li>
+        </ul>
+      </nav>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      document.querySelectorAll('.m3-switch').forEach(function (sw) {
+        sw.addEventListener('click', function () {
+          const checked = sw.getAttribute('aria-checked') === 'true';
+          const next = !checked;
+          sw.setAttribute('aria-checked', String(next));
+          const thumb = sw.querySelector('.m3-switch-thumb');
+          if (next) {
+            sw.className = 'm3-switch w-12 h-7 rounded-full bg-light-primary border border-light-primary p-xs flex items-center transition-colors duration-state-change ease-state-change shrink-0';
+            thumb.className = 'm3-switch-thumb w-5 h-5 rounded-full bg-light-on-primary transition-transform duration-state-change ease-state-change translate-x-5';
+          } else {
+            sw.className = 'm3-switch w-12 h-7 rounded-full bg-light-surface-container-highest border border-light-outline p-xs flex items-center transition-colors duration-state-change ease-state-change shrink-0';
+            thumb.className = 'm3-switch-thumb w-5 h-5 rounded-full bg-light-outline transition-transform duration-state-change ease-state-change translate-x-0';
+          }
+
+          if (sw.id === 'hud-toggle-btn') {
+            const hudOptions = document.getElementById('hud-options');
+            const hudPreviewBox = document.getElementById('hud-preview-box');
+            const hudSessionBadge = document.getElementById('hud-session-badge');
+            const hudLatency = document.getElementById('hud-latency');
+            const hudFps = document.getElementById('hud-fps');
+            const hudBitrate = document.getElementById('hud-bitrate');
+            if (next) {
+              hudOptions.classList.remove('hidden');
+              hudOptions.classList.add('flex');
+              hudPreviewBox.classList.remove('hidden');
+              hudSessionBadge.textContent = 'Live session';
+              hudLatency.textContent = '7 ms';
+              hudFps.textContent = '15 FPS';
+              hudBitrate.textContent = '1.10 MB/s';
+            } else {
+              hudOptions.classList.add('hidden');
+              hudOptions.classList.remove('flex');
+              hudPreviewBox.classList.add('hidden');
+              hudSessionBadge.textContent = 'Preview — no session data yet';
+              hudLatency.textContent = '--';
+              hudFps.textContent = '--';
+              hudBitrate.textContent = '--';
+            }
+          }
+        });
+      });
+
+      const qualityRadios = document.querySelectorAll('.quality-radio');
+      qualityRadios.forEach(function (r) {
+        r.addEventListener('click', function () {
+          qualityRadios.forEach(function (item) {
+            item.setAttribute('aria-checked', 'false');
+            item.classList.remove('bg-light-secondary-container/60');
+            item.classList.add('bg-light-surface-container-low');
+            const dot = item.querySelector('.radio-dot');
+            dot.classList.remove('border-light-primary');
+            dot.classList.add('border-light-outline');
+            dot.innerHTML = '';
+          });
+          r.setAttribute('aria-checked', 'true');
+          r.classList.remove('bg-light-surface-container-low');
+          r.classList.add('bg-light-secondary-container/60');
+          const activeDot = r.querySelector('.radio-dot');
+          activeDot.classList.remove('border-light-outline');
+          activeDot.classList.add('border-light-primary');
+          activeDot.innerHTML = '<span class="w-2.5 h-2.5 rounded-full bg-light-primary"></span>';
+        });
+      });
+
+      const advBtn = document.getElementById('advanced-toggle-btn');
+      const advPanel = document.getElementById('advanced-panel');
+      const advChevron = document.getElementById('advanced-chevron');
+      advBtn.addEventListener('click', function () {
+        const expanded = advBtn.getAttribute('aria-expanded') === 'true';
+        advBtn.setAttribute('aria-expanded', String(!expanded));
+        if (!expanded) {
+          advPanel.classList.remove('hidden');
+          advPanel.classList.add('flex');
+          advChevron.style.transform = 'rotate(180deg)';
+        } else {
+          advPanel.classList.add('hidden');
+          advPanel.classList.remove('flex');
+          advChevron.style.transform = 'rotate(0deg)';
+        }
+      });
+
+      const navButtons = document.querySelectorAll('.nav-btn');
+      navButtons.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          navButtons.forEach(function (b) {
+            b.removeAttribute('aria-current');
+            b.classList.remove('bg-light-secondary-container', 'text-light-on-secondary-container');
+            b.classList.add('bg-transparent', 'text-light-on-surface-variant');
+            const icon = b.querySelector('.nav-icon');
+            icon.style.fontVariationSettings = "'FILL' 0";
+          });
+
+          btn.setAttribute('aria-current', 'page');
+          btn.classList.remove('bg-transparent', 'text-light-on-surface-variant');
+          btn.classList.add('bg-light-secondary-container', 'text-light-on-secondary-container');
+          const activeIcon = btn.querySelector('.nav-icon');
+          activeIcon.style.fontVariationSettings = "'FILL' 1";
+        });
+      });
+    })();
+  </script>
+
+
+</body></html>

@@ -18,11 +18,21 @@
     <string name="notification_session_failed">Connection failed: %1$s</string>
     <string name="notification_action_disconnect">Disconnect</string>
     <string name="notification_action_retry_now">Retry now</string>
+    <string name="notification_channel_file_transfer_name">File transfers</string>
+    <string name="notification_channel_file_transfer_desc">Progress and status updates while recovering files</string>
+    <string name="notification_transfer_ongoing_title">Saving files…</string>
+    <string name="notification_transfer_ongoing_text">%1$d of %2$d items</string>
+    <string name="notification_transfer_completed_title">Files saved</string>
+    <string name="notification_transfer_completed_text">Saved %1$d items to %2$s</string>
+    <string name="notification_transfer_paused_title">Transfer paused</string>
+    <string name="notification_transfer_paused_text">%1$d of %2$d items saved so far. Tap to resume.</string>
+    <string name="notification_transfer_interrupted_title">Transfer interrupted</string>
+    <string name="notification_transfer_interrupted_text">Connection lost at %1$d of %2$d items. Tap to resume.</string>
 
     <!-- Bottom navigation tab label for saved old phones. -->
     <string name="nav_tab_devices">Devices</string>
     <!-- Bottom navigation tab label for File & Photo Recovery. -->
-    <string name="nav_tab_rescue">Rescue</string>
+    <string name="nav_tab_files">Files</string>
     <!-- Bottom navigation tab label for the Rescue guide. -->
     <string name="nav_tab_guide">Guide</string>
     <!-- Bottom navigation tab label for viewer Settings. -->
@@ -844,16 +854,46 @@
     <string name="file_recovery_device_offline">Offline</string>
     <!-- Accessibility label for video items without known duration. -->
     <string name="file_recovery_video_badge">Video</string>
+    <!-- Content description for top-bar circular transfer progress indicator while transferring; %1$d is percent. -->
+    <string name="file_recovery_transfer_indicator_active_cd">File transfer in progress, %1$d%%. Tap to view.</string>
+    <!-- Content description for top-bar circular transfer progress indicator while paused; %1$d is percent. -->
+    <string name="file_recovery_transfer_indicator_paused_cd">File transfer paused at %1$d%%. Tap to resume.</string>
+    <!-- Content description for top-bar circular transfer progress indicator when completed. -->
+    <string name="file_recovery_transfer_indicator_done_cd">File transfer complete. Tap to view summary.</string>
+    <!-- Content description for top-bar circular transfer progress indicator when interrupted. -->
+    <string name="file_recovery_transfer_indicator_error_cd">File transfer interrupted. Tap to view or retry.</string>
+    <!-- Transfer sheet active file row label. -->
+    <string name="file_recovery_transfer_stat_current_file">Current file</string>
+    <!-- Transfer sheet stat label for transfer speed. -->
+    <string name="file_recovery_transfer_stat_speed">Speed</string>
+    <!-- Transfer sheet stat label for estimated time remaining. -->
+    <string name="file_recovery_transfer_stat_eta">Time left</string>
+    <!-- Transfer sheet stat label for file count. -->
+    <string name="file_recovery_transfer_stat_files">Files</string>
+    <!-- Transfer sheet stat label for copied bytes. -->
+    <string name="file_recovery_transfer_stat_copied">Copied</string>
+    <!-- Transfer sheet stat value when complete. -->
+    <string name="file_recovery_transfer_stat_done">Done</string>
+    <!-- Transfer sheet stat value when paused. -->
+    <string name="file_recovery_transfer_stat_paused">Paused</string>
+    <!-- Transfer sheet stat value when interrupted. -->
+    <string name="file_recovery_transfer_stat_interrupted">Stopped</string>
+    <!-- Transfer sheet stat placeholder when speed or ETA is unknown. -->
+    <string name="file_recovery_transfer_stat_dash">--</string>
+    <!-- Transfer sheet stat formatted speed in MB/s. -->
+    <string name="file_recovery_transfer_stat_speed_value">%1$.1f MB/s</string>
+    <!-- Transfer sheet stat formatted copied/total bytes. -->
+    <string name="file_recovery_transfer_stat_copied_value">%1$s / %2$s</string>
+    <!-- Transfer sheet error subtitle hint. -->
+    <string name="file_recovery_transfer_sheet_error_hint">Check connection and tap Resume</string>
     <!-- Consumer copy modal title while files are actively copying. -->
-    <string name="file_recovery_transfer_sheet_title">Saving your files…</string>
+    <string name="file_recovery_transfer_sheet_title">Saving files</string>
     <!-- Consumer copy modal title when paused. -->
     <string name="file_recovery_transfer_sheet_paused">Copy paused</string>
     <!-- Consumer copy modal title when completed. -->
     <string name="file_recovery_transfer_sheet_completed">All files saved!</string>
     <!-- Consumer copy modal title when interrupted by error. -->
     <string name="file_recovery_transfer_sheet_error">Copy interrupted</string>
-    <!-- Consumer copy modal subtitle with ETA; %1$d completed, %2$d total, %3$s eta. -->
-    <string name="file_recovery_transfer_eta">%1$d of %2$d items · About %3$s left</string>
     <!-- Consumer copy modal subtitle without ETA; %1$d completed, %2$d total. -->
     <string name="file_recovery_transfer_items_only">%1$d of %2$d items</string>
     <!-- Consumer copy modal paused hint. -->
@@ -862,8 +902,6 @@
     <string name="file_recovery_transfer_done_hint">Saved safely to %1$s</string>
     <!-- Consumer copy modal destination footer; %1$s folder name. -->
     <string name="file_recovery_transfer_saving_to">Saving to %1$s</string>
-    <!-- Consumer copy modal local reassurance badge. -->
-    <string name="file_recovery_transfer_safe_local">Safe &amp; local</string>
     <!-- Transfer sheet pause button label. -->
     <string name="file_recovery_action_pause">Pause</string>
     <!-- Transfer sheet resume button label. -->

@@ -46,6 +46,8 @@ import com.mastersoft.velocast.designsystem.components.ToolboxAction
 import com.mastersoft.velocast.designsystem.components.ToolboxSheet
 import com.mastersoft.velocast.designsystem.components.applySecureWindowFlag
 import com.mastersoft.velocast.designsystem.components.restoreSecureWindowFlag
+import com.mastersoft.velocast.designsystem.theme.DarkVeloCastColorScheme
+import com.mastersoft.velocast.designsystem.theme.LightVeloCastColorScheme
 import com.mastersoft.velocast.designsystem.theme.VeloCastTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -250,6 +252,23 @@ class AccessibilitySemanticsTest {
         composeRule.onNodeWithContentDescription("Wake").performClick()
         assertEquals(ToolboxAction.Wake, lastAction)
         assertEquals(IntOffset(12, 24), recordedOffset)
+    }
+
+    @Test
+    fun dynamicColorDefaultsToEnabledAndFallsBackOnRobolectric() {
+        var lightPrimary: androidx.compose.ui.graphics.Color? = null
+        var darkPrimary: androidx.compose.ui.graphics.Color? = null
+        composeRule.setContent {
+            VeloCastTheme(darkTheme = false) {
+                lightPrimary = androidx.compose.material3.MaterialTheme.colorScheme.primary
+            }
+            VeloCastTheme(darkTheme = true) {
+                darkPrimary = androidx.compose.material3.MaterialTheme.colorScheme.primary
+            }
+        }
+        composeRule.waitForIdle()
+        assertEquals(LightVeloCastColorScheme.primary, lightPrimary)
+        assertEquals(DarkVeloCastColorScheme.primary, darkPrimary)
     }
 
     private fun sampleComponentSlots(): List<@Composable () -> Unit> =

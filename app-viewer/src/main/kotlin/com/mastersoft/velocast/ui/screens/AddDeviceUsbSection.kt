@@ -1,24 +1,59 @@
 package com.mastersoft.velocast.ui.screens
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.dp
 import com.mastersoft.velocast.R
 import com.mastersoft.velocast.designsystem.components.DeviceStatus
 import com.mastersoft.velocast.designsystem.components.StatusChip
 import com.mastersoft.velocast.designsystem.theme.Spacing
 import com.mastersoft.velocast.launcher.adb.AdbUsbAuthStage
 import com.mastersoft.velocast.launcher.adb.AdbUsbState
+
+private val CardBorderWidth = 1.dp
+private val ProgressTrackHeight = 8.dp
+private const val CARD_BORDER_ALPHA = 0.6f
+private const val USB_ILLUSTRATION_ASPECT_RATIO = 16f / 9f
+
+@Composable
+internal fun AddDeviceExpressiveCard(
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        border = BorderStroke(
+            width = CardBorderWidth,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = CARD_BORDER_ALPHA)
+        ),
+        shadowElevation = Spacing.xxs,
+        content = content
+    )
+}
 
 @Composable
 internal fun UsbPairingSection(
@@ -27,10 +62,7 @@ internal fun UsbPairingSection(
     onRequestPermission: () -> Unit,
     onConnectUsb: () -> Unit
 ) {
-    ElevatedCard(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium
-    ) {
+    AddDeviceExpressiveCard {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -60,8 +92,31 @@ internal fun UsbPairingSection(
 }
 
 @Composable
+private fun UsbCableIllustration() {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .aspectRatio(USB_ILLUSTRATION_ASPECT_RATIO)
+            .clip(MaterialTheme.shapes.large)
+            .clearAndSetSemantics {},
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerLow
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            Image(
+                painter = painterResource(id = R.drawable.rescue_guide_step4_swap_usb),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+    }
+}
+
+@Composable
 private fun UsbDisconnectedContent(usbState: AdbUsbState.Disconnected) {
     StatusChip(status = DeviceStatus.Offline)
+    UsbCableIllustration()
     val messageRes = when {
         usbState.awaitingRebootReconnect -> R.string.add_device_usb_rebooting
         usbState.nonAdbUsbAttached -> R.string.add_device_usb_no_debugging
@@ -69,7 +124,7 @@ private fun UsbDisconnectedContent(usbState: AdbUsbState.Disconnected) {
     }
     Text(
         text = stringResource(messageRes),
-        style = MaterialTheme.typography.bodyLarge
+        style = MaterialTheme.typography.titleMedium
     )
 }
 
@@ -84,13 +139,15 @@ private fun UsbCableDetectedContent(
         ?: usbState.device.manufacturerName
         ?: usbState.device.deviceName
     StatusChip(status = DeviceStatus.NeedsAttention)
+    UsbCableIllustration()
     Text(
         text = stringResource(R.string.add_device_usb_cable_detected, label),
-        style = MaterialTheme.typography.bodyLarge
+        style = MaterialTheme.typography.titleMedium
     )
     Button(
         onClick = if (usbState.permissionGranted) onConnectUsb else onRequestPermission,
         enabled = !isBusy,
+        shape = CircleShape,
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(
@@ -113,14 +170,19 @@ private fun UsbCableDetectedContent(
 @Composable
 private fun UsbAuthorisingContent(usbState: AdbUsbState.Authorising) {
     StatusChip(status = DeviceStatus.Connecting)
-    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+    LinearProgressIndicator(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(ProgressTrackHeight)
+            .clip(CircleShape)
+    )
     val messageRes = when (usbState.stage) {
         AdbUsbAuthStage.VIEWER_USB_PERMISSION -> R.string.add_device_usb_viewer_permission
         AdbUsbAuthStage.DEVICE_ADB_APPROVAL -> R.string.add_device_usb_device_approval
     }
     Text(
         text = stringResource(messageRes),
-        style = MaterialTheme.typography.bodyLarge
+        style = MaterialTheme.typography.titleMedium
     )
 }
 
@@ -136,11 +198,12 @@ private fun UsbReadyContent(
     StatusChip(status = DeviceStatus.Ready)
     Text(
         text = stringResource(R.string.add_device_usb_ready, label),
-        style = MaterialTheme.typography.bodyLarge
+        style = MaterialTheme.typography.titleMedium
     )
     Button(
         onClick = onConnectUsb,
         enabled = !isBusy,
+        shape = CircleShape,
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(

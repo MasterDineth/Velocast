@@ -97,5 +97,13 @@ class ViewerLaunchWiringTest {
                 autoConnectOnMain = true
             )
         )
+        assertEquals(
+            ViewerLaunchCommand.OpenFileRecovery,
+            ViewerLaunchRouter.parse(
+                action = ViewerLaunchActions.ACTION_OPEN_FILE_RECOVERY,
+                deviceIdExtra = null,
+                sourceExtra = ViewerLaunchActions.SOURCE_NOTIFICATION_ACTION
+            )
+        )
     }
 }

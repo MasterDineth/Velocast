@@ -1,5 +1,6 @@
 package com.mastersoft.velocast.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -30,6 +32,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -47,11 +50,15 @@ import com.mastersoft.velocast.ui.viewmodel.formatByteSize
 import com.mastersoft.velocast.ui.viewmodel.formatShortTimestamp
 import java.text.NumberFormat
 
-private val BentoRadius = 24.dp
-private val BentoIconSize = 20.dp
+private val BentoRadius = 20.dp
+private val ExplorerRowRadius = 20.dp
+private val BentoIconSize = 22.dp
 private val EntryIconSize = 20.dp
 private val ChevronSize = 18.dp
+private val SelectAllChipHeight = 32.dp
+private val RowBorderWidth = 1.dp
 private val BottomDockClearance = 96.dp
+private const val ROW_BORDER_ALPHA = 0.5f
 private const val SUBTITLE_ALPHA = 0.85f
 
 @Composable
@@ -162,23 +169,24 @@ private fun DeviceDataBackupSection(
     ) {
         Text(
             text = stringResource(R.string.file_recovery_backup_heading),
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface
         )
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
         ) {
             BackupBentoCard(
                 iconRes = R.drawable.ic_person,
+                iconTint = MaterialTheme.colorScheme.primary,
                 title = stringResource(R.string.file_recovery_backup_contacts_title),
                 subtitle = resolveBackupStatusLabel(
                     kind = DeviceDataBackupKind.CONTACTS,
                     status = state.contactsBackupState
                 ),
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = MaterialTheme.colorScheme.onSurface,
                 enabled = state.deviceId.isNotBlank() &&
                     state.contactsBackupState !is DeviceBackupStatusUi.Running,
                 onClick = {
@@ -188,13 +196,14 @@ private fun DeviceDataBackupSection(
             )
             BackupBentoCard(
                 iconRes = R.drawable.ic_chat,
+                iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
                 title = stringResource(R.string.file_recovery_backup_sms_title),
                 subtitle = resolveBackupStatusLabel(
                     kind = DeviceDataBackupKind.SMS_AND_CALLS,
                     status = state.smsCallsBackupState
                 ),
-                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                 enabled = state.deviceId.isNotBlank() &&
                     state.smsCallsBackupState !is DeviceBackupStatusUi.Running,
                 onClick = {
@@ -211,6 +220,7 @@ private fun DeviceDataBackupSection(
 @Composable
 private fun BackupBentoCard(
     iconRes: Int,
+    iconTint: Color,
     title: String,
     subtitle: String,
     containerColor: Color,
@@ -225,27 +235,28 @@ private fun BackupBentoCard(
         shape = RoundedCornerShape(BentoRadius),
         color = containerColor,
         contentColor = contentColor,
-        modifier = modifier
+        modifier = modifier.defaultMinSize(minHeight = Spacing.minTouchTarget)
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(Spacing.md),
+            modifier = Modifier.fillMaxWidth().padding(Spacing.sm),
             verticalArrangement = Arrangement.spacedBy(Spacing.xxs)
         ) {
             Icon(
                 painter = painterResource(iconRes),
                 contentDescription = null,
+                tint = iconTint,
                 modifier = Modifier.size(BentoIconSize)
             )
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
                 text = subtitle,
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.bodySmall,
                 color = contentColor.copy(alpha = SUBTITLE_ALPHA),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
@@ -314,14 +325,14 @@ private fun ExplorerHeaderRow(state: FileRecoveryUiState, onAction: (FileRecover
         Column(modifier = Modifier.weight(1f).padding(end = Spacing.xs)) {
             Text(
                 text = stringResource(R.string.file_recovery_explorer_heading),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
             )
             Text(
                 text = state.explorerPath,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.primary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -336,24 +347,39 @@ private fun ExplorerHeaderRow(state: FileRecoveryUiState, onAction: (FileRecover
                 sortAscending = state.sortAscending,
                 onClick = { onAction(FileRecoveryAction.OpenSortSheet) }
             )
-            Surface(
-                onClick = { onAction(FileRecoveryAction.ToggleSelectAllExplorer) },
+            ExplorerSelectAllChip(
+                allSelected = allVisibleSelected,
                 enabled = state.explorerEntries.isNotEmpty(),
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                onClick = { onAction(FileRecoveryAction.ToggleSelectAllExplorer) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun ExplorerSelectAllChip(allSelected: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    val label = stringResource(
+        if (allSelected) R.string.file_recovery_deselect_all else R.string.file_recovery_select_all
+    )
+    TouchTargetPillBox(
+        contentDescriptionText = label,
+        enabled = enabled,
+        onClick = onClick
+    ) {
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.height(SelectAllChipHeight)
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.padding(horizontal = Spacing.sm)
             ) {
                 Text(
-                    text = stringResource(
-                        if (allVisibleSelected) {
-                            R.string.file_recovery_deselect_all
-                        } else {
-                            R.string.file_recovery_select_all
-                        }
-                    ),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = Spacing.sm, vertical = Spacing.xs)
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Medium
                 )
             }
         }
@@ -368,31 +394,43 @@ private fun ExplorerRow(
 ) {
     val entry = rowUi.entry
     val bgColor = if (rowUi.isSelected) {
-        MaterialTheme.colorScheme.primaryContainer
+        MaterialTheme.colorScheme.surfaceVariant
     } else {
         MaterialTheme.colorScheme.surfaceContainerLowest
     }
     Surface(
-        shape = MaterialTheme.shapes.large,
+        shape = RoundedCornerShape(ExplorerRowRadius),
         color = bgColor,
+        border = if (rowUi.isSelected) {
+            null
+        } else {
+            BorderStroke(
+                width = RowBorderWidth,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = ROW_BORDER_ALPHA)
+            )
+        },
         modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = Spacing.minTouchTarget)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable(onClick = onOpenOrToggle)
-                .padding(horizontal = Spacing.sm, vertical = Spacing.sm),
+                .padding(horizontal = Spacing.sm, vertical = Spacing.xs),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
         ) {
             Box(
                 modifier = Modifier
+                    .defaultMinSize(
+                        minWidth = Spacing.minTouchTarget,
+                        minHeight = Spacing.minTouchTarget
+                    )
                     .clickable(onClick = onToggleSelect)
-                    .padding(Spacing.xxs)
                     .semantics {
                         role = Role.Checkbox
                         contentDescription = entry.name
-                    }
+                    },
+                contentAlignment = Alignment.Center
             ) {
                 SelectionCheckBadge(selected = rowUi.isSelected, onDarkMedia = false)
             }

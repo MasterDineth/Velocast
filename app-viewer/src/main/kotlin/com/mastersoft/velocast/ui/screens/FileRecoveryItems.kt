@@ -1,6 +1,7 @@
 package com.mastersoft.velocast.ui.screens
 
 import android.graphics.BitmapFactory
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -44,6 +45,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -65,12 +67,13 @@ import java.text.NumberFormat
 private const val ALBUM_GRID_COLUMNS = 2
 private const val ALBUM_COVER_RATIO = 4f / 3f
 private const val UNSELECTED_BADGE_ALPHA = 0.35f
-private const val SCRIM_PILL_ALPHA = 0.55f
+private const val CARD_BORDER_ALPHA = 0.6f
 private const val TONE_BUCKET_COUNT = 4
 
-private val AlbumCardRadius = 28.dp
-private val AlbumListRadius = 24.dp
-private val AlbumCoverRadius = 22.dp
+private val AlbumCardRadius = 20.dp
+private val AlbumListRadius = 20.dp
+private val AlbumCoverRadius = 16.dp
+private val CardBorderWidth = 1.dp
 private val AlbumListThumbSize = 56.dp
 private val CheckBadgeSize = 24.dp
 private val CheckGlyphSize = 14.dp
@@ -224,7 +227,15 @@ private fun AlbumGridCard(
     Surface(
         shape = RoundedCornerShape(AlbumCardRadius),
         color = bgColor,
-        contentColor = fgColor
+        contentColor = fgColor,
+        border = if (folder.isSelected) {
+            null
+        } else {
+            BorderStroke(
+                width = CardBorderWidth,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = CARD_BORDER_ALPHA)
+            )
+        }
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(Spacing.xs),
@@ -240,7 +251,7 @@ private fun AlbumGridCard(
                 Text(
                     text = folder.summary.name,
                     style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.ExtraBold,
+                    fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -249,8 +260,8 @@ private fun AlbumGridCard(
                         R.string.file_recovery_folder_meta_grid,
                         formatByteSize(folder.summary.totalBytes)
                     ),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = fgColor.copy(alpha = 0.75f),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = fgColor.copy(alpha = 0.78f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -281,26 +292,31 @@ private fun AlbumCoverBox(
         )
         Surface(
             shape = CircleShape,
-            color = Color.Black.copy(alpha = SCRIM_PILL_ALPHA),
-            contentColor = Color.White,
+            color = MaterialTheme.colorScheme.inverseSurface,
+            contentColor = MaterialTheme.colorScheme.inverseOnSurface,
             modifier = Modifier.align(Alignment.BottomStart).padding(Spacing.xs)
         ) {
             Text(
                 text = numFmt.format(folder.summary.itemCount),
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontFamily = FontFamily.Monospace,
+                    fontFeatureSettings = "tnum"
+                ),
+                fontWeight = FontWeight.Medium,
                 modifier = Modifier.padding(horizontal = Spacing.xs, vertical = 2.dp)
             )
         }
         Box(
             modifier = Modifier
                 .align(Alignment.TopEnd)
+                .size(Spacing.minTouchTarget)
                 .clickable(onClick = onToggleSelect)
                 .padding(Spacing.xs)
                 .semantics {
                     role = Role.Checkbox
                     contentDescription = folder.summary.name
-                }
+                },
+            contentAlignment = Alignment.TopEnd
         ) {
             SelectionCheckBadge(selected = folder.isSelected, onDarkMedia = true)
         }
@@ -322,10 +338,13 @@ private fun AlbumListRow(
         formatByteSize(folder.summary.totalBytes),
         folder.summary.remotePath.removePrefix("/sdcard/")
     )
+    val borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = CARD_BORDER_ALPHA)
+    val border = if (folder.isSelected) null else BorderStroke(CardBorderWidth, borderColor)
     Surface(
         shape = RoundedCornerShape(AlbumListRadius),
         color = bgColor,
         contentColor = fgColor,
+        border = border,
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
@@ -347,25 +366,21 @@ private fun AlbumListRow(
                 Text(
                     text = folder.summary.name,
                     style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = meta,
                     style = MaterialTheme.typography.labelSmall,
-                    color = fgColor.copy(alpha = 0.75f),
+                    color = fgColor.copy(alpha = 0.78f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            Box(
-                modifier = Modifier.clickable(onClick = onToggleSelect).padding(Spacing.xxs)
-                    .semantics {
-                        role = Role.Checkbox
-                        contentDescription = folder.summary.name
-                    }
-            ) { SelectionCheckBadge(selected = folder.isSelected, onDarkMedia = false) }
+            TouchTargetPillBox(folder.summary.name, onToggleSelect, role = Role.Checkbox) {
+                SelectionCheckBadge(selected = folder.isSelected, onDarkMedia = false)
+            }
         }
     }
 }

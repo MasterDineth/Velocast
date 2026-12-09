@@ -1,0 +1,535 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Files — Restore</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'success': '#146C2E',
+        'on-success': '#FFFFFF',
+        'success-container': '#C4EED0',
+        'on-success-container': '#072711',
+        'light-primary': '#005590',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#006EB8',
+        'light-on-primary-container': '#E2EDFF',
+        'light-secondary': '#386472',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#BCEAFA',
+        'light-on-secondary-container': '#3E6A78',
+        'light-tertiary': '#834000',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#A75401',
+        'light-on-tertiary-container': '#FFE8DA',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#F8F9FF',
+        'light-on-background': '#181C21',
+        'light-surface': '#F8F9FF',
+        'light-surface-dim': '#D8DAE0',
+        'light-surface-bright': '#F8F9FF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F1F3FA',
+        'light-surface-container': '#ECEEF4',
+        'light-surface-container-high': '#E6E8EF',
+        'light-surface-container-highest': '#E0E2E9',
+        'light-on-surface': '#181C21',
+        'light-surface-variant': '#DCE3EF',
+        'light-on-surface-variant': '#404751',
+        'light-outline': '#717782',
+        'light-outline-variant': '#C0C7D3',
+        'light-inverse-surface': '#2D3136',
+        'light-inverse-on-surface': '#EFF0F7',
+        'light-inverse-primary': '#9ECAFF',
+        'light-shadow': '#000000',
+        'light-scrim': '#000000',
+        'dark-primary': '#9ECAFF',
+        'dark-on-primary': '#003258',
+        'dark-primary-container': '#006EB8',
+        'dark-on-primary-container': '#E2EDFF',
+        'dark-secondary': '#A1CDDD',
+        'dark-on-secondary': '#003642',
+        'dark-secondary-container': '#1E4C5A',
+        'dark-on-secondary-container': '#8FBCCC',
+        'dark-tertiary': '#FFB785',
+        'dark-on-tertiary': '#502500',
+        'dark-tertiary-container': '#A75401',
+        'dark-on-tertiary-container': '#FFE8DA',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#101418',
+        'dark-on-background': '#E0E2E9',
+        'dark-surface': '#101418',
+        'dark-surface-dim': '#101418',
+        'dark-surface-bright': '#36393F',
+        'dark-surface-container-lowest': '#0B0E13',
+        'dark-surface-container-low': '#181C21',
+        'dark-surface-container': '#1C2025',
+        'dark-surface-container-high': '#272A2F',
+        'dark-surface-container-highest': '#32353A',
+        'dark-on-surface': '#E0E2E9',
+        'dark-surface-variant': '#404751',
+        'dark-on-surface-variant': '#C0C7D3',
+        'dark-outline': '#8A919C',
+        'dark-outline-variant': '#404751',
+        'dark-inverse-surface': '#E0E2E9',
+        'dark-inverse-on-surface': '#2D3136',
+        'dark-inverse-primary': '#0061A4',
+        'dark-shadow': '#000000',
+        'dark-scrim': '#000000',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '16px',
+        'lg': '20px',
+        'xl': '28px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        '2xl': '32px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Outfit"', 'sans-serif'],
+        'headline': ['"Outfit"', 'sans-serif'],
+        'title': ['"Outfit"', 'sans-serif'],
+        'body': ['"Ubuntu"', 'sans-serif'],
+        'label': ['"Ubuntu"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['40px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '36px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-md': ['24px', { lineHeight: '30px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-sm': ['20px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.25px', fontWeight: '500' }],
+        'mono-md': ['14px', { lineHeight: '18px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '180ms',
+        'sheet-enter': '320ms',
+        'progress-morph': '280ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'sheet-enter': '0ms',
+        'progress-morph': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'cubic-bezier(0.2, 0, 0, 1)',
+        'sheet-enter': 'cubic-bezier(0.05, 0.7, 0.1, 1)',
+        'progress-morph': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700&amp;family=Ubuntu:wght@400;500;700&amp;family=Spline+Sans+Mono:wght@500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+  </style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased selection:bg-light-secondary-container selection:text-light-on-secondary-container">
+  <div class="relative min-h-[884px] w-full max-w-[390px] mx-auto bg-light-surface flex flex-col justify-between" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Top Device & Restore Bar + Segmented Tabs -->
+    <div class="px-page-margin pt-lg pb-sm flex flex-col gap-md">
+      <header class="flex items-center justify-between gap-xs">
+        <button id="device-picker-btn" type="button" class="inline-flex items-center gap-xs px-sm py-sm rounded-full bg-light-surface-container-high text-light-on-surface min-w-0 transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-highest focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary">
+          <span class="material-symbols-outlined text-title-md text-light-on-surface shrink-0">smartphone</span>
+          <span id="active-device-name" data-design-text-token="label-lg" class="font-label text-label-lg truncate">REDMI Note 10 Pro</span>
+          <span class="material-symbols-outlined text-title-md text-light-on-surface shrink-0">expand_more</span>
+        </button>
+
+        <div class="flex items-center gap-xs shrink-0">
+          <!-- Transfer (Download) Icon with Circular Progress Indicator -->
+          <button type="button" aria-label="Active file transfer" class="relative w-9 h-9 rounded-full bg-light-surface-container-high flex items-center justify-center text-light-primary shrink-0">
+            <svg class="absolute inset-0 w-9 h-9 -rotate-90" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+              <circle cx="18" cy="18" r="15" class="stroke-light-outline-variant" stroke-width="2.5" opacity="0.45"></circle>
+              <circle cx="18" cy="18" r="15" class="stroke-light-primary" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="94.25" stroke-dashoffset="62.2"></circle>
+            </svg>
+            <span class="material-symbols-outlined text-title-md relative z-10">download</span>
+          </button>
+
+          <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Refresh files" class="w-9 h-9 rounded-full bg-light-surface-container-high flex items-center justify-center text-light-on-surface hover:bg-light-surface-container-highest transition-colors duration-state-change ease-state-change shrink-0">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">refresh</span>
+          </button>
+
+          <button type="button" class="inline-flex items-center gap-xs px-md py-sm rounded-full bg-light-surface-container-high text-light-on-surface hover:bg-light-surface-container-highest transition-colors duration-state-change ease-state-change shrink-0">
+            <span class="material-symbols-outlined text-title-md text-light-on-surface" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">folder</span>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Restore</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Segmented Switcher: Photos & Videos | Advanced -->
+      <div role="tablist" aria-label="Files sections" class="grid grid-cols-2 p-xs rounded-full bg-light-surface-container-high gap-xs">
+        <button id="tab-photos" role="tab" aria-selected="true" aria-controls="panel-photos" type="button" class="py-sm text-center rounded-full bg-light-surface-container-lowest text-light-primary shadow-sm transition-colors duration-state-change ease-state-change">
+          <span data-design-text-token="label-lg" class="font-label text-label-lg">Photos &amp; Videos</span>
+        </button>
+
+        <button id="tab-advanced" role="tab" aria-selected="false" aria-controls="panel-advanced" type="button" class="py-sm text-center rounded-full bg-transparent text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change ease-state-change">
+          <span data-design-text-token="label-lg" class="font-label text-label-lg">Advanced</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Main Content Panels -->
+    <main class="flex-1 px-page-margin pb-md flex flex-col gap-md">
+
+      <!-- SECTION 1: Photos & Videos -->
+      <section id="panel-photos" role="tabpanel" aria-labelledby="tab-photos" class="flex-col gap-md flex">
+        <!-- Expressive Summary Card -->
+        <article class="rounded-xl bg-light-secondary-container text-light-on-secondary-container p-lg flex items-center justify-between gap-md">
+          <div class="flex flex-col gap-xs min-w-0">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">26 Media Folders Found</span>
+            <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface">
+              8,255 photos &amp; videos
+            </h2>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm">
+              20.85 GB total</p>
+          </div>
+          <button id="select-all-photos-btn" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="inline-flex items-center justify-center px-lg py-sm rounded-full bg-light-primary text-light-on-primary font-label text-label-lg shrink-0 transition-transform duration-state-change ease-state-change active:scale-95 hover:bg-light-primary-container">
+            <span data-design-text-token="label-lg">Select all</span>
+          </button>
+        </article>
+
+        <!-- Folders Header & Filter Chips -->
+        <div class="flex items-center justify-between gap-sm">
+          <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Folders with media</h3>
+          <div class="flex items-center gap-xs">
+            <button type="button" class="inline-flex items-center gap-xs px-md py-xs rounded-full bg-light-surface-container-low text-light-on-surface border border-light-outline-variant/60">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm">Size</span>
+              <span class="material-symbols-outlined text-body-sm" aria-hidden="true">arrow_downward</span>
+            </button>
+            <button type="button" class="inline-flex items-center gap-xs px-md py-xs rounded-full bg-light-surface-container-low text-light-on-surface border border-light-outline-variant/60">
+              <span class="material-symbols-outlined text-body-sm" aria-hidden="true">view_list</span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm">List</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 2-Column Media Folders Grid -->
+        <div class="grid grid-cols-2 gap-sm">
+          <!-- Camera -->
+          <article class="media-folder-card rounded-lg bg-light-surface-container-lowest p-sm border border-light-outline-variant/60 flex flex-col gap-sm cursor-pointer transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low">
+            <div class="relative h-24 rounded-md bg-light-secondary-container/40 flex items-center justify-center">
+              <span class="material-symbols-outlined text-display-lg-mobile text-light-primary" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">photo_camera</span>
+              <span class="folder-check absolute top-2 right-2 w-6 h-6 rounded-full border-2 border-light-outline bg-light-surface-container-lowest flex items-center justify-center"></span>
+              <span data-design-text-token="mono-sm" class="absolute bottom-2 left-2 px-sm py-xs rounded-full bg-light-inverse-surface text-light-inverse-on-surface font-mono text-mono-sm tabular-nums">2,837</span>
+            </div>
+            <div class="px-xs pb-xs flex flex-col gap-xs">
+              <h4 data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface truncate">Camera</h4>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant truncate">16.45 GB · Tap to browse</p>
+            </div>
+          </article>
+
+          <!-- Private -->
+          <article class="media-folder-card rounded-lg bg-light-surface-container-lowest p-sm border border-light-outline-variant/60 flex flex-col gap-sm cursor-pointer transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low">
+            <div class="relative h-24 rounded-md bg-light-surface-container-high flex items-center justify-center">
+              <span class="material-symbols-outlined text-display-lg-mobile text-light-secondary" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">photo_library</span>
+              <span class="folder-check absolute top-2 right-2 w-6 h-6 rounded-full border-2 border-light-outline bg-light-surface-container-lowest flex items-center justify-center"></span>
+              <span data-design-text-token="mono-sm" class="absolute bottom-2 left-2 px-sm py-xs rounded-full bg-light-inverse-surface text-light-inverse-on-surface font-mono text-mono-sm tabular-nums">3,693</span>
+            </div>
+            <div class="px-xs pb-xs flex flex-col gap-xs">
+              <h4 data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface truncate">Private</h4>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant truncate">1.11 GB · Tap to browse</p>
+            </div>
+          </article>
+
+          <!-- Movies -->
+          <article class="media-folder-card rounded-lg bg-light-surface-container-lowest p-sm border border-light-outline-variant/60 flex flex-col gap-sm cursor-pointer transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low">
+            <div class="relative h-24 rounded-md bg-light-surface-container-high flex items-center justify-center">
+              <span class="material-symbols-outlined text-display-lg-mobile text-light-primary" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">movie</span>
+              <span class="folder-check absolute top-2 right-2 w-6 h-6 rounded-full border-2 border-light-outline bg-light-surface-container-lowest flex items-center justify-center"></span>
+              <span data-design-text-token="mono-sm" class="absolute bottom-2 left-2 px-sm py-xs rounded-full bg-light-inverse-surface text-light-inverse-on-surface font-mono text-mono-sm tabular-nums">6</span>
+            </div>
+            <div class="px-xs pb-xs flex flex-col gap-xs">
+              <h4 data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface truncate">Movies</h4>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant truncate">255.1 MB · Tap to browse</p>
+            </div>
+          </article>
+
+          <!-- WhatsApp Media -->
+          <article class="media-folder-card rounded-lg bg-light-surface-container-lowest p-sm border border-light-outline-variant/60 flex flex-col gap-sm cursor-pointer transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low">
+            <div class="relative h-24 rounded-md bg-light-secondary-container/40 flex items-center justify-center">
+              <span class="material-symbols-outlined text-display-lg-mobile text-light-secondary" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">collections</span>
+              <span class="folder-check absolute top-2 right-2 w-6 h-6 rounded-full border-2 border-light-outline bg-light-surface-container-lowest flex items-center justify-center"></span>
+              <span data-design-text-token="mono-sm" class="absolute bottom-2 left-2 px-sm py-xs rounded-full bg-light-inverse-surface text-light-inverse-on-surface font-mono text-mono-sm tabular-nums">158</span>
+            </div>
+            <div class="px-xs pb-xs flex flex-col gap-xs">
+              <h4 data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface truncate">Social Media</h4>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant truncate">709.1 MB · Tap to browse</p>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <!-- SECTION 2: Advanced -->
+      <section id="panel-advanced" role="tabpanel" aria-labelledby="tab-advanced" class="flex-col gap-md hidden">
+        <!-- Device Data Backup -->
+        <div class="flex flex-col gap-sm">
+          <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Device Data Backup</h3>
+          <div class="grid grid-cols-2 gap-sm">
+            <button type="button" class="rounded-lg bg-light-surface-container-high p-md flex flex-col items-start gap-xs text-left transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-highest">
+              <span class="material-symbols-outlined text-headline-sm text-light-primary" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">person</span>
+              <span data-design-text-token="headline-sm" class="font-headline text-headline-sm text-light-on-surface">Contacts</span>
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Export .vcf file</span>
+            </button>
+
+            <button type="button" class="rounded-lg bg-light-secondary-container p-md flex flex-col items-start gap-xs text-left text-light-on-secondary-container transition-colors duration-state-change ease-state-change hover:brightness-95">
+              <span class="material-symbols-outlined text-headline-sm text-light-on-secondary-container" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">sms</span>
+              <span data-design-text-token="headline-sm" class="font-headline text-headline-sm text-light-on-surface">SMS &amp; Calls</span>
+              <span data-design-text-token="body-sm" class="font-body text-body-sm">Backup messages &amp; logs</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Full File Explorer -->
+        <div class="flex flex-col gap-sm">
+          <div class="flex items-center justify-between gap-sm">
+            <div>
+              <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Full File Explorer</h3>
+              <p data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-primary">/sdcard</p>
+            </div>
+            <div class="flex items-center gap-xs">
+              <button type="button" class="inline-flex items-center gap-xs px-md py-xs rounded-full bg-light-surface-container-low text-light-on-surface border border-light-outline-variant/60">
+                <span data-design-text-token="label-sm" class="font-label text-label-sm">Size</span>
+                <span class="material-symbols-outlined text-body-sm" aria-hidden="true">arrow_downward</span>
+              </button>
+              <button type="button" class="inline-flex items-center px-md py-xs rounded-full bg-light-surface-container-high text-light-on-surface">
+                <span data-design-text-token="label-sm" class="font-label text-label-sm">Select all</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="flex flex-col gap-xs">
+            <div class="rounded-lg bg-light-surface-container-lowest p-md border border-light-outline-variant/50 flex items-center gap-md">
+              <span class="w-5 h-5 rounded-full border-2 border-light-outline shrink-0"></span>
+              <span class="material-symbols-outlined text-light-primary" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">folder</span>
+              <div class="min-w-0 flex-1">
+                <p data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface truncate">Download</p>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">27 items · 48.25 GB · Sep 29, 17:21</p>
+              </div>
+              <span class="material-symbols-outlined text-light-on-surface-variant" aria-hidden="true">chevron_right</span>
+            </div>
+
+            <div class="rounded-lg bg-light-surface-container-lowest p-md border border-light-outline-variant/50 flex items-center gap-md">
+              <span class="w-5 h-5 rounded-full border-2 border-light-outline shrink-0"></span>
+              <span class="material-symbols-outlined text-light-primary" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">folder</span>
+              <div class="min-w-0 flex-1">
+                <p data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface truncate">DCIM</p>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">1 item · 16.49 GB · Jul 19, 00:26</p>
+              </div>
+              <span class="material-symbols-outlined text-light-on-surface-variant" aria-hidden="true">chevron_right</span>
+            </div>
+
+            <div class="rounded-lg bg-light-surface-container-lowest p-md border border-light-outline-variant/50 flex items-center gap-md">
+              <span class="w-5 h-5 rounded-full border-2 border-light-outline shrink-0"></span>
+              <span class="material-symbols-outlined text-light-primary" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">folder</span>
+              <div class="min-w-0 flex-1">
+                <p data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface truncate">Android</p>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">3 items · 4.84 GB · May 10, 21:54</p>
+              </div>
+              <span class="material-symbols-outlined text-light-on-surface-variant" aria-hidden="true">chevron_right</span>
+            </div>
+
+            <div class="rounded-lg bg-light-surface-container-lowest p-md border border-light-outline-variant/50 flex items-center gap-md">
+              <span class="w-5 h-5 rounded-full border-2 border-light-outline shrink-0"></span>
+              <span class="material-symbols-outlined text-light-primary" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">folder</span>
+              <div class="min-w-0 flex-1">
+                <p data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface truncate">Music</p>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">3 items · 3.43 GB · Aug 18, 11:33</p>
+              </div>
+              <span class="material-symbols-outlined text-light-on-surface-variant" aria-hidden="true">chevron_right</span>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Material 3 Expressive Floating Navigation Bar (matching Old Phones screen) -->
+    <div class="px-page-margin pb-lg pt-sm">
+      <nav aria-label="Primary navigation" class="rounded-full bg-light-surface-container-lowest border border-light-outline-variant/60 shadow-lg p-xs">
+        <ul class="grid grid-cols-4 items-center gap-xs">
+          <li>
+            <button type="button" data-nav-item="devices" class="nav-btn w-full flex flex-col items-center justify-center gap-xs py-sm rounded-full bg-transparent text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary">
+              <span class="nav-icon material-symbols-outlined text-title-md" aria-hidden="true">smartphone</span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm">Devices</span>
+            </button>
+          </li>
+
+          <li>
+            <button type="button" data-nav-item="files" aria-current="page" class="nav-btn w-full flex flex-col items-center justify-center gap-xs py-sm rounded-full bg-light-secondary-container text-light-on-secondary-container transition-colors duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary">
+              <span class="nav-icon material-symbols-outlined text-title-md" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">folder</span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm">Files</span>
+            </button>
+          </li>
+
+          <li>
+            <button type="button" data-nav-item="guide" class="nav-btn w-full flex flex-col items-center justify-center gap-xs py-sm rounded-full bg-transparent text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary">
+              <span class="nav-icon material-symbols-outlined text-title-md" aria-hidden="true">info</span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm">Guide</span>
+            </button>
+          </li>
+
+          <li>
+            <button type="button" data-nav-item="settings" class="nav-btn w-full flex flex-col items-center justify-center gap-xs py-sm rounded-full bg-transparent text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary">
+              <span class="nav-icon material-symbols-outlined text-title-md" aria-hidden="true">settings</span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm">Settings</span>
+            </button>
+          </li>
+        </ul>
+      </nav>
+    </div>
+
+    <!-- Choose Paired Phone Modal Sheet (Hidden by default; opened via device pill) -->
+    <div id="device-modal-backdrop" class="absolute inset-0 bg-light-scrim/25 z-30 flex flex-col justify-end">
+      <section role="dialog" aria-modal="true" aria-labelledby="choose-phone-title" class="rounded-t-xl bg-light-surface-container-lowest text-light-on-surface px-lg pt-md pb-xl shadow-2xl border-t border-light-outline-variant/50 flex flex-col gap-md">
+        <div class="flex justify-center">
+          <div class="w-9 h-1 rounded-full bg-light-outline-variant"></div>
+        </div>
+
+        <header class="flex items-start justify-between gap-md">
+          <div class="flex flex-col gap-xs">
+            <h2 id="choose-phone-title" data-design-text-token="headline-sm" class="font-headline text-headline-sm text-light-on-surface">
+              Choose paired phone
+            </h2>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">
+              Connects directly via ADB sync.</p>
+          </div>
+          <button id="close-device-modal-btn" type="button" aria-label="Close" class="w-8 h-8 rounded-full bg-light-surface-container-low text-light-on-surface-variant flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">close</span>
+          </button>
+        </header>
+
+        <div class="flex flex-col gap-sm">
+          <button type="button" data-device-choice="REDMI Note 10 Pro" class="device-choice-btn w-full rounded-lg bg-light-secondary-container text-light-on-secondary-container p-md flex items-center justify-between gap-md text-left">
+            <div class="flex items-center gap-md min-w-0">
+              <span class="material-symbols-outlined text-title-md shrink-0" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">smartphone</span>
+              <div class="min-w-0">
+                <p data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface truncate">REDMI Note 10 Pro</p>
+                <p data-design-text-token="mono-sm" class="font-mono text-mono-sm">M2101K6G · Wi-Fi · Ready</p>
+              </div>
+            </div>
+            <span class="material-symbols-outlined text-title-md text-light-primary shrink-0" aria-hidden="true">check</span>
+          </button>
+        </div>
+      </section>
+    </div>
+
+  </div>
+
+  <script>
+    (function () {
+      const tabPhotos = document.getElementById('tab-photos');
+      const tabAdvanced = document.getElementById('tab-advanced');
+      const panelPhotos = document.getElementById('panel-photos');
+      const panelAdvanced = document.getElementById('panel-advanced');
+
+      function setActiveTab(tab) {
+        if (tab === 'photos') {
+          tabPhotos.setAttribute('aria-selected', 'true');
+          tabAdvanced.setAttribute('aria-selected', 'false');
+          tabPhotos.className = 'py-sm text-center rounded-full bg-light-surface-container-lowest text-light-primary shadow-sm transition-colors duration-state-change ease-state-change';
+          tabAdvanced.className = 'py-sm text-center rounded-full bg-transparent text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change ease-state-change';
+          panelPhotos.classList.remove('hidden');
+          panelPhotos.classList.add('flex');
+          panelAdvanced.classList.add('hidden');
+          panelAdvanced.classList.remove('flex');
+        } else {
+          tabAdvanced.setAttribute('aria-selected', 'true');
+          tabPhotos.setAttribute('aria-selected', 'false');
+          tabAdvanced.className = 'py-sm text-center rounded-full bg-light-surface-container-lowest text-light-primary shadow-sm transition-colors duration-state-change ease-state-change';
+          tabPhotos.className = 'py-sm text-center rounded-full bg-transparent text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change ease-state-change';
+          panelAdvanced.classList.remove('hidden');
+          panelAdvanced.classList.add('flex');
+          panelPhotos.classList.add('hidden');
+          panelPhotos.classList.remove('flex');
+        }
+      }
+
+      tabPhotos.addEventListener('click', function () { setActiveTab('photos'); });
+      tabAdvanced.addEventListener('click', function () { setActiveTab('advanced'); });
+
+      const devicePickerBtn = document.getElementById('device-picker-btn');
+      const deviceModalBackdrop = document.getElementById('device-modal-backdrop');
+      const closeDeviceModalBtn = document.getElementById('close-device-modal-btn');
+      const activeDeviceName = document.getElementById('active-device-name');
+
+      devicePickerBtn.addEventListener('click', function () {
+        deviceModalBackdrop.classList.remove('hidden');
+      });
+
+      closeDeviceModalBtn.addEventListener('click', function () {
+        deviceModalBackdrop.classList.add('hidden');
+      });
+
+      deviceModalBackdrop.addEventListener('click', function (e) {
+        if (e.target === deviceModalBackdrop) {
+          deviceModalBackdrop.classList.add('hidden');
+        }
+      });
+
+      document.querySelectorAll('.device-choice-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          activeDeviceName.textContent = btn.getAttribute('data-device-choice');
+          deviceModalBackdrop.classList.add('hidden');
+        });
+      });
+
+      const navButtons = document.querySelectorAll('.nav-btn');
+      navButtons.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          navButtons.forEach(function (b) {
+            b.removeAttribute('aria-current');
+            b.classList.remove('bg-light-secondary-container', 'text-light-on-secondary-container');
+            b.classList.add('bg-transparent', 'text-light-on-surface-variant');
+            const icon = b.querySelector('.nav-icon');
+            icon.style.fontVariationSettings = "'FILL' 0";
+          });
+
+          btn.setAttribute('aria-current', 'page');
+          btn.classList.remove('bg-transparent', 'text-light-on-surface-variant');
+          btn.classList.add('bg-light-secondary-container', 'text-light-on-secondary-container');
+          const activeIcon = btn.querySelector('.nav-icon');
+          activeIcon.style.fontVariationSettings = "'FILL' 1";
+        });
+      });
+    })();
+  </script>
+
+
+</body></html>

@@ -1,5 +1,6 @@
 package com.mastersoft.velocast.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,7 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.ElevatedCard
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -56,6 +57,9 @@ private const val SKELETON_TITLE_WIDTH_FRACTION = 0.55f
 private const val SKELETON_BODY_WIDTH_FRACTION = 0.8f
 private val SkeletonLineHeight = 16.dp
 private val SkeletonButtonHeight = 48.dp
+private val BannerCornerRadius = 16.dp
+private val CardBorderWidth = 1.dp
+private const val CARD_BORDER_ALPHA = 0.6f
 
 /** Stateful Devices home screen collecting [DevicesViewModel]. */
 @Composable
@@ -173,6 +177,9 @@ fun DevicesContent(
         if (!state.isLoading && state.devices.isNotEmpty()) {
             ExtendedFloatingActionButton(
                 onClick = onAddDevice,
+                shape = MaterialTheme.shapes.large,
+                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                 icon = {
                     Icon(
                         painter = painterResource(R.drawable.ic_add),
@@ -322,11 +329,11 @@ private fun DevicesListColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             start = Spacing.md,
-            top = Spacing.md,
+            top = Spacing.sm,
             end = Spacing.md,
             bottom = Spacing.xxxl + Spacing.xl
         ),
-        verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+        verticalArrangement = Arrangement.spacedBy(Spacing.md)
     ) {
         if (state.autoConnectEnabled) {
             item(key = "auto_connect_banner") {
@@ -473,7 +480,7 @@ private fun resolveDeviceFixHint(item: DeviceListItemUi): String? = when (item.f
 private fun AutoConnectBanner(onTurnOff: () -> Unit) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
+        shape = RoundedCornerShape(BannerCornerRadius),
         color = VeloCastTheme.colors.infoContainer,
         contentColor = VeloCastTheme.colors.onInfoContainer
     ) {
@@ -508,12 +515,17 @@ private fun DevicesLoadingSkeleton() {
         modifier = Modifier
             .fillMaxSize()
             .padding(Spacing.md),
-        verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+        verticalArrangement = Arrangement.spacedBy(Spacing.md)
     ) {
         repeat(SKELETON_CARD_COUNT) {
-            ElevatedCard(
+            Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.medium
+                shape = MaterialTheme.shapes.extraLarge,
+                color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                border = BorderStroke(
+                    width = CardBorderWidth,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = CARD_BORDER_ALPHA)
+                )
             ) {
                 Column(
                     modifier = Modifier.padding(Spacing.md),
@@ -537,7 +549,7 @@ private fun DevicesLoadingSkeleton() {
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(SkeletonButtonHeight),
-                        shape = MaterialTheme.shapes.small,
+                        shape = androidx.compose.foundation.shape.CircleShape,
                         color = MaterialTheme.colorScheme.surfaceContainerHigh
                     ) {}
                 }

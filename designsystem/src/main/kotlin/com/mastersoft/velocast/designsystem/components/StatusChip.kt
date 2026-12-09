@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -87,7 +88,7 @@ fun StatusChip(status: DeviceStatus, modifier: Modifier = Modifier) {
         modifier = modifier.semantics(mergeDescendants = true) {
             contentDescription = label
         },
-        shape = MaterialTheme.shapes.small,
+        shape = CircleShape,
         color = visuals.containerColor,
         contentColor = visuals.contentColor
     ) {
