@@ -670,6 +670,69 @@ class FileRecoveryViewModelTest {
         }
 }
 
+@OptIn(ExperimentalCoroutinesApi::class)
+class FileRecoveryExplorerMediaTest {
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
+
+    @Test
+    fun `advanced explorer fetches media thumbnails lazily and opens lightbox with fallback`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val store = InMemoryDeviceStore().apply { upsert(sampleDevice(id = "dev-1")) }
+            val imgPath = "/sdcard/DCIM/photo.jpg"
+            val vidPath = "/sdcard/DCIM/clip.mp4"
+            val docPath = "/sdcard/DCIM/notes.txt"
+            val dirPath = "/sdcard/DCIM/Sub"
+            val gateway = FakeFileRecoveryGateway().apply {
+                directoryEntries["/sdcard"] = listOf(
+                    ExplorerEntry("photo.jpg", imgPath, false, 4_000L, 500L),
+                    ExplorerEntry("clip.mp4", vidPath, false, 9_000L, 400L),
+                    ExplorerEntry("notes.txt", docPath, false, 200L, 300L),
+                    ExplorerEntry("Sub", dirPath, true, 0L, 200L)
+                )
+                thumbnails[imgPath] = byteArrayOf(1, 2, 3)
+                thumbnails[vidPath] = byteArrayOf(4, 5, 6)
+                fullPreviews[imgPath] = byteArrayOf(9, 8, 7)
+            }
+            val vm = FileRecoveryViewModel("dev-1", store, gateway)
+
+            vm.onAction(FileRecoveryAction.SetMode(RecoveryMode.ADVANCED))
+            advanceUntilIdle()
+
+            vm.onThumbnailRequested(imgPath)
+            vm.onThumbnailRequested(vidPath)
+            vm.onThumbnailRequested(docPath)
+            vm.onThumbnailRequested(dirPath)
+            advanceUntilIdle()
+
+            val entries = vm.uiState.value.explorerEntries.associateBy { it.entry.remotePath }
+            assertEquals(
+                listOf(1.toByte(), 2.toByte(), 3.toByte()),
+                entries[imgPath]?.thumbnail?.bytes?.toList()
+            )
+            assertEquals(
+                listOf(4.toByte(), 5.toByte(), 6.toByte()),
+                entries[vidPath]?.thumbnail?.bytes?.toList()
+            )
+            assertNull(entries[docPath]?.thumbnail)
+            assertNull(entries[dirPath]?.thumbnail)
+
+            val imgItem = entries.getValue(imgPath).mediaItemOrNull()!!
+            vm.onAction(FileRecoveryAction.OpenLightbox(imgItem))
+            runCurrent()
+            assertEquals(
+                listOf(1.toByte(), 2.toByte(), 3.toByte()),
+                vm.uiState.value.lightbox?.fallbackThumbnail?.bytes?.toList()
+            )
+            advanceUntilIdle()
+            assertEquals(
+                listOf(9.toByte(), 8.toByte(), 7.toByte()),
+                vm.uiState.value.lightbox?.previewBytes?.bytes?.toList()
+            )
+            assertFalse(vm.uiState.value.lightbox?.isLoading ?: true)
+        }
+}
+
 private fun folderNames(vm: FileRecoveryViewModel): List<String> =
     vm.uiState.value.mediaFolders.map { it.summary.name }
 

@@ -2,6 +2,8 @@
 
 package com.mastersoft.velocast.ui
 
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
 import androidx.compose.material3.windowsizeclass.WindowSizeClass
 import androidx.compose.ui.test.assertIsDisplayed
@@ -345,6 +347,69 @@ class ViewerNavigationTest {
             composeRule.waitForIdle()
 
             composeRule.onNodeWithText("Direct Pixel").assertIsDisplayed()
+        } finally {
+            secret.fill(0)
+            auth.close()
+        }
+    }
+
+    @Test
+    fun backPressFromViewerRouteDisconnectsAndReturnsToDevicesRoute() {
+        val store = InMemoryDeviceStore()
+        val device = sampleDevice(id = "dev-back", displayName = "Back Pixel")
+        store.upsert(device)
+        val sessionGateway = FakeViewerSessionGateway()
+        val deps = testDependencies(store = store, sessionGateway = sessionGateway)
+        val compactSize = WindowSizeClass.calculateFromSize(DpSize(412.dp, 915.dp))
+        val secret = SessionSecrets.generate()
+        val auth = HkdfAuthenticator(secret)
+        val endpoint = ServerEndpoint("127.0.0.1", ProtocolV2.DEFAULT_PORT, auth)
+        var backDispatcher: OnBackPressedDispatcher? = null
+
+        try {
+            composeRule.setContent {
+                backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+                VeloCastTheme(reduceMotion = true) {
+                    ViewerNavHost(
+                        windowSizeClass = compactSize,
+                        dependencies = deps,
+                        startDestination = DevicesRoute
+                    )
+                }
+            }
+
+            composeRule.waitForIdle()
+            sessionGateway.mutableCoordinatorState.value = CoordinatorState.Active(
+                device = device,
+                sessionState = SessionState.Connecting(targetId = device.id),
+                launchSource = ConnectionLaunchSource.QUICK_SETTINGS_TILE
+            )
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("Connecting to Back Pixel").assertIsDisplayed()
+
+            sessionGateway.mutableCoordinatorState.value = CoordinatorState.Active(
+                device = device,
+                sessionState = SessionState.Streaming(
+                    endpoint = endpoint,
+                    negotiatedVersion = ProtocolV2.VERSION,
+                    negotiatedFeatures = Features.SECURE_CHANNEL
+                ),
+                launchSource = ConnectionLaunchSource.QUICK_SETTINGS_TILE
+            )
+            composeRule.waitForIdle()
+            composeRule.onNodeWithContentDescription("Toggle mirror controls toolbox")
+                .assertIsDisplayed()
+
+            composeRule.runOnUiThread { backDispatcher?.onBackPressed() }
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithText("Back Pixel").assertIsDisplayed()
+            assertEquals(
+                0,
+                composeRule.onAllNodesWithText("Connecting to Back Pixel")
+                    .fetchSemanticsNodes()
+                    .size
+            )
         } finally {
             secret.fill(0)
             auth.close()

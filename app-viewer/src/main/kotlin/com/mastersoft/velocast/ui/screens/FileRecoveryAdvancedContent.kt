@@ -1,7 +1,10 @@
 package com.mastersoft.velocast.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,14 +21,18 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -54,6 +61,8 @@ private val BentoRadius = 20.dp
 private val ExplorerRowRadius = 20.dp
 private val BentoIconSize = 22.dp
 private val EntryIconSize = 20.dp
+private val EntryThumbSize = 36.dp
+private val PreviewIconSize = 20.dp
 private val ChevronSize = 18.dp
 private val SelectAllChipHeight = 32.dp
 private val RowBorderWidth = 1.dp
@@ -65,6 +74,7 @@ private const val SUBTITLE_ALPHA = 0.85f
 internal fun RecoveryAdvancedContent(
     state: FileRecoveryUiState,
     onAction: (FileRecoveryAction) -> Unit,
+    onThumbnailRequested: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val parentPath = explorerParentPath(state.explorerPath)
@@ -108,17 +118,8 @@ internal fun RecoveryAdvancedContent(
             items(items = state.explorerEntries, key = { it.entry.remotePath }) { rowUi ->
                 ExplorerRow(
                     rowUi = rowUi,
-                    onToggleSelect = {
-                        onAction(FileRecoveryAction.ToggleExplorerSelection(rowUi.entry.remotePath))
-                    },
-                    onOpenOrToggle = {
-                        val next = if (rowUi.entry.isDirectory) {
-                            FileRecoveryAction.OpenExplorerDir(rowUi.entry.remotePath)
-                        } else {
-                            FileRecoveryAction.ToggleExplorerSelection(rowUi.entry.remotePath)
-                        }
-                        onAction(next)
-                    }
+                    onAction = onAction,
+                    onThumbnailRequested = onThumbnailRequested
                 )
             }
         }
@@ -386,27 +387,43 @@ private fun ExplorerSelectAllChip(allSelected: Boolean, enabled: Boolean, onClic
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ExplorerRow(
     rowUi: ExplorerEntryUi,
-    onToggleSelect: () -> Unit,
-    onOpenOrToggle: () -> Unit
+    onAction: (FileRecoveryAction) -> Unit,
+    onThumbnailRequested: (String) -> Unit
 ) {
     val entry = rowUi.entry
-    val bgColor = if (rowUi.isSelected) {
-        MaterialTheme.colorScheme.surfaceVariant
-    } else {
-        MaterialTheme.colorScheme.surfaceContainerLowest
+    val mediaItem = rowUi.mediaItemOrNull()
+    if (mediaItem != null) {
+        LaunchedEffect(entry.remotePath) { onThumbnailRequested(entry.remotePath) }
+    }
+    val onPreview: (() -> Unit)? = mediaItem?.let {
+        { onAction(FileRecoveryAction.OpenLightbox(it)) }
+    }
+    val onOpenOrToggle = {
+        onAction(
+            if (entry.isDirectory) {
+                FileRecoveryAction.OpenExplorerDir(entry.remotePath)
+            } else {
+                FileRecoveryAction.ToggleExplorerSelection(entry.remotePath)
+            }
+        )
     }
     Surface(
         shape = RoundedCornerShape(ExplorerRowRadius),
-        color = bgColor,
+        color = if (rowUi.isSelected) {
+            MaterialTheme.colorScheme.surfaceVariant
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLowest
+        },
         border = if (rowUi.isSelected) {
             null
         } else {
             BorderStroke(
-                width = RowBorderWidth,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = ROW_BORDER_ALPHA)
+                RowBorderWidth,
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = ROW_BORDER_ALPHA)
             )
         },
         modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = Spacing.minTouchTarget)
@@ -414,74 +431,90 @@ private fun ExplorerRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(onClick = onOpenOrToggle)
+                .combinedClickable(onClick = onOpenOrToggle, onLongClick = onPreview)
                 .padding(horizontal = Spacing.sm, vertical = Spacing.xs),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
         ) {
             Box(
                 modifier = Modifier
-                    .defaultMinSize(
-                        minWidth = Spacing.minTouchTarget,
-                        minHeight = Spacing.minTouchTarget
-                    )
-                    .clickable(onClick = onToggleSelect)
+                    .defaultMinSize(Spacing.minTouchTarget, Spacing.minTouchTarget)
+                    .clickable {
+                        onAction(FileRecoveryAction.ToggleExplorerSelection(entry.remotePath))
+                    }
                     .semantics {
                         role = Role.Checkbox
                         contentDescription = entry.name
                     },
                 contentAlignment = Alignment.Center
-            ) {
-                SelectionCheckBadge(selected = rowUi.isSelected, onDarkMedia = false)
-            }
-            ExplorerRowContent(rowUi = rowUi, modifier = Modifier.weight(1f))
-            if (entry.isDirectory) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_chevron_right),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(ChevronSize)
-                )
-            }
+            ) { SelectionCheckBadge(selected = rowUi.isSelected, onDarkMedia = false) }
+            ExplorerRowContent(rowUi = rowUi, onPreview = onPreview, modifier = Modifier.weight(1f))
         }
     }
 }
 
 @Composable
-private fun ExplorerRowContent(rowUi: ExplorerEntryUi, modifier: Modifier = Modifier) {
+private fun ExplorerRowContent(
+    rowUi: ExplorerEntryUi,
+    onPreview: (() -> Unit)?,
+    modifier: Modifier = Modifier
+) {
     val entry = rowUi.entry
+    val thumbBitmap = if (!entry.isDirectory) rememberDecodedBitmap(rowUi.thumbnail) else null
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
     ) {
-        Icon(
-            painter = painterResource(
-                if (entry.isDirectory) R.drawable.ic_folder else R.drawable.ic_file
-            ),
-            contentDescription = null,
-            tint = if (entry.isDirectory) {
-                MaterialTheme.colorScheme.primary
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            },
-            modifier = Modifier.size(EntryIconSize)
-        )
+        if (thumbBitmap != null) {
+            Image(
+                bitmap = thumbBitmap,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.size(EntryThumbSize).clip(MaterialTheme.shapes.small)
+            )
+        } else {
+            val tint = MaterialTheme.colorScheme.run {
+                if (entry.isDirectory) primary else onSurfaceVariant
+            }
+            val iconRes = if (entry.isDirectory) R.drawable.ic_folder else R.drawable.ic_file
+            Icon(painterResource(iconRes), null, Modifier.size(EntryIconSize), tint)
+        }
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = entry.name,
+                entry.name,
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                text = formatExplorerMeta(rowUi),
+                formatExplorerMeta(rowUi),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+        }
+        if (entry.isDirectory) {
+            val chevronTint = MaterialTheme.colorScheme.onSurfaceVariant
+            Icon(
+                painterResource(R.drawable.ic_chevron_right),
+                null,
+                Modifier.size(ChevronSize),
+                chevronTint
+            )
+        } else if (onPreview != null) {
+            val previewCd = stringResource(R.string.file_recovery_preview_cd, entry.name)
+            val previewTint = MaterialTheme.colorScheme.onSurfaceVariant
+            IconButton(onClick = onPreview) {
+                Icon(
+                    painterResource(R.drawable.ic_search),
+                    previewCd,
+                    Modifier.size(PreviewIconSize),
+                    previewTint
+                )
+            }
         }
     }
 }

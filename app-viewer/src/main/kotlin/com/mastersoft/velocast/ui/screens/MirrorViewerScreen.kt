@@ -3,6 +3,7 @@ package com.mastersoft.velocast.ui.screens
 import android.Manifest
 import android.content.Context
 import android.view.SurfaceView
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -93,6 +94,9 @@ fun MirrorViewerScreen(
     }
 
     DisposableEffect(capturer) { onDispose { capturer.dispose() } }
+    BackHandler {
+        viewModel.onSessionAction(MirrorSessionAction.Disconnect)
+    }
     MirrorWindowEffects(
         onHostStart = { viewModel.onHostLifecycleChanged(true) },
         onHostStop = { viewModel.onHostLifecycleChanged(false) }

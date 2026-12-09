@@ -83,10 +83,20 @@ data class ExplorerEntryUi(
     val isCalculatingSize: Boolean = false,
     val calculatedSizeBytes: Long? = null,
     val calculatedItemCount: Int? = null,
-    val sizeUnavailable: Boolean = false
+    val sizeUnavailable: Boolean = false,
+    val thumbnail: ThumbnailBytes? = null
 ) {
     val effectiveSizeBytes: Long
         get() = if (entry.isDirectory) calculatedSizeBytes ?: 0L else entry.sizeBytes
+
+    fun mediaItemOrNull(): RecoverableFileItem? = if (entry.isDirectory) {
+        null
+    } else {
+        entry.toRecoverableFileItem().takeIf {
+            it.mediaKind == RecoverableMediaKind.IMAGE ||
+                it.mediaKind == RecoverableMediaKind.VIDEO
+        }
+    }
 }
 
 /** State for an individual Device Data Backup card (Contacts or SMS & Calls). */

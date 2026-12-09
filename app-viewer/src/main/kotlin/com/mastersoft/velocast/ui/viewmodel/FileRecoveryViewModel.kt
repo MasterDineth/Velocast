@@ -109,11 +109,17 @@ class FileRecoveryViewModel(
             it.summary.coverItem.remotePath == remotePath
         }
         val albumItem = state.albumItems.firstOrNull { it.item.remotePath == remotePath }
+        val explorerRow = state.explorerEntries.firstOrNull {
+            it.entry.remotePath == remotePath && !it.entry.isDirectory
+        }
         val item = when {
             albumItem != null && albumItem.thumbnail == null -> albumItem.item
 
             folderCover != null && folderCover.coverThumbnail == null ->
                 folderCover.summary.coverItem
+
+            explorerRow != null && explorerRow.thumbnail == null ->
+                explorerRow.mediaItemOrNull()
 
             else -> null
         } ?: return
@@ -398,6 +404,8 @@ private class RecoveryOperationsRunner(
     fun openLightbox(item: RecoverableFileItem) {
         val fallback = mutableState.value.albumItems.firstOrNull {
             it.item.remotePath == item.remotePath
+        }?.thumbnail ?: mutableState.value.explorerEntries.firstOrNull {
+            it.entry.remotePath == item.remotePath
         }?.thumbnail
         mutableState.update {
             it.copy(

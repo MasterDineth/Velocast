@@ -151,7 +151,11 @@ private fun RecoveryBodySwitch(
                 onAction = { onAction(FileRecoveryAction.ErrorFix(ErrorFixAction.OpenAddDevice)) }
             )
 
-            else -> RecoveryAdvancedContent(state = state, onAction = onAction)
+            else -> RecoveryAdvancedContent(
+                state = state,
+                onAction = onAction,
+                onThumbnailRequested = onThumbnailRequested
+            )
         }
     }
 }

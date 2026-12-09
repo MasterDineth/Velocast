@@ -436,7 +436,7 @@
     <!-- Quality option: Balanced. -->
     <string name="settings_quality_balanced_label">Balanced</string>
     <!-- Quality option supporting text for Balanced. -->
-    <string name="settings_quality_balanced_desc">75%% scale at 6 Mbps for steadier Wi-Fi.</string>
+    <string name="settings_quality_balanced_desc">75% scale at 6 Mbps for steadier Wi-Fi.</string>
     <!-- Quality option: Max. -->
     <string name="settings_quality_max_label">Max</string>
     <!-- Quality option supporting text for Max. -->

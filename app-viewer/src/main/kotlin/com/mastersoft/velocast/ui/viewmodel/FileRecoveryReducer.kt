@@ -204,7 +204,18 @@ internal object RecoveryMediaReducer {
                     item
                 }
             }
-            state.copy(mediaFolders = updatedFolders, albumItems = updatedAlbum)
+            val updatedExplorer = state.explorerEntries.map { row ->
+                if (row.entry.remotePath == remotePath) {
+                    row.copy(thumbnail = wrapped)
+                } else {
+                    row
+                }
+            }
+            state.copy(
+                mediaFolders = updatedFolders,
+                albumItems = updatedAlbum,
+                explorerEntries = updatedExplorer
+            )
         }
     }
 }
