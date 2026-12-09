@@ -199,8 +199,8 @@ internal fun DeviceDataBackupSection(
                 contentColor = MaterialTheme.colorScheme.onSurface,
                 enabled = hasDevice && state.contactsBackupState !is DeviceBackupStatusUi.Running,
                 onClick = {
-                    haptics.confirm()
-                    onAction(FileRecoveryAction.StartDeviceBackup(DeviceDataBackupKind.CONTACTS))
+                    haptics.tick()
+                    onAction(FileRecoveryAction.RequestDeviceBackup(DeviceDataBackupKind.CONTACTS))
                 },
                 modifier = Modifier.weight(1f).fillMaxHeight()
             )
@@ -216,9 +216,9 @@ internal fun DeviceDataBackupSection(
                 contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                 enabled = hasDevice && state.smsCallsBackupState !is DeviceBackupStatusUi.Running,
                 onClick = {
-                    haptics.confirm()
+                    haptics.tick()
                     onAction(
-                        FileRecoveryAction.StartDeviceBackup(DeviceDataBackupKind.SMS_AND_CALLS)
+                        FileRecoveryAction.RequestDeviceBackup(DeviceDataBackupKind.SMS_AND_CALLS)
                     )
                 },
                 modifier = Modifier.weight(1f).fillMaxHeight()

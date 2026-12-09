@@ -107,12 +107,12 @@ class ViewerNavigationTest {
             }
         }
 
-        composeRule.onNodeWithText("Control your old phone from here").assertIsDisplayed()
+        composeRule.onNodeWithText("Control your devices from here").assertIsDisplayed()
         composeRule.onNodeWithText("Skip").performClick()
         composeRule.waitForIdle()
 
         assertEquals(1, onboardingGateway.completedCalls)
-        composeRule.onNodeWithText("No old phones yet").assertIsDisplayed()
+        composeRule.onNodeWithText("No paired devices yet").assertIsDisplayed()
     }
 
     @Test
@@ -140,7 +140,7 @@ class ViewerNavigationTest {
 
         composeRule.onNodeWithText("Devices").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("No old phones yet").assertIsDisplayed()
+        composeRule.onNodeWithText("No paired devices yet").assertIsDisplayed()
     }
 
     @Test
@@ -161,15 +161,15 @@ class ViewerNavigationTest {
             }
         }
 
-        composeRule.onNodeWithText("Screen already broken? Open Rescue guide").performClick()
+        composeRule.onNodeWithText("Broken screen? Open Rescue guide").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Find your situation").assertIsDisplayed()
 
         composeRule.onNodeWithText("Devices").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("Add old phone").performClick()
+        composeRule.onNodeWithText("Pair new device").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("Old phone screen already broken? Open Rescue guide")
+        composeRule.onNodeWithText("Screen broken on that device? Open Rescue guide")
             .performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Find your situation").assertIsDisplayed()
@@ -206,23 +206,23 @@ class ViewerNavigationTest {
             }
         }
 
-        composeRule.onNodeWithText("Add old phone").performClick()
+        composeRule.onNodeWithText("Pair new device").performClick()
         composeRule.waitForIdle()
 
         composeRule.onNodeWithText("Code").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("IP address").performTextInput("192.168.1.42")
-        composeRule.onNodeWithText("Pairing port").performTextInput("37123")
-        composeRule.onNodeWithText("6-digit pairing code").performTextInput("123456")
+        composeRule.onNodeWithText("Port").performTextInput("37123")
+        composeRule.onNodeWithText("Pairing code").performTextInput("123456")
         composeRule.onNodeWithText("Pair").performClick()
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithText("Prepare check").assertIsDisplayed()
+        composeRule.onNodeWithText("Device setup").assertIsDisplayed()
         composeRule.onNodeWithText("Continue").performClick()
         composeRule.waitForIdle()
 
         composeRule.onNodeWithText("Bedroom Pixel").assertIsDisplayed()
-        composeRule.onNodeWithText("Edit name").assertIsDisplayed()
+        composeRule.onNodeWithText("Rename").assertIsDisplayed()
     }
 
     @Test
@@ -251,7 +251,7 @@ class ViewerNavigationTest {
 
         composeRule.waitForIdle()
         assertEquals(2, composeRule.onAllNodesWithText("Spare Pixel 5").fetchSemanticsNodes().size)
-        composeRule.onNodeWithText("Edit name").assertIsDisplayed()
+        composeRule.onNodeWithText("Rename").assertIsDisplayed()
     }
 
     @Test
@@ -296,7 +296,7 @@ class ViewerNavigationTest {
                 launchSource = ConnectionLaunchSource.QUICK_SETTINGS_TILE
             )
             composeRule.waitForIdle()
-            composeRule.onNodeWithContentDescription("Toggle mirror controls toolbox")
+            composeRule.onNodeWithContentDescription("Toggle mirror controls")
                 .assertIsDisplayed()
                 .performClick()
             composeRule.onNodeWithContentDescription("Disconnect").performClick()
@@ -343,7 +343,7 @@ class ViewerNavigationTest {
             }
 
             composeRule.waitForIdle()
-            composeRule.onNodeWithContentDescription("Toggle mirror controls toolbox")
+            composeRule.onNodeWithContentDescription("Toggle mirror controls")
                 .assertIsDisplayed()
                 .performClick()
             composeRule.onNodeWithContentDescription("Disconnect").performClick()
@@ -373,14 +373,9 @@ class ViewerNavigationTest {
             composeRule.setContent {
                 backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
                 VeloCastTheme(reduceMotion = true) {
-                    ViewerNavHost(
-                        windowSizeClass = compactSize,
-                        dependencies = deps,
-                        startDestination = DevicesRoute
-                    )
+                    ViewerNavHost(compactSize, deps, startDestination = DevicesRoute)
                 }
             }
-
             composeRule.waitForIdle()
             sessionGateway.mutableCoordinatorState.value = CoordinatorState.Active(
                 device = device,
@@ -400,12 +395,14 @@ class ViewerNavigationTest {
                 launchSource = ConnectionLaunchSource.QUICK_SETTINGS_TILE
             )
             composeRule.waitForIdle()
-            composeRule.onNodeWithContentDescription("Toggle mirror controls toolbox")
-                .assertIsDisplayed()
+            composeRule.onNodeWithContentDescription("Toggle mirror controls").assertIsDisplayed()
 
             composeRule.runOnUiThread { backDispatcher?.onBackPressed() }
             composeRule.waitForIdle()
+            composeRule.onNodeWithText("Press back again to disconnect").assertIsDisplayed()
 
+            composeRule.runOnUiThread { backDispatcher?.onBackPressed() }
+            composeRule.waitForIdle()
             composeRule.onNodeWithText("Back Pixel").assertIsDisplayed()
             assertEquals(
                 0,
@@ -460,7 +457,7 @@ class ViewerNavigationTest {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithText("Privacy guarantees").assertIsDisplayed()
-        composeRule.onNodeWithText("No accounts, analytics, or cloud servers").assertIsDisplayed()
+        composeRule.onNodeWithText("No accounts, analytics, or cloud").assertIsDisplayed()
         composeRule.onNodeWithText(
             "Conscrypt Android (2.10.0)"
         ).performScrollTo().assertIsDisplayed()
@@ -499,7 +496,7 @@ class ViewerNavigationTest {
         composeRule.onNodeWithText("Rescue Pixel").assertIsDisplayed()
         composeRule.onNodeWithText("Photos & Videos").assertIsDisplayed()
         composeRule.onNodeWithText("Advanced").assertIsDisplayed()
-        val loadText = "Load files from old phone"
+        val loadText = "Load files"
         composeRule.onNodeWithText(loadText).performScrollTo().assertIsDisplayed()
 
         composeRule.onNodeWithText("Devices").performClick()
@@ -508,7 +505,7 @@ class ViewerNavigationTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Details").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("Recover files").performScrollTo().performClick()
+        composeRule.onNodeWithText("Browse files").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Rescue Pixel").assertIsDisplayed()
 
@@ -573,13 +570,13 @@ class ViewerNavigationTest {
             }
 
             composeRule.waitForIdle()
-            composeRule.onNodeWithContentDescription("Toggle mirror controls toolbox")
+            composeRule.onNodeWithContentDescription("Toggle mirror controls")
                 .assertIsDisplayed()
                 .performClick()
             composeRule.waitForIdle()
             assertEquals(
                 0,
-                composeRule.onAllNodesWithText("Recover files").fetchSemanticsNodes().size
+                composeRule.onAllNodesWithText("Browse files").fetchSemanticsNodes().size
             )
         } finally {
             secret.fill(0)
@@ -613,21 +610,21 @@ class ViewerNavigationTest {
             }
         }
 
-        composeRule.onNodeWithContentDescription("File transfer in progress, 50%. Tap to view.")
+        composeRule.onNodeWithContentDescription("Transfer in progress, 50%. Tap to view.")
             .assertIsDisplayed()
             .performClick()
         assertEquals(1, reopenedCount)
 
         phase.value = RecoveryTransferPhase.PAUSED
         composeRule.waitForIdle()
-        composeRule.onNodeWithContentDescription("File transfer paused at 50%. Tap to resume.")
+        composeRule.onNodeWithContentDescription("Transfer paused at 50%. Tap to resume.")
             .assertIsDisplayed()
             .performClick()
         assertEquals(2, reopenedCount)
 
         phase.value = RecoveryTransferPhase.COMPLETED
         composeRule.waitForIdle()
-        composeRule.onNodeWithContentDescription("File transfer complete. Tap to view summary.")
+        composeRule.onNodeWithContentDescription("Transfer complete. Tap to view summary.")
             .assertIsDisplayed()
             .performClick()
         assertEquals(3, reopenedCount)
@@ -635,9 +632,50 @@ class ViewerNavigationTest {
         phase.value = RecoveryTransferPhase.ERROR
         composeRule.waitForIdle()
         composeRule.onNodeWithContentDescription(
-            "File transfer interrupted. Tap to view or retry."
+            "Transfer interrupted. Tap to retry."
         ).assertIsDisplayed().performClick()
         assertEquals(4, reopenedCount)
+    }
+
+    @Test
+    fun rootDevicesRouteRequiresDoubleBackWithinTwoSecondsToExit() {
+        val deps = testDependencies()
+        val compactSize = WindowSizeClass.calculateFromSize(DpSize(412.dp, 915.dp))
+        var now = 1_000L
+        var exitCalls = 0
+        var backDispatcher: OnBackPressedDispatcher? = null
+
+        composeRule.setContent {
+            backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+            VeloCastTheme(reduceMotion = true) {
+                ViewerNavHost(
+                    windowSizeClass = compactSize,
+                    dependencies = deps,
+                    startDestination = DevicesRoute,
+                    nowMs = { now },
+                    onExitApp = { exitCalls += 1 }
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // First press shows hint and does not exit.
+        composeRule.runOnUiThread { backDispatcher?.onBackPressed() }
+        composeRule.waitForIdle()
+        assertEquals(0, exitCalls)
+        composeRule.onNodeWithText("Press back again to exit").assertIsDisplayed()
+
+        // Press after 2000ms window expired resets timer instead of exiting.
+        now += 2_500L
+        composeRule.runOnUiThread { backDispatcher?.onBackPressed() }
+        composeRule.waitForIdle()
+        assertEquals(0, exitCalls)
+
+        // Second press within 2000ms triggers exit.
+        now += 1_000L
+        composeRule.runOnUiThread { backDispatcher?.onBackPressed() }
+        composeRule.waitForIdle()
+        assertEquals(1, exitCalls)
     }
 }
 

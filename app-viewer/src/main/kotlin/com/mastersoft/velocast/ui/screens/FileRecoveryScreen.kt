@@ -92,9 +92,17 @@ fun FileRecoveryScreen(
         }
     }
 
+    var pendingDiscardAction by remember { mutableStateOf<FileRecoveryAction?>(null) }
     val backAction = resolveRecoveryBackAction(state)
     BackHandler(enabled = backAction != null) {
-        backAction?.let(viewModel::onAction)
+        when (backAction) {
+            FileRecoveryAction.DiscardExplorerSelection,
+            FileRecoveryAction.DiscardFolderSelection -> pendingDiscardAction = backAction
+
+            null -> Unit
+
+            else -> viewModel.onAction(backAction)
+        }
     }
 
     FileRecoveryContent(
@@ -103,6 +111,18 @@ fun FileRecoveryScreen(
         onThumbnailRequested = viewModel::onThumbnailRequested,
         modifier = modifier
     )
+
+    val discardAction = pendingDiscardAction
+    if (discardAction != null && state.activeSelectionCount > 0) {
+        DiscardSelectionWarningDialog(
+            selectedCount = state.activeSelectionCount,
+            onKeep = { pendingDiscardAction = null },
+            onDiscard = {
+                pendingDiscardAction = null
+                viewModel.onAction(discardAction)
+            }
+        )
+    }
 }
 
 /** Stateless unified Material 3 Expressive File & Photo Rescue content (`S18A`). */
@@ -391,6 +411,14 @@ private fun FileRecoveryModalSheets(
     }
     if (state.isTransferSheetOpen) {
         LiveTransferBottomSheet(state = state, onAction = onAction)
+    }
+    state.pendingBackupConfirmation?.let { backupKind ->
+        BackupConfirmationDialog(
+            kind = backupKind,
+            destinationLabel = state.destinationLabel,
+            onConfirm = { onAction(FileRecoveryAction.ConfirmDeviceBackup) },
+            onDismiss = { onAction(FileRecoveryAction.DismissBackupConfirmation) }
+        )
     }
 }
 

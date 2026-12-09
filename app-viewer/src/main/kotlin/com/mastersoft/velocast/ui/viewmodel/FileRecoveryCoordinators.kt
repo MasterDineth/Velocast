@@ -4,7 +4,10 @@ import com.mastersoft.velocast.NoOpRecoveryTransferNotifier
 import com.mastersoft.velocast.RecoveryTransferNotifier
 import com.mastersoft.velocast.designsystem.components.LogLevel
 import com.mastersoft.velocast.launcher.adb.AdbClientException
+import com.mastersoft.velocast.launcher.adb.AdbDirectoryUsage
+import java.io.File
 import java.io.IOException
+import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -486,17 +489,15 @@ private object RecoveryTargetResolver {
         explicitSingleItem: RecoverableFileItem?
     ): List<RecoverableFileItem> {
         if (explicitSingleItem != null) return listOf(explicitSingleItem)
-        return when {
-            state.mode == RecoveryMode.MEDIA && state.openAlbumPath != null ->
-                state.albumItems.filter { it.isSelected }.map { it.item }
+        return when (state.mode) {
+            RecoveryMode.MEDIA -> resolveMediaTargets(gateway, deviceId, state)
 
-            state.mode == RecoveryMode.MEDIA -> resolveMediaFolders(gateway, deviceId, state)
-
-            else -> resolveExplorerTargets(gateway, deviceId, state, knownExplorerEntries)
+            RecoveryMode.ADVANCED ->
+                resolveExplorerTargets(gateway, deviceId, state, knownExplorerEntries)
         }
     }
 
-    private suspend fun resolveMediaFolders(
+    private suspend fun resolveMediaTargets(
         gateway: FileRecoveryGateway,
         deviceId: String,
         state: FileRecoveryUiState
@@ -509,6 +510,7 @@ private object RecoveryTargetResolver {
             }
             out += items
         }
+        out += state.selectedMediaItems.values
         return out.distinctBy { it.remotePath }
     }
 
@@ -674,28 +676,58 @@ internal class ThumbnailFetchCoordinator(
     private val deviceIdProvider: () -> String,
     private val gateway: FileRecoveryGateway,
     private val isTransferActive: () -> Boolean,
-    private val onThumbnailReady: (String, ByteArray) -> Unit
+    private val onThumbnailReady: (String, ByteArray) -> Unit,
+    private val cacheDir: File? = null
 ) {
     private val semaphore = Semaphore(MAX_CONCURRENT_THUMBS)
-    private val requestedPaths = HashSet<String>()
-    private val cachedOrder = ArrayDeque<String>()
+    private val lock = Any()
+    private val inFlight = HashSet<Pair<String, String>>()
+    private val memoryCache = LinkedHashMap<Pair<String, String>, ThumbnailBytes>(
+        MAX_MEMORY_THUMBS,
+        LRU_LOAD_FACTOR,
+        true
+    )
+    private val diskIndex = LinkedHashMap<Pair<String, String>, File>(
+        MAX_DISK_THUMBS,
+        LRU_LOAD_FACTOR,
+        true
+    )
+
+    fun get(deviceId: String, remotePath: String): ThumbnailBytes? {
+        if (deviceId.isBlank()) return null
+        val key = deviceId to remotePath
+        val fromMemory = synchronized(lock) { memoryCache[key] }
+        return fromMemory ?: loadFromDisk(key)
+    }
+
+    private fun loadFromDisk(key: Pair<String, String>): ThumbnailBytes? {
+        val diskFile = synchronized(lock) { diskIndex[key] }
+        val bytes = diskFile?.let { file ->
+            runCatching { if (file.isFile) file.readBytes() else null }.getOrNull()
+        }?.takeIf { it.isNotEmpty() }
+        val wrapped = bytes?.let(::ThumbnailBytes)
+        if (wrapped != null) {
+            synchronized(lock) { putMemoryLocked(key, wrapped) }
+        }
+        return wrapped
+    }
 
     suspend fun request(item: RecoverableFileItem) {
         val targetDeviceId = deviceIdProvider()
         if (targetDeviceId.isBlank()) return
-        val shouldFetch = !isTransferActive() && synchronized(requestedPaths) {
-            if (item.remotePath in requestedPaths) {
-                false
-            } else {
-                requestedPaths.add(item.remotePath)
-                cachedOrder.addLast(item.remotePath)
-                if (cachedOrder.size > MAX_TRACKED_THUMBS) {
-                    requestedPaths.remove(cachedOrder.removeFirst())
-                }
-                true
-            }
+        val cached = get(targetDeviceId, item.remotePath)
+        if (cached != null) {
+            onThumbnailReady(item.remotePath, cached.bytes)
+        } else {
+            fetchUncached(targetDeviceId, item)
         }
-        if (shouldFetch) {
+    }
+
+    private suspend fun fetchUncached(targetDeviceId: String, item: RecoverableFileItem) {
+        val key = targetDeviceId to item.remotePath
+        val shouldFetch = !isTransferActive() && synchronized(lock) { inFlight.add(key) }
+        if (!shouldFetch) return
+        try {
             semaphore.withPermit {
                 if (!isTransferActive() && targetDeviceId == deviceIdProvider()) {
                     val bytes = runCatching {
@@ -704,23 +736,81 @@ internal class ThumbnailFetchCoordinator(
                     if (bytes != null && bytes.isNotEmpty() &&
                         targetDeviceId == deviceIdProvider()
                     ) {
+                        put(key, ThumbnailBytes(bytes))
                         onThumbnailReady(item.remotePath, bytes)
                     }
                 }
             }
+        } finally {
+            synchronized(lock) { inFlight.remove(key) }
         }
     }
 
     fun clear() {
-        synchronized(requestedPaths) {
-            requestedPaths.clear()
-            cachedOrder.clear()
+        synchronized(lock) {
+            inFlight.clear()
+            memoryCache.clear()
+            diskIndex.clear()
         }
+        cacheDir?.let { dir -> runCatching { dir.deleteRecursively() } }
+    }
+
+    private fun put(key: Pair<String, String>, value: ThumbnailBytes) {
+        var evicted: Pair<Pair<String, String>, ThumbnailBytes>? = null
+        synchronized(lock) {
+            evicted = putMemoryLocked(key, value)
+        }
+        val dir = cacheDir ?: return
+        val targetKey = evicted?.first ?: key
+        val targetBytes = evicted?.second ?: value
+        writeDiskEntry(dir, targetKey, targetBytes.bytes)
+    }
+
+    private fun putMemoryLocked(
+        key: Pair<String, String>,
+        value: ThumbnailBytes
+    ): Pair<Pair<String, String>, ThumbnailBytes>? {
+        memoryCache[key] = value
+        return if (memoryCache.size > MAX_MEMORY_THUMBS) {
+            val eldest = memoryCache.entries.iterator().next()
+            val pair = eldest.key to eldest.value
+            memoryCache.remove(eldest.key)
+            pair
+        } else {
+            null
+        }
+    }
+
+    private fun writeDiskEntry(dir: File, key: Pair<String, String>, bytes: ByteArray) {
+        val file = runCatching {
+            if (!dir.exists()) dir.mkdirs()
+            val outFile = File(dir, "${hashKey(key)}.bin")
+            outFile.writeBytes(bytes)
+            outFile
+        }.getOrNull() ?: return
+        var fileToDelete: File? = null
+        synchronized(lock) {
+            diskIndex[key] = file
+            if (diskIndex.size > MAX_DISK_THUMBS) {
+                val eldest = diskIndex.entries.iterator().next()
+                fileToDelete = eldest.value
+                diskIndex.remove(eldest.key)
+            }
+        }
+        fileToDelete?.let { runCatching { it.delete() } }
+    }
+
+    private fun hashKey(key: Pair<String, String>): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest("${key.first}\u0000${key.second}".toByteArray())
+        return digest.joinToString("") { "%02x".format(it) }
     }
 
     private companion object {
         const val MAX_CONCURRENT_THUMBS = 2
-        const val MAX_TRACKED_THUMBS = 256
+        const val MAX_MEMORY_THUMBS = 256
+        const val MAX_DISK_THUMBS = 512
+        const val LRU_LOAD_FACTOR = 0.75f
     }
 }
 
@@ -728,6 +818,15 @@ internal class DirectorySizeCoordinator(
     private val gateway: FileRecoveryGateway,
     private val mutableState: MutableStateFlow<FileRecoveryUiState>
 ) {
+    private val sizeCache = HashMap<Pair<String, String>, AdbDirectoryUsage>()
+
+    fun getCached(deviceId: String, remoteDirPath: String): AdbDirectoryUsage? =
+        synchronized(sizeCache) { sizeCache[deviceId to remoteDirPath] }
+
+    fun clear() {
+        synchronized(sizeCache) { sizeCache.clear() }
+    }
+
     fun launchMeasure(
         scope: CoroutineScope,
         deviceId: String,
@@ -745,6 +844,11 @@ internal class DirectorySizeCoordinator(
                             val usage = runCatching {
                                 gateway.measureDirectory(deviceId, entry.remotePath)
                             }.getOrNull()
+                            if (usage != null) {
+                                synchronized(sizeCache) {
+                                    sizeCache[deviceId to entry.remotePath] = usage
+                                }
+                            }
                             if (mutableState.value.deviceId == deviceId &&
                                 mutableState.value.explorerPath == dirPath
                             ) {

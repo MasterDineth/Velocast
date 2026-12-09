@@ -335,6 +335,10 @@
     <string name="viewer_screenshot_failed">Could not save screenshot: %1$s</string>
     <!-- Feedback shown when the local clipboard is empty on paste. -->
     <string name="viewer_clipboard_empty">Clipboard is empty.</string>
+    <!-- Double-back confirmation prompt while mirroring. -->
+    <string name="viewer_back_again_to_disconnect">Press back again to disconnect</string>
+    <!-- Double-back confirmation prompt on the app root screen. -->
+    <string name="viewer_back_again_to_exit">Press back again to exit</string>
 
     <!-- Rescue guide screen title. -->
     <string name="rescue_guide_title">Rescue guide</string>
@@ -828,6 +832,8 @@
     <string name="file_recovery_dock_copy_badge">Copy →</string>
     <!-- Floating dock label for selected folders. -->
     <string name="file_recovery_dock_save_folders">Save %1$d %2$s (%3$s · %4$s)</string>
+    <!-- Floating dock label when both whole folders and individual items are selected. -->
+    <string name="file_recovery_dock_save_mixed">Save %1$d %2$s + %3$d %4$s</string>
     <!-- Floating dock label for selected items inside an album. -->
     <string name="file_recovery_dock_save_items">Save %1$d %2$s to %3$s</string>
     <!-- Floating dock label for selected items in Advanced explorer. -->
@@ -938,4 +944,26 @@
     <string name="file_recovery_badge_failed">Failed</string>
     <!-- Subtitle in list mode showing byte size; %1$s size. -->
     <string name="file_recovery_item_meta">%1$s</string>
+    <!-- Confirmation dialog title before backing up contacts. -->
+    <string name="file_recovery_backup_confirm_contacts_title">Back up contacts?</string>
+    <!-- Confirmation dialog title before backing up SMS and call logs. -->
+    <string name="file_recovery_backup_confirm_sms_title">Back up SMS &amp; call logs?</string>
+    <!-- Confirmation dialog body when a save folder is already selected; %1$s data type, %2$s folder name. -->
+    <string name="file_recovery_backup_confirm_body_with_dest">This exports %1$s to %2$s.</string>
+    <!-- Confirmation dialog body when no save folder is selected yet; %1$s data type. -->
+    <string name="file_recovery_backup_confirm_body_no_dest">This exports %1$s to the save folder you choose next.</string>
+    <!-- Data type noun for contacts backup confirmation. -->
+    <string name="file_recovery_backup_confirm_contacts_noun">contacts</string>
+    <!-- Data type noun for SMS and call logs backup confirmation. -->
+    <string name="file_recovery_backup_confirm_sms_noun">SMS and call logs</string>
+    <!-- Confirm action button label on backup confirmation dialog. -->
+    <string name="file_recovery_backup_confirm_action">Back up</string>
+    <!-- Warning dialog title when pressing Back with active file selections. -->
+    <string name="file_recovery_discard_selection_title">Discard selection?</string>
+    <!-- Warning dialog body when pressing Back with active file selections; %1$d count, %2$s item/items. -->
+    <string name="file_recovery_discard_selection_body">You have %1$d %2$s selected. Going back will clear your selection.</string>
+    <!-- Button to keep the current file selection. -->
+    <string name="file_recovery_discard_selection_keep">Keep</string>
+    <!-- Button to discard the current file selection. -->
+    <string name="file_recovery_discard_selection_discard">Discard</string>
 </resources>

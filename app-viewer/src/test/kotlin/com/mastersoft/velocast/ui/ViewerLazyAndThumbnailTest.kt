@@ -61,8 +61,8 @@ class ViewerLazyAndThumbnailTest {
         }
         composeRule.waitForIdle()
         composeRule.onNode(hasScrollToNodeAction())
-            .performScrollToNode(hasText("Pair with USB cable"))
-        composeRule.onNodeWithText("Pair with USB cable").assertIsDisplayed()
+            .performScrollToNode(hasText("Pair with USB"))
+        composeRule.onNodeWithText("Pair with USB").assertIsDisplayed()
     }
 
     @Test
