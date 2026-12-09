@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -41,10 +42,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.mastersoft.velocast.R
 import com.mastersoft.velocast.designsystem.theme.Spacing
 import com.mastersoft.velocast.designsystem.theme.VeloCastIcons
 import com.mastersoft.velocast.designsystem.theme.VeloCastTheme
+import com.mastersoft.velocast.designsystem.theme.rememberVeloCastHaptics
 import com.mastersoft.velocast.ui.viewmodel.FileRecoveryAction
 import com.mastersoft.velocast.ui.viewmodel.LightboxPreviewUi
 import com.mastersoft.velocast.ui.viewmodel.RecoverableMediaKind
@@ -66,36 +70,55 @@ private val VideoPlayIconSize = 24.dp
 internal fun GalleryLightboxOverlay(
     lightbox: LightboxPreviewUi,
     isSelected: Boolean,
+    onToggleSelect: () -> Unit,
     onAction: (FileRecoveryAction) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val item = lightbox.item
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(VeloCastTheme.colors.hudScrim.copy(alpha = LIGHTBOX_SCRIM_ALPHA))
-            .statusBarsPadding()
+    val haptics = rememberVeloCastHaptics()
+    Dialog(
+        onDismissRequest = { onAction(FileRecoveryAction.DismissLightbox) },
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            LightboxTopBar(
-                lightbox = lightbox,
-                isSelected = isSelected,
-                onClose = { onAction(FileRecoveryAction.DismissLightbox) },
-                onToggleSelect = {
-                    onAction(FileRecoveryAction.TogglePhotoSelection(item.remotePath))
-                }
-            )
-            LightboxMediaCanvas(
-                lightbox = lightbox,
-                modifier = Modifier.weight(1f).fillMaxWidth().padding(Spacing.md)
-            )
-            LightboxBottomActions(
-                isSelected = isSelected,
-                onToggleSelect = {
-                    onAction(FileRecoveryAction.TogglePhotoSelection(item.remotePath))
-                },
-                onSaveFile = { onAction(FileRecoveryAction.SaveSingleFile(item)) }
-            )
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .background(VeloCastTheme.colors.hudScrim.copy(alpha = LIGHTBOX_SCRIM_ALPHA))
+                .statusBarsPadding()
+                .navigationBarsPadding()
+        ) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                LightboxTopBar(
+                    lightbox = lightbox,
+                    isSelected = isSelected,
+                    onClose = {
+                        haptics.tick()
+                        onAction(FileRecoveryAction.DismissLightbox)
+                    },
+                    onToggleSelect = {
+                        haptics.tick()
+                        onToggleSelect()
+                    }
+                )
+                LightboxMediaCanvas(
+                    lightbox = lightbox,
+                    modifier = Modifier.weight(1f).fillMaxWidth().padding(Spacing.md)
+                )
+                LightboxBottomActions(
+                    isSelected = isSelected,
+                    onToggleSelect = {
+                        haptics.tick()
+                        onToggleSelect()
+                    },
+                    onSaveFile = {
+                        haptics.confirm()
+                        onAction(FileRecoveryAction.SaveSingleFile(item))
+                    }
+                )
+            }
         }
     }
 }

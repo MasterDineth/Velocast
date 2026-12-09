@@ -33,6 +33,7 @@ import com.mastersoft.velocast.designsystem.components.ToggleRow
 import com.mastersoft.velocast.designsystem.theme.Spacing
 import com.mastersoft.velocast.designsystem.theme.VeloCastIcons
 import com.mastersoft.velocast.designsystem.theme.VeloCastTheme
+import com.mastersoft.velocast.designsystem.theme.rememberVeloCastHaptics
 import com.mastersoft.velocast.ui.components.ViewerErrorPanel
 import com.mastersoft.velocast.ui.error.ErrorFixAction
 import com.mastersoft.velocast.ui.navigation.PairingOption
@@ -88,6 +89,7 @@ fun DiagnosticsContent(
     onErrorFix: (ErrorFixAction) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val haptics = rememberVeloCastHaptics()
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -103,7 +105,10 @@ fun DiagnosticsContent(
         LastErrorCard(
             state = state,
             onErrorFix = onErrorFix,
-            onCopyDiagnostics = { onCopy(state.timeline) }
+            onCopyDiagnostics = {
+                haptics.tick()
+                onCopy(state.timeline)
+            }
         )
         LatencyStatsCard(stats = state.latencyStats)
         CapabilityReportCard(capabilities = state.capabilities)
@@ -116,7 +121,10 @@ fun DiagnosticsContent(
                 title = stringResource(R.string.diagnostics_redact_ip_title),
                 supportingText = stringResource(R.string.diagnostics_redact_ip_subtitle),
                 checked = state.redactIpAddresses,
-                onCheckedChange = onToggleRedactIp
+                onCheckedChange = {
+                    haptics.tick()
+                    onToggleRedactIp(it)
+                }
             )
         }
         Text(
@@ -127,8 +135,14 @@ fun DiagnosticsContent(
         )
         DiagnosticsLog(
             entries = state.timeline,
-            onCopy = onCopy,
-            onShare = onShare
+            onCopy = {
+                haptics.tick()
+                onCopy(it)
+            },
+            onShare = {
+                haptics.tick()
+                onShare(it)
+            }
         )
     }
 }

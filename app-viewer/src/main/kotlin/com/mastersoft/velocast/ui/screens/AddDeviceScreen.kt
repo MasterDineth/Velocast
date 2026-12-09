@@ -1,15 +1,35 @@
 package com.mastersoft.velocast.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
@@ -32,6 +52,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -42,12 +65,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mastersoft.velocast.R
 import com.mastersoft.velocast.designsystem.components.StepIndicator
 import com.mastersoft.velocast.designsystem.theme.Spacing
 import com.mastersoft.velocast.designsystem.theme.VeloCastIcons
+import com.mastersoft.velocast.designsystem.theme.VeloCastTheme
 import com.mastersoft.velocast.designsystem.theme.rememberVeloCastHaptics
 import com.mastersoft.velocast.ui.components.QrCodeSurface
 import com.mastersoft.velocast.ui.components.SecureWindowEffect
@@ -57,9 +83,13 @@ import com.mastersoft.velocast.ui.navigation.PairingOption
 import com.mastersoft.velocast.ui.viewmodel.AddDeviceEvent
 import com.mastersoft.velocast.ui.viewmodel.AddDeviceUiState
 import com.mastersoft.velocast.ui.viewmodel.AddDeviceViewModel
+import kotlin.math.abs
 
 private val SegmentCheckIconSize = 16.dp
 private val ProgressTrackHeight = 8.dp
+private const val PILL_SPRING_DAMPING = 0.78f
+private const val PILL_STRETCH_FACTOR = 0.14f
+private const val SLIDE_OFFSET_DIVISOR = 3
 
 /** Stateful Add Old Phone pairing wizard collecting [AddDeviceViewModel]. */
 @Composable
@@ -199,27 +229,50 @@ private fun AddDeviceOptionContent(
     onRequestUsbPermission: () -> Unit,
     onConnectUsb: () -> Unit
 ) {
-    when (state.selectedOption) {
-        PairingOption.QR -> QrPairingSection(
-            qrPayloadText = state.qrPayloadText,
-            isListening = state.isListeningQr,
-            onRegenerate = onStartQrPairing
-        )
+    val reduceMotion = VeloCastTheme.motion.reduceMotion
+    val durationMs = VeloCastTheme.motion.mediumDurationMs
+    AnimatedContent(
+        targetState = state.selectedOption,
+        transitionSpec = {
+            if (reduceMotion) {
+                EnterTransition.None togetherWith ExitTransition.None
+            } else {
+                val forward = targetState.ordinal >= initialState.ordinal
+                val slideSpec = tween<IntOffset>(durationMillis = durationMs)
+                val fadeSpec = tween<Float>(durationMillis = durationMs)
+                val enter = slideInHorizontally(slideSpec) { w ->
+                    if (forward) w / SLIDE_OFFSET_DIVISOR else -w / SLIDE_OFFSET_DIVISOR
+                } + fadeIn(fadeSpec)
+                val exit = slideOutHorizontally(slideSpec) { w ->
+                    if (forward) -w / SLIDE_OFFSET_DIVISOR else w / SLIDE_OFFSET_DIVISOR
+                } + fadeOut(fadeSpec)
+                enter togetherWith exit
+            }
+        },
+        label = "addDeviceOptionContent"
+    ) { option ->
+        when (option) {
+            PairingOption.QR -> QrPairingSection(
+                qrPayloadText = state.qrPayloadText,
+                isListening = state.isListeningQr,
+                onRegenerate = onStartQrPairing
+            )
 
-        PairingOption.CODE -> CodePairingSection(
-            state = state,
-            onHostChanged = onHostChanged,
-            onPortChanged = onPortChanged,
-            onCodeChanged = onCodeChanged,
-            onPairWithCode = onPairWithCode
-        )
+            PairingOption.CODE -> CodePairingSection(
+                state = state,
+                onHostChanged = onHostChanged,
+                onPortChanged = onPortChanged,
+                onCodeChanged = onCodeChanged,
+                onPairWithCode = onPairWithCode
+            )
 
-        PairingOption.USB -> UsbPairingSection(
-            usbState = state.usbState,
-            isBusy = state.isBusy,
-            onRequestPermission = onRequestUsbPermission,
-            onConnectUsb = onConnectUsb
-        )
+            PairingOption.USB -> UsbPairingSection(
+                usbState = state.usbState,
+                isBusy = state.isBusy,
+                onRequestPermission = onRequestUsbPermission,
+                onConnectUsb = onConnectUsb
+            )
+        }
     }
 }
 
@@ -230,30 +283,56 @@ private fun PairingOptionSelector(selected: PairingOption, onSelect: (PairingOpt
         PairingOption.CODE to R.string.add_device_option_code,
         PairingOption.USB to R.string.add_device_option_usb
     )
+    val selectedIndex = options.indexOfFirst { it.first == selected }.coerceAtLeast(0)
+    val animSpec = if (VeloCastTheme.motion.reduceMotion) {
+        snap<Float>()
+    } else {
+        spring(dampingRatio = PILL_SPRING_DAMPING, stiffness = Spring.StiffnessMediumLow)
+    }
+    val animatedIndex by animateFloatAsState(
+        selectedIndex.toFloat(),
+        animSpec,
+        label = "pairingPill"
+    )
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = CircleShape,
         color = MaterialTheme.colorScheme.surfaceContainerHigh
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .selectableGroup()
-                .padding(Spacing.xxs),
-            horizontalArrangement = Arrangement.spacedBy(Spacing.xxs),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(Spacing.xxs)) {
+            val gap = Spacing.xxs
+            val slotWidth = (maxWidth - gap * (options.size - 1)) / options.size
+            val directionSign = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f
+            val stepPx = with(LocalDensity.current) { (slotWidth + gap).toPx() }
             val haptics = rememberVeloCastHaptics()
-            options.forEach { (option, labelRes) ->
-                PairingOptionChip(
-                    label = stringResource(labelRes),
-                    selected = selected == option,
-                    onClick = {
-                        haptics.tick()
-                        onSelect(option)
-                    },
-                    modifier = Modifier.weight(1f)
+            Box(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                Box(
+                    modifier = Modifier.align(Alignment.CenterStart).width(slotWidth)
+                        .fillMaxHeight()
+                        .graphicsLayer {
+                            translationX = directionSign * animatedIndex * stepPx
+                            val dist = abs(animatedIndex - selectedIndex).coerceIn(0f, 1f)
+                            scaleX = 1f + (dist * PILL_STRETCH_FACTOR)
+                        }
+                        .background(MaterialTheme.colorScheme.secondaryContainer, CircleShape)
                 )
+                Row(
+                    modifier = Modifier.fillMaxWidth().selectableGroup(),
+                    horizontalArrangement = Arrangement.spacedBy(gap),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    options.forEach { (option, labelRes) ->
+                        PairingOptionChip(
+                            label = stringResource(labelRes),
+                            selected = selected == option,
+                            onClick = {
+                                haptics.tick()
+                                onSelect(option)
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
             }
         }
     }
@@ -266,20 +345,26 @@ private fun PairingOptionChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Surface(
-        selected = selected,
-        onClick = onClick,
-        shape = CircleShape,
-        color = if (selected) {
-            MaterialTheme.colorScheme.secondaryContainer
-        } else {
-            Color.Transparent
-        },
-        contentColor = if (selected) {
+    val colorSpec = if (VeloCastTheme.motion.reduceMotion) {
+        snap<Color>()
+    } else {
+        tween(VeloCastTheme.motion.shortDurationMs)
+    }
+    val contentColor by animateColorAsState(
+        targetValue = if (selected) {
             MaterialTheme.colorScheme.onSecondaryContainer
         } else {
             MaterialTheme.colorScheme.onSurfaceVariant
         },
+        animationSpec = colorSpec,
+        label = "pairingOptionFg"
+    )
+    Surface(
+        selected = selected,
+        onClick = onClick,
+        shape = CircleShape,
+        color = Color.Transparent,
+        contentColor = contentColor,
         modifier = modifier
             .defaultMinSize(minHeight = Spacing.minTouchTarget)
             .semantics { role = Role.Tab }

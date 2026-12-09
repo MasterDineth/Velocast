@@ -20,6 +20,7 @@ import com.mastersoft.velocast.client.UnlockHelperSecurityWarning
 import com.mastersoft.velocast.designsystem.components.PinPad
 import com.mastersoft.velocast.designsystem.components.ToggleRow
 import com.mastersoft.velocast.designsystem.theme.Spacing
+import com.mastersoft.velocast.designsystem.theme.rememberVeloCastHaptics
 import com.mastersoft.velocast.ui.viewmodel.PairedDeviceSettingsItem
 import com.mastersoft.velocast.ui.viewmodel.SettingsUnlockAction
 import com.mastersoft.velocast.ui.viewmodel.SettingsViewModel
@@ -77,6 +78,7 @@ private fun UnlockWarningDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val haptics = rememberVeloCastHaptics()
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(text = stringResource(UnlockHelperSecurityWarning.titleResId)) },
@@ -92,31 +94,30 @@ private fun UnlockWarningDialog(
                         R.string.settings_unlock_require_auth_subtitle
                     ),
                     checked = state.requireUserAuth,
-                    onCheckedChange = onToggleRequireAuth
+                    onCheckedChange = {
+                        haptics.tick()
+                        onToggleRequireAuth(it)
+                    }
                 )
             }
         },
         confirmButton = {
             Button(
-                onClick = onConfirm,
-                modifier = Modifier.defaultMinSize(
-                    minWidth = Spacing.minTouchTarget,
-                    minHeight = Spacing.minTouchTarget
-                )
-            ) {
-                Text(text = stringResource(UnlockHelperSecurityWarning.confirmResId))
-            }
+                onClick = {
+                    haptics.confirm()
+                    onConfirm()
+                },
+                modifier = Modifier.defaultMinSize(Spacing.minTouchTarget, Spacing.minTouchTarget)
+            ) { Text(text = stringResource(UnlockHelperSecurityWarning.confirmResId)) }
         },
         dismissButton = {
             TextButton(
-                onClick = onDismiss,
-                modifier = Modifier.defaultMinSize(
-                    minWidth = Spacing.minTouchTarget,
-                    minHeight = Spacing.minTouchTarget
-                )
-            ) {
-                Text(text = stringResource(R.string.action_cancel))
-            }
+                onClick = {
+                    haptics.tick()
+                    onDismiss()
+                },
+                modifier = Modifier.defaultMinSize(Spacing.minTouchTarget, Spacing.minTouchTarget)
+            ) { Text(text = stringResource(R.string.action_cancel)) }
         }
     )
 }
@@ -129,6 +130,7 @@ private fun UnlockPinEntryDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val haptics = rememberVeloCastHaptics()
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
@@ -157,9 +159,18 @@ private fun UnlockPinEntryDialog(
                     enteredLength = state.enteredLength,
                     maxLength = SettingsViewModel.MAX_PIN_LENGTH,
                     minLength = SettingsViewModel.MIN_PIN_LENGTH,
-                    onDigitClick = onDigit,
-                    onBackspaceClick = onBackspace,
-                    onConfirmClick = onConfirm,
+                    onDigitClick = {
+                        haptics.tick()
+                        onDigit(it)
+                    },
+                    onBackspaceClick = {
+                        haptics.tick()
+                        onBackspace()
+                    },
+                    onConfirmClick = {
+                        haptics.confirm()
+                        onConfirm()
+                    },
                     secureWindow = true
                 )
             }
@@ -167,14 +178,12 @@ private fun UnlockPinEntryDialog(
         confirmButton = {},
         dismissButton = {
             TextButton(
-                onClick = onDismiss,
-                modifier = Modifier.defaultMinSize(
-                    minWidth = Spacing.minTouchTarget,
-                    minHeight = Spacing.minTouchTarget
-                )
-            ) {
-                Text(text = stringResource(R.string.action_cancel))
-            }
+                onClick = {
+                    haptics.tick()
+                    onDismiss()
+                },
+                modifier = Modifier.defaultMinSize(Spacing.minTouchTarget, Spacing.minTouchTarget)
+            ) { Text(text = stringResource(R.string.action_cancel)) }
         }
     )
 }
@@ -185,35 +194,32 @@ private fun RemoveUnlockPinDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val haptics = rememberVeloCastHaptics()
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(text = stringResource(R.string.settings_unlock_remove_title, deviceName)) },
         text = { Text(text = stringResource(R.string.settings_unlock_remove_body)) },
         confirmButton = {
             Button(
-                onClick = onConfirm,
+                onClick = {
+                    haptics.reject()
+                    onConfirm()
+                },
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.error,
                     contentColor = MaterialTheme.colorScheme.onError
                 ),
-                modifier = Modifier.defaultMinSize(
-                    minWidth = Spacing.minTouchTarget,
-                    minHeight = Spacing.minTouchTarget
-                )
-            ) {
-                Text(text = stringResource(R.string.settings_unlock_remove))
-            }
+                modifier = Modifier.defaultMinSize(Spacing.minTouchTarget, Spacing.minTouchTarget)
+            ) { Text(text = stringResource(R.string.settings_unlock_remove)) }
         },
         dismissButton = {
             TextButton(
-                onClick = onDismiss,
-                modifier = Modifier.defaultMinSize(
-                    minWidth = Spacing.minTouchTarget,
-                    minHeight = Spacing.minTouchTarget
-                )
-            ) {
-                Text(text = stringResource(R.string.action_cancel))
-            }
+                onClick = {
+                    haptics.tick()
+                    onDismiss()
+                },
+                modifier = Modifier.defaultMinSize(Spacing.minTouchTarget, Spacing.minTouchTarget)
+            ) { Text(text = stringResource(R.string.action_cancel)) }
         }
     )
 }
@@ -224,35 +230,32 @@ private fun RevokePairedPhoneDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val haptics = rememberVeloCastHaptics()
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(text = stringResource(R.string.settings_revoke_title, deviceName)) },
         text = { Text(text = stringResource(R.string.settings_revoke_body)) },
         confirmButton = {
             Button(
-                onClick = onConfirm,
+                onClick = {
+                    haptics.reject()
+                    onConfirm()
+                },
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.error,
                     contentColor = MaterialTheme.colorScheme.onError
                 ),
-                modifier = Modifier.defaultMinSize(
-                    minWidth = Spacing.minTouchTarget,
-                    minHeight = Spacing.minTouchTarget
-                )
-            ) {
-                Text(text = stringResource(R.string.settings_paired_revoke))
-            }
+                modifier = Modifier.defaultMinSize(Spacing.minTouchTarget, Spacing.minTouchTarget)
+            ) { Text(text = stringResource(R.string.settings_paired_revoke)) }
         },
         dismissButton = {
             TextButton(
-                onClick = onDismiss,
-                modifier = Modifier.defaultMinSize(
-                    minWidth = Spacing.minTouchTarget,
-                    minHeight = Spacing.minTouchTarget
-                )
-            ) {
-                Text(text = stringResource(R.string.action_cancel))
-            }
+                onClick = {
+                    haptics.tick()
+                    onDismiss()
+                },
+                modifier = Modifier.defaultMinSize(Spacing.minTouchTarget, Spacing.minTouchTarget)
+            ) { Text(text = stringResource(R.string.action_cancel)) }
         }
     )
 }

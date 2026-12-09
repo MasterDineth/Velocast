@@ -34,6 +34,7 @@ import com.mastersoft.velocast.designsystem.components.EmptyState
 import com.mastersoft.velocast.designsystem.components.StatusChip
 import com.mastersoft.velocast.designsystem.theme.Spacing
 import com.mastersoft.velocast.designsystem.theme.VeloCastTheme
+import com.mastersoft.velocast.designsystem.theme.rememberVeloCastHaptics
 import com.mastersoft.velocast.ui.components.ForgetDeviceDialog
 import com.mastersoft.velocast.ui.components.RenameDeviceDialog
 import com.mastersoft.velocast.ui.components.ViewerErrorPanel
@@ -233,8 +234,12 @@ private fun DetailsHeaderCard(state: DeviceDetailsUiState, onConnect: () -> Unit
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             StatusChip(status = state.status)
+            val haptics = rememberVeloCastHaptics()
             Button(
-                onClick = onConnect,
+                onClick = {
+                    haptics.confirm()
+                    onConnect()
+                },
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(
@@ -293,8 +298,12 @@ private fun UnresolvedPrepareBanner(count: Int, onReviewChecks: () -> Unit) {
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.weight(1f)
             )
+            val haptics = rememberVeloCastHaptics()
             TextButton(
-                onClick = onReviewChecks,
+                onClick = {
+                    haptics.confirm()
+                    onReviewChecks()
+                },
                 modifier = Modifier.defaultMinSize(
                     minWidth = Spacing.minTouchTarget,
                     minHeight = Spacing.minTouchTarget
@@ -373,6 +382,8 @@ private fun DetailsActionsSection(
     onOpenUnlockHelper: () -> Unit,
     onForget: () -> Unit
 ) {
+    val haptics = rememberVeloCastHaptics()
+    val buttonMod = Modifier.defaultMinSize(Spacing.minTouchTarget, Spacing.minTouchTarget)
     FlowRow(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
@@ -380,53 +391,43 @@ private fun DetailsActionsSection(
     ) {
         if (fileRecoveryEnabled) {
             OutlinedButton(
-                onClick = onRecoverFiles,
-                modifier = Modifier.defaultMinSize(
-                    minWidth = Spacing.minTouchTarget,
-                    minHeight = Spacing.minTouchTarget
-                )
-            ) {
-                Text(text = stringResource(R.string.action_recover_files))
-            }
+                onClick = {
+                    haptics.confirm()
+                    onRecoverFiles()
+                },
+                modifier = buttonMod
+            ) { Text(text = stringResource(R.string.action_recover_files)) }
         }
         OutlinedButton(
-            onClick = onWake,
-            modifier = Modifier.defaultMinSize(
-                minWidth = Spacing.minTouchTarget,
-                minHeight = Spacing.minTouchTarget
-            )
-        ) {
-            Text(text = stringResource(R.string.details_action_wake))
-        }
+            onClick = {
+                haptics.tick()
+                onWake()
+            },
+            modifier = buttonMod
+        ) { Text(text = stringResource(R.string.details_action_wake)) }
         OutlinedButton(
-            onClick = onEditName,
-            modifier = Modifier.defaultMinSize(
-                minWidth = Spacing.minTouchTarget,
-                minHeight = Spacing.minTouchTarget
-            )
-        ) {
-            Text(text = stringResource(R.string.details_action_edit_name))
-        }
+            onClick = {
+                haptics.tick()
+                onEditName()
+            },
+            modifier = buttonMod
+        ) { Text(text = stringResource(R.string.details_action_edit_name)) }
         OutlinedButton(
-            onClick = onOpenUnlockHelper,
-            modifier = Modifier.defaultMinSize(
-                minWidth = Spacing.minTouchTarget,
-                minHeight = Spacing.minTouchTarget
-            )
-        ) {
-            Text(text = stringResource(R.string.details_action_unlock_helper))
-        }
+            onClick = {
+                haptics.tick()
+                onOpenUnlockHelper()
+            },
+            modifier = buttonMod
+        ) { Text(text = stringResource(R.string.details_action_unlock_helper)) }
         TextButton(
-            onClick = onForget,
+            onClick = {
+                haptics.reject()
+                onForget()
+            },
             colors = ButtonDefaults.textButtonColors(
                 contentColor = MaterialTheme.colorScheme.error
             ),
-            modifier = Modifier.defaultMinSize(
-                minWidth = Spacing.minTouchTarget,
-                minHeight = Spacing.minTouchTarget
-            )
-        ) {
-            Text(text = stringResource(R.string.action_forget_device))
-        }
+            modifier = buttonMod
+        ) { Text(text = stringResource(R.string.action_forget_device)) }
     }
 }

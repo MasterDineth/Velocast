@@ -1,6 +1,16 @@
 package com.mastersoft.velocast.ui.screens
 
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -147,6 +157,8 @@ private fun RescueDecisionFlowCard(
     onOpenAddDevice: () -> Unit,
     onOpenDevices: () -> Unit
 ) {
+    val reduceMotion = VeloCastTheme.motion.reduceMotion
+    val durationMs = VeloCastTheme.motion.mediumDurationMs
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.extraLarge,
@@ -162,15 +174,33 @@ private fun RescueDecisionFlowCard(
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.semantics { heading() }
             )
-            RescueDecisionFlowBody(
-                currentNode = state.currentNode,
-                onAnswerYes = onAnswerYes,
-                onAnswerNo = onAnswerNo,
-                onPairWithUsb = onPairWithUsb,
-                onOpenAddDevice = onOpenAddDevice,
-                onOpenDevices = onOpenDevices
-            )
-            if (state.canGoBack) {
+            val enterAnim = if (reduceMotion) {
+                EnterTransition.None
+            } else {
+                expandVertically(tween(durationMs)) + fadeIn(tween(durationMs))
+            }
+            val exitAnim = if (reduceMotion) {
+                ExitTransition.None
+            } else {
+                shrinkVertically(tween(durationMs)) + fadeOut(tween(durationMs))
+            }
+            AnimatedContent(
+                targetState = state.currentNode,
+                transitionSpec = { enterAnim togetherWith exitAnim },
+                label = "rescueDecisionNode"
+            ) { node ->
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                    RescueDecisionFlowBody(
+                        currentNode = node,
+                        onAnswerYes = onAnswerYes,
+                        onAnswerNo = onAnswerNo,
+                        onPairWithUsb = onPairWithUsb,
+                        onOpenAddDevice = onOpenAddDevice,
+                        onOpenDevices = onOpenDevices
+                    )
+                }
+            }
+            AnimatedVisibility(visible = state.canGoBack, enter = enterAnim, exit = exitAnim) {
                 RescueDecisionHistoryActions(onStepBack = onStepBack, onResetFlow = onResetFlow)
             }
         }
@@ -251,9 +281,13 @@ private fun RescueDecisionFlowBody(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RescueDecisionHistoryActions(onStepBack: () -> Unit, onResetFlow: () -> Unit) {
+    val haptics = rememberVeloCastHaptics()
     FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
         TextButton(
-            onClick = onStepBack,
+            onClick = {
+                haptics.tick()
+                onStepBack()
+            },
             modifier = Modifier.defaultMinSize(
                 minWidth = Spacing.minTouchTarget,
                 minHeight = Spacing.minTouchTarget
@@ -262,7 +296,10 @@ private fun RescueDecisionHistoryActions(onStepBack: () -> Unit, onResetFlow: ()
             Text(text = stringResource(R.string.rescue_flow_back))
         }
         TextButton(
-            onClick = onResetFlow,
+            onClick = {
+                haptics.tick()
+                onResetFlow()
+            },
             modifier = Modifier.defaultMinSize(
                 minWidth = Spacing.minTouchTarget,
                 minHeight = Spacing.minTouchTarget
@@ -349,8 +386,12 @@ private fun OutcomeStep(
             )
             Text(text = stringResource(bodyRes), style = MaterialTheme.typography.bodyMedium)
             if (ctaRes != null) {
+                val haptics = rememberVeloCastHaptics()
                 Button(
-                    onClick = onCtaClick,
+                    onClick = {
+                        haptics.confirm()
+                        onCtaClick()
+                    },
                     shape = CircleShape,
                     modifier = Modifier
                         .fillMaxWidth()

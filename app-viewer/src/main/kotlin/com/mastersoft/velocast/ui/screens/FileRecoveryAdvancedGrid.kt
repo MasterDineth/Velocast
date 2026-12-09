@@ -131,9 +131,15 @@ private fun ExplorerGridTile(
     if (mediaItem != null) {
         LaunchedEffect(entry.remotePath) { onThumbnailRequested(entry.remotePath) }
     }
-    val onPreview: (() -> Unit)? = mediaItem?.let {
+    val onLongClickPreview: (() -> Unit)? = mediaItem?.let {
         {
             haptics.longPress()
+            onAction(FileRecoveryAction.OpenLightbox(it))
+        }
+    }
+    val onTapPreview: (() -> Unit)? = mediaItem?.let {
+        {
+            haptics.tick()
             onAction(FileRecoveryAction.OpenLightbox(it))
         }
     }
@@ -158,7 +164,7 @@ private fun ExplorerGridTile(
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = Spacing.minTouchTarget)
-            .combinedClickable(onClick = onOpenOrToggle, onLongClick = onPreview)
+            .combinedClickable(onClick = onOpenOrToggle, onLongClick = onLongClickPreview)
     ) {
         ExplorerGridTileContent(
             rowUi = rowUi,
@@ -166,7 +172,7 @@ private fun ExplorerGridTile(
                 haptics.tick()
                 onAction(FileRecoveryAction.ToggleExplorerSelection(entry.remotePath))
             },
-            onPreview = onPreview
+            onPreview = onTapPreview
         )
     }
 }

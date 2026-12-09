@@ -16,7 +16,7 @@ import androidx.compose.ui.platform.LocalView
 class VeloCastHaptics(private val view: View) {
     /** Crisp tick for navigation tabs, segmented switches, chips, toggles, and checkboxes. */
     fun tick() {
-        view.performHapticFeedback(tickHapticConstant(Build.VERSION.SDK_INT))
+        view.performHapticFeedback(tickHapticConstant())
     }
 
     /** Confirmation pulse for primary CTAs (`Connect`, `Load files`, `Copy / Save`, `Refresh`). */
@@ -42,12 +42,7 @@ fun rememberVeloCastHaptics(): VeloCastHaptics {
     return remember(view) { VeloCastHaptics(view) }
 }
 
-internal fun tickHapticConstant(sdkInt: Int): Int =
-    if (sdkInt >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-        HapticFeedbackConstants.SEGMENT_TICK
-    } else {
-        HapticFeedbackConstants.CLOCK_TICK
-    }
+internal fun tickHapticConstant(): Int = HapticFeedbackConstants.CLOCK_TICK
 
 internal fun confirmHapticConstant(sdkInt: Int): Int = if (sdkInt >= Build.VERSION_CODES.R) {
     HapticFeedbackConstants.CONFIRM

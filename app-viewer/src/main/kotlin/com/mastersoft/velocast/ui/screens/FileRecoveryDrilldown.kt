@@ -146,11 +146,9 @@ internal fun RecoveryAlbumDrilldownContent(
 @Composable
 private fun DrilldownHeaderBar(state: FileRecoveryUiState, onAction: (FileRecoveryAction) -> Unit) {
     val numFmt = NumberFormat.getIntegerInstance()
-    val nextMode = if (state.viewMode == RecoveryViewMode.GRID) {
-        RecoveryViewMode.LIST
-    } else {
-        RecoveryViewMode.GRID
-    }
+    val haptics = rememberVeloCastHaptics()
+    val isGrid = state.viewMode == RecoveryViewMode.GRID
+    val nextMode = if (isGrid) RecoveryViewMode.LIST else RecoveryViewMode.GRID
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.sm, vertical = Spacing.xs),
         verticalAlignment = Alignment.CenterVertically,
@@ -181,20 +179,13 @@ private fun DrilldownHeaderBar(state: FileRecoveryUiState, onAction: (FileRecove
             )
         }
         SortPillButton(state.sortField, state.sortAscending) {
+            haptics.tick()
             onAction(FileRecoveryAction.OpenSortSheet)
         }
         DrilldownCircleButton(
-            iconRes = if (state.viewMode == RecoveryViewMode.GRID) {
-                R.drawable.ic_view_list
-            } else {
-                R.drawable.ic_view_grid
-            },
+            iconRes = if (isGrid) R.drawable.ic_view_list else R.drawable.ic_view_grid,
             contentDesc = stringResource(
-                if (nextMode == RecoveryViewMode.LIST) {
-                    R.string.file_recovery_view_list
-                } else {
-                    R.string.file_recovery_view_grid
-                }
+                if (isGrid) R.string.file_recovery_view_list else R.string.file_recovery_view_grid
             ),
             iconSize = LayoutIconSize,
             onClick = { onAction(FileRecoveryAction.SetViewMode(nextMode)) }
@@ -209,8 +200,12 @@ private fun DrilldownCircleButton(
     iconSize: androidx.compose.ui.unit.Dp,
     onClick: () -> Unit
 ) {
+    val haptics = rememberVeloCastHaptics()
     Surface(
-        onClick = onClick,
+        onClick = {
+            haptics.tick()
+            onClick()
+        },
         shape = CircleShape,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = Modifier.size(TopButtonSize)
@@ -256,8 +251,12 @@ private fun DrilldownGrid(
                     haptics.tick()
                     onAction(FileRecoveryAction.TogglePhotoSelection(itemUi.item.remotePath))
                 },
-                onPreview = {
+                onLongClickPreview = {
                     haptics.longPress()
+                    onAction(FileRecoveryAction.OpenLightbox(itemUi.item))
+                },
+                onTapPreview = {
+                    haptics.tick()
                     onAction(FileRecoveryAction.OpenLightbox(itemUi.item))
                 }
             )
@@ -294,8 +293,12 @@ private fun DrilldownList(
                     haptics.tick()
                     onAction(FileRecoveryAction.TogglePhotoSelection(itemUi.item.remotePath))
                 },
-                onPreview = {
+                onLongClickPreview = {
                     haptics.longPress()
+                    onAction(FileRecoveryAction.OpenLightbox(itemUi.item))
+                },
+                onTapPreview = {
+                    haptics.tick()
                     onAction(FileRecoveryAction.OpenLightbox(itemUi.item))
                 }
             )
@@ -308,7 +311,8 @@ private fun DrilldownList(
 private fun MediaGridTile(
     itemUi: RecoverableItemUi,
     onToggleSelect: () -> Unit,
-    onPreview: () -> Unit
+    onLongClickPreview: () -> Unit,
+    onTapPreview: () -> Unit
 ) {
     val item = itemUi.item
     val animSpec = if (VeloCastTheme.motion.reduceMotion) {
@@ -327,7 +331,7 @@ private fun MediaGridTile(
             .aspectRatio(1f)
             .clip(MaterialTheme.shapes.large)
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .combinedClickable(onClick = onToggleSelect, onLongClick = onPreview)
+            .combinedClickable(onClick = onToggleSelect, onLongClick = onLongClickPreview)
             .semantics {
                 role = Role.Checkbox
                 contentDescription = "${item.name}, ${formatByteSize(item.sizeBytes)}"
@@ -353,7 +357,7 @@ private fun MediaGridTile(
         Box(modifier = Modifier.align(Alignment.TopStart).padding(Spacing.xs)) {
             SelectionCheckBadge(selected = itemUi.isSelected, onDarkMedia = true)
         }
-        MediaGridPreviewButton(item.name, onPreview, Modifier.align(Alignment.TopEnd))
+        MediaGridPreviewButton(item.name, onTapPreview, Modifier.align(Alignment.TopEnd))
         ItemStatusBadge(
             status = itemUi.transferStatus,
             modifier = Modifier.align(Alignment.BottomEnd).padding(Spacing.xs)
@@ -389,7 +393,8 @@ private fun MediaGridPreviewButton(
 private fun MediaListRow(
     itemUi: RecoverableItemUi,
     onToggleSelect: () -> Unit,
-    onPreview: () -> Unit
+    onLongClickPreview: () -> Unit,
+    onTapPreview: () -> Unit
 ) {
     val item = itemUi.item
     val rowBg = if (itemUi.isSelected) {
@@ -403,7 +408,7 @@ private fun MediaListRow(
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = Spacing.minTouchTarget)
-            .combinedClickable(onClick = onToggleSelect, onLongClick = onPreview)
+            .combinedClickable(onClick = onToggleSelect, onLongClick = onLongClickPreview)
             .semantics { role = Role.Checkbox }
     ) {
         Row(
@@ -417,7 +422,7 @@ private fun MediaListRow(
             SelectionCheckBadge(selected = itemUi.isSelected, onDarkMedia = false)
             Box(
                 modifier = Modifier.size(ListThumbSize).clip(MaterialTheme.shapes.medium)
-                    .clickable(onClick = onPreview)
+                    .clickable(onClick = onTapPreview)
             ) { MediaThumbnailOrPlaceholder(item, itemUi.thumbnail, Modifier.fillMaxSize()) }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -436,7 +441,7 @@ private fun MediaListRow(
                 )
             }
             ItemStatusBadge(status = itemUi.transferStatus)
-            IconButton(onClick = onPreview) {
+            IconButton(onClick = onTapPreview) {
                 Icon(
                     painter = painterResource(R.drawable.ic_visibility),
                     contentDescription = stringResource(

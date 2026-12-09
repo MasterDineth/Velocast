@@ -24,11 +24,7 @@ class VeloCastHapticsTest {
     fun hapticConstantsSelectApiSafeCodes() {
         assertEquals(
             HapticFeedbackConstants.CLOCK_TICK,
-            tickHapticConstant(Build.VERSION_CODES.O)
-        )
-        assertEquals(
-            HapticFeedbackConstants.SEGMENT_TICK,
-            tickHapticConstant(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+            tickHapticConstant()
         )
         assertEquals(
             HapticFeedbackConstants.CONTEXT_CLICK,
@@ -67,7 +63,7 @@ class VeloCastHapticsTest {
 
         assertEquals(
             listOf(
-                tickHapticConstant(Build.VERSION.SDK_INT),
+                HapticFeedbackConstants.CLOCK_TICK,
                 confirmHapticConstant(Build.VERSION.SDK_INT),
                 HapticFeedbackConstants.LONG_PRESS,
                 rejectHapticConstant(Build.VERSION.SDK_INT)

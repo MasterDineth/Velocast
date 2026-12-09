@@ -36,6 +36,7 @@ import com.mastersoft.velocast.client.UnlockAttemptState
 import com.mastersoft.velocast.designsystem.theme.Spacing
 import com.mastersoft.velocast.designsystem.theme.VeloCastIcons
 import com.mastersoft.velocast.designsystem.theme.VeloCastTheme
+import com.mastersoft.velocast.designsystem.theme.rememberVeloCastHaptics
 import com.mastersoft.velocast.ui.components.ViewerErrorPanel
 import com.mastersoft.velocast.ui.error.ErrorFixAction
 import com.mastersoft.velocast.ui.error.ViewerErrorUiModel
@@ -135,8 +136,12 @@ private fun ScreenOffBanner(onWake: () -> Unit, onDismiss: () -> Unit) {
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.weight(1f)
             )
+            val haptics = rememberVeloCastHaptics()
             Button(
-                onClick = onWake,
+                onClick = {
+                    haptics.confirm()
+                    onWake()
+                },
                 modifier = Modifier.defaultMinSize(
                     minWidth = Spacing.minTouchTarget,
                     minHeight = Spacing.minTouchTarget
@@ -198,8 +203,12 @@ private fun LockedBanner(
 
 @Composable
 private fun BannerDismissButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val haptics = rememberVeloCastHaptics()
     IconButton(
-        onClick = onClick,
+        onClick = {
+            haptics.tick()
+            onClick()
+        },
         modifier = modifier.size(Spacing.minTouchTarget)
     ) {
         Icon(
@@ -212,28 +221,25 @@ private fun BannerDismissButton(onClick: () -> Unit, modifier: Modifier = Modifi
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LockedBannerActions(onTypePin: () -> Unit, onOpenUnlockHelper: () -> Unit) {
+    val haptics = rememberVeloCastHaptics()
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
         verticalArrangement = Arrangement.spacedBy(Spacing.xs)
     ) {
         Button(
-            onClick = onTypePin,
-            modifier = Modifier.defaultMinSize(
-                minWidth = Spacing.minTouchTarget,
-                minHeight = Spacing.minTouchTarget
-            )
-        ) {
-            Text(text = stringResource(R.string.viewer_action_type_pin))
-        }
+            onClick = {
+                haptics.confirm()
+                onTypePin()
+            },
+            modifier = Modifier.defaultMinSize(Spacing.minTouchTarget, Spacing.minTouchTarget)
+        ) { Text(text = stringResource(R.string.viewer_action_type_pin)) }
         OutlinedButton(
-            onClick = onOpenUnlockHelper,
-            modifier = Modifier.defaultMinSize(
-                minWidth = Spacing.minTouchTarget,
-                minHeight = Spacing.minTouchTarget
-            )
-        ) {
-            Text(text = stringResource(R.string.viewer_action_unlock_helper))
-        }
+            onClick = {
+                haptics.tick()
+                onOpenUnlockHelper()
+            },
+            modifier = Modifier.defaultMinSize(Spacing.minTouchTarget, Spacing.minTouchTarget)
+        ) { Text(text = stringResource(R.string.viewer_action_unlock_helper)) }
     }
 }
 
@@ -277,28 +283,23 @@ internal fun MirrorReconnectingOverlay(
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    val haptics = rememberVeloCastHaptics()
                     Button(
-                        onClick = onRetryNow,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(
-                                minWidth = Spacing.minTouchTarget,
-                                minHeight = Spacing.minTouchTarget
-                            )
-                    ) {
-                        Text(text = stringResource(R.string.error_fix_link_lost))
-                    }
+                        onClick = {
+                            haptics.confirm()
+                            onRetryNow()
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                            .defaultMinSize(Spacing.minTouchTarget, Spacing.minTouchTarget)
+                    ) { Text(text = stringResource(R.string.error_fix_link_lost)) }
                     OutlinedButton(
-                        onClick = onGiveUp,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(
-                                minWidth = Spacing.minTouchTarget,
-                                minHeight = Spacing.minTouchTarget
-                            )
-                    ) {
-                        Text(text = stringResource(R.string.error_secondary_give_up))
-                    }
+                        onClick = {
+                            haptics.reject()
+                            onGiveUp()
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                            .defaultMinSize(Spacing.minTouchTarget, Spacing.minTouchTarget)
+                    ) { Text(text = stringResource(R.string.error_secondary_give_up)) }
                 }
             }
         }
@@ -336,28 +337,23 @@ internal fun MirrorPausedOverlay(onResume: () -> Unit, onDisconnect: () -> Unit)
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    val haptics = rememberVeloCastHaptics()
                     Button(
-                        onClick = onResume,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(
-                                minWidth = Spacing.minTouchTarget,
-                                minHeight = Spacing.minTouchTarget
-                            )
-                    ) {
-                        Text(text = stringResource(R.string.viewer_action_resume))
-                    }
+                        onClick = {
+                            haptics.confirm()
+                            onResume()
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                            .defaultMinSize(Spacing.minTouchTarget, Spacing.minTouchTarget)
+                    ) { Text(text = stringResource(R.string.viewer_action_resume)) }
                     OutlinedButton(
-                        onClick = onDisconnect,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(
-                                minWidth = Spacing.minTouchTarget,
-                                minHeight = Spacing.minTouchTarget
-                            )
-                    ) {
-                        Text(text = stringResource(R.string.action_disconnect))
-                    }
+                        onClick = {
+                            haptics.reject()
+                            onDisconnect()
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                            .defaultMinSize(Spacing.minTouchTarget, Spacing.minTouchTarget)
+                    ) { Text(text = stringResource(R.string.action_disconnect)) }
                 }
             }
         }
@@ -388,8 +384,12 @@ internal fun MirrorFailedOverlay(
                     onFixAction = onErrorFix,
                     onCopyDiagnostics = onCopyDiagnostics
                 )
+                val haptics = rememberVeloCastHaptics()
                 OutlinedButton(
-                    onClick = onReturnToDevices,
+                    onClick = {
+                        haptics.tick()
+                        onReturnToDevices()
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(
@@ -423,7 +423,13 @@ internal fun MirrorKeyboardSheet(
                 .padding(Spacing.md),
             verticalArrangement = Arrangement.spacedBy(Spacing.sm)
         ) {
-            MirrorKeyboardHeader(onClose = { onKeyboardAction(MirrorKeyboardAction.Close) })
+            val haptics = rememberVeloCastHaptics()
+            MirrorKeyboardHeader(
+                onClose = {
+                    haptics.tick()
+                    onKeyboardAction(MirrorKeyboardAction.Close)
+                }
+            )
             OutlinedTextField(
                 value = draft,
                 onValueChange = { onKeyboardAction(MirrorKeyboardAction.DraftChanged(it)) },
@@ -436,7 +442,10 @@ internal fun MirrorKeyboardSheet(
                 onKeyboardAction = onKeyboardAction
             )
             OutlinedButton(
-                onClick = { onKeyboardAction(MirrorKeyboardAction.PasteFromViewerClipboard) },
+                onClick = {
+                    haptics.confirm()
+                    onKeyboardAction(MirrorKeyboardAction.PasteFromViewerClipboard)
+                },
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(
@@ -479,13 +488,17 @@ private fun MirrorKeyboardActionRow(
     sendEnabled: Boolean,
     onKeyboardAction: (MirrorKeyboardAction) -> Unit
 ) {
+    val haptics = rememberVeloCastHaptics()
     FlowRow(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
         verticalArrangement = Arrangement.spacedBy(Spacing.xs)
     ) {
         Button(
-            onClick = { onKeyboardAction(MirrorKeyboardAction.SendDraft) },
+            onClick = {
+                haptics.confirm()
+                onKeyboardAction(MirrorKeyboardAction.SendDraft)
+            },
             enabled = sendEnabled,
             modifier = Modifier.defaultMinSize(
                 minWidth = Spacing.minTouchTarget,
@@ -495,7 +508,10 @@ private fun MirrorKeyboardActionRow(
             Text(text = stringResource(R.string.viewer_keyboard_send))
         }
         OutlinedButton(
-            onClick = { onKeyboardAction(MirrorKeyboardAction.SendEnter) },
+            onClick = {
+                haptics.tick()
+                onKeyboardAction(MirrorKeyboardAction.SendEnter)
+            },
             modifier = Modifier.defaultMinSize(
                 minWidth = Spacing.minTouchTarget,
                 minHeight = Spacing.minTouchTarget
@@ -504,7 +520,10 @@ private fun MirrorKeyboardActionRow(
             Text(text = stringResource(R.string.viewer_keyboard_enter))
         }
         OutlinedButton(
-            onClick = { onKeyboardAction(MirrorKeyboardAction.SendBackspace) },
+            onClick = {
+                haptics.tick()
+                onKeyboardAction(MirrorKeyboardAction.SendBackspace)
+            },
             modifier = Modifier.defaultMinSize(
                 minWidth = Spacing.minTouchTarget,
                 minHeight = Spacing.minTouchTarget
