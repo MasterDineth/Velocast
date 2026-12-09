@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -69,25 +70,23 @@ internal fun OtgStepIllustration(stepIndex: Int, modifier: Modifier = Modifier) 
     }
 }
 
-@Composable
-internal fun OtgWalkthroughSection(highlighted: Boolean) {
+internal fun LazyListScope.otgWalkthroughItems(highlighted: Boolean) {
     val steps = listOf(
         R.string.rescue_otg_step1_title to R.string.rescue_otg_step1_body,
         R.string.rescue_otg_step2_title to R.string.rescue_otg_step2_body,
         R.string.rescue_otg_step3_title to R.string.rescue_otg_step3_body,
         R.string.rescue_otg_step4_title to R.string.rescue_otg_step4_body
     )
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(Spacing.md)
-    ) {
+    item(key = "otg_heading") {
         Text(
             text = stringResource(R.string.rescue_otg_section_title),
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.semantics { heading() }
         )
-        steps.forEachIndexed { index, (titleRes, bodyRes) ->
+    }
+    steps.forEachIndexed { index, (titleRes, bodyRes) ->
+        item(key = "otg_step_$index") {
             OtgWalkthroughStepCard(
                 stepIndex = index,
                 titleRes = titleRes,

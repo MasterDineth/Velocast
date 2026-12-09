@@ -16,15 +16,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -98,50 +98,57 @@ fun RescueGuideContent(
 ) {
     val bottomOverlayPadding = LocalViewerBottomOverlayPadding.current
     val haptics = rememberVeloCastHaptics()
-    Column(
+    LazyColumn(
         modifier = modifier
             .fillMaxSize()
-            .scrollBoundaryHaptics(haptics)
-            .verticalScroll(rememberScrollState())
-            .padding(
-                start = Spacing.md,
-                end = Spacing.md,
-                top = Spacing.md,
-                bottom = Spacing.xxl + bottomOverlayPadding
-            ),
+            .scrollBoundaryHaptics(haptics),
+        contentPadding = PaddingValues(
+            start = Spacing.md,
+            end = Spacing.md,
+            top = Spacing.md,
+            bottom = Spacing.xxl + bottomOverlayPadding
+        ),
         verticalArrangement = Arrangement.spacedBy(Spacing.lg)
     ) {
-        Text(
-            text = stringResource(R.string.rescue_guide_intro),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        RescueDecisionFlowCard(
-            state = state,
-            onAnswerYes = onAnswerYes,
-            onAnswerNo = onAnswerNo,
-            onStepBack = onStepBack,
-            onResetFlow = onResetFlow,
-            onPairWithUsb = onPairWithUsb,
-            onOpenAddDevice = onOpenAddDevice,
-            onOpenDevices = onOpenDevices
-        )
-        OtgWalkthroughSection(highlighted = state.highlightOtgWalkthrough)
-        HonestLimitsSection(highlighted = state.highlightHonestLimits)
-        Button(
-            onClick = {
-                haptics.confirm()
-                onPairWithUsb()
-            },
-            shape = CircleShape,
-            modifier = Modifier
-                .fillMaxWidth()
-                .defaultMinSize(
-                    minWidth = Spacing.minTouchTarget,
-                    minHeight = Spacing.minTouchTarget
-                )
-        ) {
-            Text(text = stringResource(R.string.rescue_guide_pair_usb))
+        item(key = "rescue_intro") {
+            Text(
+                text = stringResource(R.string.rescue_guide_intro),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        item(key = "rescue_decision_flow") {
+            RescueDecisionFlowCard(
+                state = state,
+                onAnswerYes = onAnswerYes,
+                onAnswerNo = onAnswerNo,
+                onStepBack = onStepBack,
+                onResetFlow = onResetFlow,
+                onPairWithUsb = onPairWithUsb,
+                onOpenAddDevice = onOpenAddDevice,
+                onOpenDevices = onOpenDevices
+            )
+        }
+        otgWalkthroughItems(highlighted = state.highlightOtgWalkthrough)
+        item(key = "rescue_honest_limits") {
+            HonestLimitsSection(highlighted = state.highlightHonestLimits)
+        }
+        item(key = "rescue_pair_usb") {
+            Button(
+                onClick = {
+                    haptics.confirm()
+                    onPairWithUsb()
+                },
+                shape = CircleShape,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(
+                        minWidth = Spacing.minTouchTarget,
+                        minHeight = Spacing.minTouchTarget
+                    )
+            ) {
+                Text(text = stringResource(R.string.rescue_guide_pair_usb))
+            }
         }
     }
 }

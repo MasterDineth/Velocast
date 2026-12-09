@@ -3,14 +3,14 @@ package com.mastersoft.velocast.ui.screens
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -101,33 +101,44 @@ fun SettingsContent(
 ) {
     val bottomOverlayPadding = LocalViewerBottomOverlayPadding.current
     val haptics = rememberVeloCastHaptics()
-    Column(
+    LazyColumn(
         modifier = modifier
             .fillMaxSize()
-            .scrollBoundaryHaptics(haptics)
-            .verticalScroll(rememberScrollState())
-            .padding(
-                start = Spacing.md,
-                end = Spacing.md,
-                top = Spacing.md,
-                bottom = Spacing.xxl + bottomOverlayPadding
-            ),
+            .scrollBoundaryHaptics(haptics),
+        contentPadding = PaddingValues(
+            start = Spacing.md,
+            end = Spacing.md,
+            top = Spacing.md,
+            bottom = Spacing.xxl + bottomOverlayPadding
+        ),
         verticalArrangement = Arrangement.spacedBy(Spacing.md)
     ) {
-        ConnectionAndQualitySection(state = state, onPreferenceAction = onPreferenceAction)
-        OverlayAndTelemetrySection(state = state, onPreferenceAction = onPreferenceAction)
-        UnlockHelperSection(devices = state.pairedDevices, onUnlockAction = onUnlockAction)
-        PairedPhonesSection(devices = state.pairedDevices, onRequestRevoke = onRequestRevoke)
-        ToolsAndAdvancedSection(
-            state = state,
-            onPreferenceAction = onPreferenceAction,
-            onOpenDiagnostics = onOpenDiagnostics,
-            onReopenOnboarding = onReopenOnboarding
-        )
-        AboutAndLicencesSection(
-            appVersion = state.appVersion,
-            onOpenLicences = onOpenPrivacyAndLicences
-        )
+        item(key = "connection_and_quality") {
+            ConnectionAndQualitySection(state = state, onPreferenceAction = onPreferenceAction)
+        }
+        item(key = "overlay_and_telemetry") {
+            OverlayAndTelemetrySection(state = state, onPreferenceAction = onPreferenceAction)
+        }
+        item(key = "unlock_helper") {
+            UnlockHelperSection(devices = state.pairedDevices, onUnlockAction = onUnlockAction)
+        }
+        item(key = "paired_phones") {
+            PairedPhonesSection(devices = state.pairedDevices, onRequestRevoke = onRequestRevoke)
+        }
+        item(key = "tools_and_advanced") {
+            ToolsAndAdvancedSection(
+                state = state,
+                onPreferenceAction = onPreferenceAction,
+                onOpenDiagnostics = onOpenDiagnostics,
+                onReopenOnboarding = onReopenOnboarding
+            )
+        }
+        item(key = "about_and_licences") {
+            AboutAndLicencesSection(
+                appVersion = state.appVersion,
+                onOpenLicences = onOpenPrivacyAndLicences
+            )
+        }
     }
 
     SettingsDialogs(

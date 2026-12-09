@@ -1,6 +1,7 @@
 package com.mastersoft.velocast.ui.screens
 
 import android.graphics.BitmapFactory
+import android.util.LruCache
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -45,6 +46,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -82,6 +84,8 @@ import com.mastersoft.velocast.ui.viewmodel.RecoveryViewMode
 import com.mastersoft.velocast.ui.viewmodel.ThumbnailBytes
 import com.mastersoft.velocast.ui.viewmodel.formatByteSize
 import java.text.NumberFormat
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private const val ALBUM_GRID_COLUMNS = 2
 private const val ALBUM_COVER_RATIO = 4f / 3f
@@ -509,16 +513,29 @@ internal fun MediaThumbnailOrPlaceholder(
     }
 }
 
+private const val THUMBNAIL_CACHE_MAX_ENTRIES = 64
+private val decodedThumbnailCache =
+    LruCache<ThumbnailBytes, ImageBitmap>(THUMBNAIL_CACHE_MAX_ENTRIES)
+
 @Composable
-internal fun rememberDecodedBitmap(thumbnail: ThumbnailBytes?): ImageBitmap? = remember(thumbnail) {
-    if (thumbnail == null || thumbnail.bytes.isEmpty()) {
-        null
-    } else {
-        runCatching {
-            BitmapFactory.decodeByteArray(thumbnail.bytes, 0, thumbnail.bytes.size)
-                ?.asImageBitmap()
-        }.getOrNull()
+internal fun rememberDecodedBitmap(thumbnail: ThumbnailBytes?): ImageBitmap? {
+    if (thumbnail == null || thumbnail.bytes.isEmpty()) return null
+    val cached = remember(thumbnail) { decodedThumbnailCache.get(thumbnail) }
+    val decoded by produceState<ImageBitmap?>(initialValue = cached, key1 = thumbnail) {
+        if (value == null) {
+            val bitmap = withContext(Dispatchers.Default) {
+                runCatching {
+                    BitmapFactory.decodeByteArray(thumbnail.bytes, 0, thumbnail.bytes.size)
+                        ?.asImageBitmap()
+                }.getOrNull()
+            }
+            if (bitmap != null) {
+                decodedThumbnailCache.put(thumbnail, bitmap)
+            }
+            value = bitmap
+        }
     }
+    return decoded
 }
 
 @Composable
