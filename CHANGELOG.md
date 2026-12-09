@@ -2,6 +2,23 @@
 
 All notable changes to VeloCast and VeloCast Host are documented in this file.
 
+## [2.2.0] — File & Photo Recovery, Material 3 Expressive UI & Polish
+
+### Added
+- **File & Photo Recovery over Wireless ADB & USB OTG (`S18A`, enabled by default)**:
+  - **Photos & Videos mode**: Automatic media discovery across 7 standard Android roots (`DCIM`, `Pictures`, `Movies`, WhatsApp, Telegram, `Download`), Grid/List layouts at both album and item levels, persistent `Name A -> Z` default sort (`Date` / `Size` / `Name`, ascending/descending), and full-screen zoomable Gallery Lightbox with one-tap **Save this file**.
+  - **Advanced mode**: Full `/sdcard` explorer with List and 3-column Grid views, hold-to-select with animated trailing checkboxes, non-blocking async folder size/item-count calculation (`du -sk` with `listRecursive` fallback), recursive folder copy preserving SAF hierarchy, and **Device Data Backup** for Contacts (`.vcf` vCard 3.0) and SMS/Call Logs (JSON/CSV) with OEM restriction handling and zero PII logging.
+  - **Resumable SAF transfers**: Streaming ADB `sync:` (`LIST`/`STAT`/`RECV`) to Storage Access Framework `.velocast.part` files with silent SHA-256 verification, immediate Pause/Cancel, and `velocast_file_transfer` notifications (`RecoveryTransferNotifier`). Still toggleable in **Settings -> Advanced -> File & photo recovery**.
+- **Material 3 Expressive Redesign**:
+  - Android 12+ Dynamic Color support, flat tonal surface hierarchy with no card borders/shadows, Obsidian-style GPU-gliding Floating Navigation Bar, custom offline Rescue Guide WebP illustrations, unified circular tonal back buttons, and gliding segmented pills in Add Device and Sort sheets.
+- **Haptics, Motion & Performance**:
+  - Crisp app-wide `VeloCastHaptics`, exact impact-frame `ScrollBoundaryHaptics`, full-width launcher-style tab slides, predictive back (`enableOnBackInvokedCallback="true"`), lazy `RescueGuideScreen`/`SettingsScreen` lists, and off-main-thread `LruCache` thumbnail decoding.
+
+### Fixed
+- Pop `ConnectingRoute` from the back stack on mirror exit and cancel connection cleanly via `BackHandler`.
+- Fixed `75%` string formatting typo in viewer preferences/UI.
+- Resolved USB OTG unit test flake (`AdbUsbTransportTest`) and parallelized CI verification jobs.
+
 ## [2.1.0] — Release Engineering, Performance, Compose UI & Hardening
 
 ### Added & Improved

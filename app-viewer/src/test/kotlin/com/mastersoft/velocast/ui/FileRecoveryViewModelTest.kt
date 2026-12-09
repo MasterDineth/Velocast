@@ -59,14 +59,20 @@ class FileRecoveryViewModelTest {
     val mainDispatcherRule = MainDispatcherRule(StandardTestDispatcher())
 
     @Test
-    fun `feature flag defaults to false and toggles via SettingsViewModel`() =
+    fun `feature flag defaults to true and toggles via SettingsViewModel`() =
         runTest(mainDispatcherRule.dispatcher) {
-            assertFalse(FeatureFlags.FILE_RECOVERY)
+            assertTrue(FeatureFlags.FILE_RECOVERY)
             val settingsGateway = FakeViewerSettingsGateway()
             val settingsVm = SettingsViewModel(InMemoryDeviceStore(), settingsGateway)
             runCurrent()
 
+            assertTrue(settingsVm.uiState.value.fileRecoveryEnabled)
+            settingsVm.onPreferenceAction(SettingsPreferenceAction.SetFileRecoveryEnabled(false))
+            runCurrent()
+
             assertFalse(settingsVm.uiState.value.fileRecoveryEnabled)
+            assertFalse(settingsGateway.preferencesFlow.value.fileRecoveryEnabled)
+
             settingsVm.onPreferenceAction(SettingsPreferenceAction.SetFileRecoveryEnabled(true))
             runCurrent()
 

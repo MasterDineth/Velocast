@@ -475,12 +475,11 @@ class ViewerNavigationTest {
         val store = InMemoryDeviceStore().apply { upsert(device) }
         val settingsGateway = FakeViewerSettingsGateway()
         val sessionGateway = FakeViewerSessionGateway()
-        val deps =
-            testDependencies(
-                store,
-                sessionGateway = sessionGateway,
-                settingsGateway = settingsGateway
-            )
+        val deps = testDependencies(
+            store,
+            sessionGateway = sessionGateway,
+            settingsGateway = settingsGateway
+        )
         val compactSize = WindowSizeClass.calculateFromSize(DpSize(412.dp, 915.dp))
 
         composeRule.setContent {
@@ -489,8 +488,10 @@ class ViewerNavigationTest {
             }
         }
         composeRule.waitForIdle()
+        composeRule.onNodeWithText("Files").assertIsDisplayed()
+        settingsGateway.featureFlags.setFileRecoveryEnabled(false)
+        composeRule.waitForIdle()
         assertEquals(0, composeRule.onAllNodesWithText("Files").fetchSemanticsNodes().size)
-
         settingsGateway.featureFlags.setFileRecoveryEnabled(true)
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Files").assertIsDisplayed().performClick()
@@ -498,9 +499,8 @@ class ViewerNavigationTest {
         composeRule.onNodeWithText("Rescue Pixel").assertIsDisplayed()
         composeRule.onNodeWithText("Photos & Videos").assertIsDisplayed()
         composeRule.onNodeWithText("Advanced").assertIsDisplayed()
-        composeRule.onNodeWithText(
-            "Load files from old phone"
-        ).performScrollTo().assertIsDisplayed()
+        val loadText = "Load files from old phone"
+        composeRule.onNodeWithText(loadText).performScrollTo().assertIsDisplayed()
 
         composeRule.onNodeWithText("Devices").performClick()
         composeRule.waitForIdle()

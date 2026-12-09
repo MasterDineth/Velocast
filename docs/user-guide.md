@@ -75,20 +75,19 @@ If the old phone uses a numeric lock-screen PIN (4–8 digits) and you want to u
 
 ---
 
-## 3A. File & Photo Rescue (Experimental, Flag-Gated)
+## 3A. File & Photo Rescue
 
 VeloCast can pull photos, videos, documents, and device backups directly from your old phone over Wireless ADB or USB OTG (`sync:`) without requesting broad storage permissions on the viewer.
 
-1. **Enable the feature flag**: Open **Settings -> Advanced** and turn on **File & photo recovery** (off by default in release builds).
-2. **Open Rescue**: Tap the **Rescue** tab or tap **Recover files** from **Device details**.
-3. **Guided Setup & Destination**: Pick your paired old phone in the top-left switcher, choose a destination folder on this phone via Android's system folder picker (Storage Access Framework), and tap **Load files from old phone**.
-4. **Photos & Videos mode**:
+1. **Open Files**: Tap the **Files** tab or tap **Recover files** from **Device details** (enabled by default in `v2.2.0`; can be toggled under **Settings -> Advanced -> File & photo recovery**).
+2. **Guided Setup & Destination**: Pick your paired old phone in the top-left switcher, choose a destination folder on this phone via Android's system folder picker (Storage Access Framework), and tap **Load files from old phone**.
+3. **Photos & Videos mode**:
    - Browse discovered media folders (`DCIM`, `Pictures`, `Movies`, WhatsApp, Telegram, `Download`) in **Grid** or **List** layout, sorted by **Date**, **Size**, or **Name** (ascending or descending).
    - Select whole folders or open an album to pick individual items, and long-press (or tap the preview icon) for a full-resolution zoomable lightbox preview with one-tap **Save this file**.
-5. **Advanced mode**:
+4. **Advanced mode**:
    - **Device Data Backup**: Export **Contacts** (`.vcf` vCard 3.0) and **SMS & Calls** (JSON/CSV) directly into your chosen folder when permitted by the old phone's firmware.
    - **Full File Explorer**: Browse `/sdcard`, inspect real folder sizes, select files or folders recursively, and copy them while preserving subfolder structure.
-6. **Pause, cancel, or resume**: Use the floating dock (`✕ Discard` / `Copy →`) to start saving. You can pause or resume anytime without losing progress, while integrity checks run automatically in the background.
+5. **Pause, cancel, or resume**: Use the floating dock (`✕ Discard` / `Copy →`) to start saving. You can pause or resume anytime without losing progress, while integrity checks run automatically in the background.
 
 ---
 

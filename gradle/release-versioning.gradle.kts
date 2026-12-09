@@ -53,7 +53,7 @@ fun resolveGitTagOrNull(): String? {
 }
 
 val resolvedVersion = resolveGitTagOrNull()?.let(::parseVeloCastTag)
-    ?: VeloCastVersionInfo(versionCode = 2010000, versionName = "2.1.0-dev")
+    ?: VeloCastVersionInfo(versionCode = 2020000, versionName = "2.2.0-dev")
 
 val keystorePath = providers.environmentVariable("VELOCAST_KEYSTORE_PATH").orNull
     ?: providers.gradleProperty("velocast.keystorePath").orNull
