@@ -427,6 +427,16 @@ private fun dispatchSheetOrSortAction(
         is FileRecoveryAction.SetViewMode ->
             mutableState.update { it.copy(viewMode = action.mode) }
 
+        FileRecoveryAction.ToggleExplorerViewMode ->
+            mutableState.update {
+                val nextMode = if (it.explorerViewMode == RecoveryViewMode.LIST) {
+                    RecoveryViewMode.GRID
+                } else {
+                    RecoveryViewMode.LIST
+                }
+                it.copy(explorerViewMode = nextMode)
+            }
+
         is FileRecoveryAction.SetSortField ->
             mutableState.update { RecoverySorter.recomputeAll(it.copy(sortField = action.field)) }
 

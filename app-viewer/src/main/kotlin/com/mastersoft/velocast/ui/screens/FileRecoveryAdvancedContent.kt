@@ -19,11 +19,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -57,6 +58,7 @@ import com.mastersoft.velocast.ui.viewmodel.DeviceDataBackupKind
 import com.mastersoft.velocast.ui.viewmodel.ExplorerEntryUi
 import com.mastersoft.velocast.ui.viewmodel.FileRecoveryAction
 import com.mastersoft.velocast.ui.viewmodel.FileRecoveryUiState
+import com.mastersoft.velocast.ui.viewmodel.RecoveryViewMode
 import com.mastersoft.velocast.ui.viewmodel.explorerParentPath
 import com.mastersoft.velocast.ui.viewmodel.formatByteSize
 import com.mastersoft.velocast.ui.viewmodel.formatShortTimestamp
@@ -70,7 +72,6 @@ private val PreviewIconSize = 20.dp
 private val ChevronSize = 18.dp
 private val SelectAllChipHeight = 32.dp
 private val BottomDockClearance = 96.dp
-private const val DIVIDER_ALPHA = 0.35f
 private const val SUBTITLE_ALPHA = 0.85f
 
 @Composable
@@ -79,11 +80,24 @@ internal fun RecoveryAdvancedContent(
     onAction: (FileRecoveryAction) -> Unit,
     onThumbnailRequested: (String) -> Unit = {},
     modifier: Modifier = Modifier,
-    listState: LazyListState = rememberLazyListState()
+    listState: LazyListState = rememberLazyListState(),
+    gridState: LazyGridState = rememberLazyGridState()
 ) {
     val parentPath = explorerParentPath(state.explorerPath)
     val emptyDir = !state.isLoadingExplorer && state.hasLoadedExplorer &&
         state.explorerEntries.isEmpty()
+    if (state.explorerViewMode == RecoveryViewMode.GRID) {
+        RecoveryAdvancedGrid(
+            state = state,
+            parentPath = parentPath,
+            emptyDir = emptyDir,
+            onAction = onAction,
+            onThumbnailRequested = onThumbnailRequested,
+            gridState = gridState,
+            modifier = modifier
+        )
+        return
+    }
     val bottomOverlayPadding = LocalViewerBottomOverlayPadding.current
     val haptics = rememberVeloCastHaptics()
     LazyColumn(
@@ -95,7 +109,7 @@ internal fun RecoveryAdvancedContent(
             top = Spacing.xs,
             bottom = BottomDockClearance + bottomOverlayPadding
         ),
-        verticalArrangement = Arrangement.spacedBy(Spacing.none)
+        verticalArrangement = Arrangement.spacedBy(Spacing.xxs)
     ) {
         item { DeviceDataBackupSection(state = state, onAction = onAction) }
         state.backupBannerKind?.let { kind ->
@@ -113,14 +127,7 @@ internal fun RecoveryAdvancedContent(
             }
         }
         if (emptyDir) {
-            item {
-                Text(
-                    text = stringResource(R.string.file_recovery_explorer_empty),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(vertical = Spacing.md)
-                )
-            }
+            item { ExplorerEmptyNotice() }
         } else {
             items(items = state.explorerEntries, key = { it.entry.remotePath }) { rowUi ->
                 ExplorerRow(
@@ -134,38 +141,33 @@ internal fun RecoveryAdvancedContent(
 }
 
 @Composable
-private fun ExplorerUpRow(parentPath: String, onClick: () -> Unit) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(onClick = onClick)
-                .defaultMinSize(minHeight = Spacing.minTouchTarget)
-                .padding(horizontal = Spacing.xs, vertical = Spacing.xs),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
-        ) {
-            Icon(
-                painter = painterResource(VeloCastIcons.ArrowBack),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(ChevronSize)
-            )
-            Text(
-                text = stringResource(R.string.file_recovery_explorer_up, parentPath),
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-        }
-        HorizontalDivider(
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = DIVIDER_ALPHA)
+internal fun ExplorerUpRow(parentPath: String, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .defaultMinSize(minHeight = Spacing.minTouchTarget)
+            .padding(horizontal = Spacing.xs, vertical = Spacing.sm),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+    ) {
+        Icon(
+            painter = painterResource(VeloCastIcons.ArrowBack),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(ChevronSize)
+        )
+        Text(
+            text = stringResource(R.string.file_recovery_explorer_up, parentPath),
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface
         )
     }
 }
 
 @Composable
-private fun DeviceDataBackupSection(
+internal fun DeviceDataBackupSection(
     state: FileRecoveryUiState,
     onAction: (FileRecoveryAction) -> Unit
 ) {
@@ -278,7 +280,7 @@ private fun BackupBentoCard(
 }
 
 @Composable
-private fun BackupRestrictedBanner(kind: DeviceDataBackupKind, onDismiss: () -> Unit) {
+internal fun BackupRestrictedBanner(kind: DeviceDataBackupKind, onDismiss: () -> Unit) {
     val categoryName = stringResource(
         if (kind == DeviceDataBackupKind.CONTACTS) {
             R.string.file_recovery_backup_contacts_title
@@ -326,7 +328,7 @@ private fun BackupRestrictedBanner(kind: DeviceDataBackupKind, onDismiss: () -> 
 }
 
 @Composable
-private fun ExplorerHeaderRow(state: FileRecoveryUiState, onAction: (FileRecoveryAction) -> Unit) {
+internal fun ExplorerHeaderRow(state: FileRecoveryUiState, onAction: (FileRecoveryAction) -> Unit) {
     val allVisibleSelected = state.explorerEntries.isNotEmpty() &&
         state.explorerEntries.all { it.isSelected }
     Row(
@@ -363,6 +365,14 @@ private fun ExplorerHeaderRow(state: FileRecoveryUiState, onAction: (FileRecover
                 onClick = {
                     haptics.tick()
                     onAction(FileRecoveryAction.OpenSortSheet)
+                }
+            )
+            val isGrid = state.explorerViewMode == RecoveryViewMode.GRID
+            ExplorerViewToggleButton(
+                isGrid = isGrid,
+                onClick = {
+                    haptics.tick()
+                    onAction(FileRecoveryAction.ToggleExplorerViewMode)
                 }
             )
             ExplorerSelectAllChip(
@@ -441,34 +451,30 @@ private fun ExplorerRow(
     } else {
         Color.Transparent
     }
-    Column(modifier = Modifier.fillMaxWidth().background(rowBg)) {
-        Row(
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(rowBg, RoundedCornerShape(Spacing.sm))
+            .defaultMinSize(minHeight = Spacing.minTouchTarget)
+            .combinedClickable(onClick = onOpenOrToggle, onLongClick = onPreview)
+            .padding(horizontal = Spacing.xs, vertical = Spacing.sm),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+    ) {
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .defaultMinSize(minHeight = Spacing.minTouchTarget)
-                .combinedClickable(onClick = onOpenOrToggle, onLongClick = onPreview)
-                .padding(horizontal = Spacing.xxs, vertical = Spacing.xs),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
-        ) {
-            Box(
-                modifier = Modifier
-                    .defaultMinSize(Spacing.minTouchTarget, Spacing.minTouchTarget)
-                    .clickable {
-                        haptics.tick()
-                        onAction(FileRecoveryAction.ToggleExplorerSelection(entry.remotePath))
-                    }
-                    .semantics {
-                        role = Role.Checkbox
-                        contentDescription = entry.name
-                    },
-                contentAlignment = Alignment.Center
-            ) { SelectionCheckBadge(selected = rowUi.isSelected, onDarkMedia = false) }
-            ExplorerRowContent(rowUi = rowUi, onPreview = onPreview, modifier = Modifier.weight(1f))
-        }
-        HorizontalDivider(
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = DIVIDER_ALPHA)
-        )
+                .defaultMinSize(Spacing.minTouchTarget, Spacing.minTouchTarget)
+                .clickable {
+                    haptics.tick()
+                    onAction(FileRecoveryAction.ToggleExplorerSelection(entry.remotePath))
+                }
+                .semantics {
+                    role = Role.Checkbox
+                    contentDescription = entry.name
+                },
+            contentAlignment = Alignment.Center
+        ) { SelectionCheckBadge(selected = rowUi.isSelected, onDarkMedia = false) }
+        ExplorerRowContent(rowUi = rowUi, onPreview = onPreview, modifier = Modifier.weight(1f))
     }
 }
 
@@ -519,7 +525,7 @@ private fun ExplorerRowContent(
             val previewTint = MaterialTheme.colorScheme.onSurfaceVariant
             IconButton(onClick = onPreview) {
                 Icon(
-                    painterResource(R.drawable.ic_search),
+                    painterResource(R.drawable.ic_visibility),
                     previewCd,
                     Modifier.size(PreviewIconSize),
                     previewTint

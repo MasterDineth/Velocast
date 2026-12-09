@@ -376,7 +376,7 @@ private fun MediaGridPreviewButton(
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(
-                painter = painterResource(R.drawable.ic_search),
+                painter = painterResource(R.drawable.ic_visibility),
                 contentDescription = stringResource(R.string.file_recovery_preview_cd, itemName),
                 modifier = Modifier.size(PreviewIconSize)
             )
@@ -438,7 +438,7 @@ private fun MediaListRow(
             ItemStatusBadge(status = itemUi.transferStatus)
             IconButton(onClick = onPreview) {
                 Icon(
-                    painter = painterResource(R.drawable.ic_search),
+                    painter = painterResource(R.drawable.ic_visibility),
                     contentDescription = stringResource(
                         R.string.file_recovery_preview_cd,
                         item.name

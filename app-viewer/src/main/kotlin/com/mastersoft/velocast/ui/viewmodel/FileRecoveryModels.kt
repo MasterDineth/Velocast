@@ -155,6 +155,7 @@ data class FileRecoveryUiState(
     val hasLoadedMedia: Boolean = false,
     val isScanningMedia: Boolean = false,
     val viewMode: RecoveryViewMode = RecoveryViewMode.GRID,
+    val explorerViewMode: RecoveryViewMode = RecoveryViewMode.LIST,
     val sortField: RecoverySortField = RecoverySortField.DATE,
     val sortAscending: Boolean = false,
     val isSortSheetOpen: Boolean = false,
@@ -221,6 +222,7 @@ sealed interface FileRecoveryAction {
     data object LoadFiles : FileRecoveryAction
     data object Refresh : FileRecoveryAction
     data class SetViewMode(val mode: RecoveryViewMode) : FileRecoveryAction
+    data object ToggleExplorerViewMode : FileRecoveryAction
     data object OpenSortSheet : FileRecoveryAction
     data object DismissSortSheet : FileRecoveryAction
     data class SetSortField(val field: RecoverySortField) : FileRecoveryAction

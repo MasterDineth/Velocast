@@ -116,6 +116,7 @@ class DeviceDataBackupRestrictedException(
 ) : IOException(message)
 
 /** Gateway backing `FileRecoveryViewModel` (`S18A`). */
+@Suppress("TooManyFunctions")
 interface FileRecoveryGateway {
     suspend fun scanMediaFolders(deviceId: String): List<MediaFolderSummary>
 
@@ -150,9 +151,18 @@ interface FileRecoveryGateway {
     fun readSavedDestination(): Pair<String, String>?
 
     fun saveDestination(treeUri: String, displayName: String)
+
+    fun loadSavedSortPreference(): Pair<RecoverySortField, Boolean>? = null
+
+    fun saveSortPreference(field: RecoverySortField, ascending: Boolean) = Unit
+
+    fun loadSavedExplorerViewMode(): RecoveryViewMode? = null
+
+    fun saveExplorerViewMode(mode: RecoveryViewMode) = Unit
 }
 
 /** Production [FileRecoveryGateway] backed by [AdbClient.sync] and SAF [RecoveryDestinationFactory]. */
+@Suppress("TooManyFunctions")
 class AdbFileRecoveryGateway(
     private val context: Context,
     private val deviceStore: DeviceStore,
@@ -340,6 +350,24 @@ class AdbFileRecoveryGateway(
     override fun saveDestination(treeUri: String, displayName: String) {
         prefs.recoveryDestinationTreeUri = treeUri
         prefs.recoveryDestinationLabel = displayName
+    }
+
+    override fun loadSavedSortPreference(): Pair<RecoverySortField, Boolean>? =
+        prefs.readRecoverySortPreference()?.let { (rawField, ascending) ->
+            RecoverySortField.entries.firstOrNull { it.name == rawField }?.to(ascending)
+        }
+
+    override fun saveSortPreference(field: RecoverySortField, ascending: Boolean) {
+        prefs.saveRecoverySortPreference(field.name, ascending)
+    }
+
+    override fun loadSavedExplorerViewMode(): RecoveryViewMode? {
+        val raw = prefs.recoveryExplorerViewMode ?: return null
+        return RecoveryViewMode.entries.firstOrNull { it.name == raw }
+    }
+
+    override fun saveExplorerViewMode(mode: RecoveryViewMode) {
+        prefs.recoveryExplorerViewMode = mode.name
     }
 
     private companion object {

@@ -122,14 +122,17 @@ fun FileRecoveryContent(
     val mediaGridState = rememberLazyGridState()
     val mediaListState = rememberLazyListState()
     val advancedListState = rememberLazyListState()
+    val advancedGridState = rememberLazyGridState()
     val modeSwitchVisible = rememberModeSwitchVisible(
         mode = state.mode,
         viewMode = state.viewMode,
+        explorerViewMode = state.explorerViewMode,
         hasLoadedMedia = state.hasLoadedMedia,
         isAlbumOpen = state.openAlbumPath != null,
         mediaGridState = mediaGridState,
         mediaListState = mediaListState,
-        advancedListState = advancedListState
+        advancedListState = advancedListState,
+        advancedGridState = advancedGridState
     )
     val bottomOverlayPadding = LocalViewerBottomOverlayPadding.current
     val haptics = rememberVeloCastHaptics()
@@ -154,6 +157,7 @@ fun FileRecoveryContent(
                 mediaGridState = mediaGridState,
                 mediaListState = mediaListState,
                 advancedListState = advancedListState,
+                advancedGridState = advancedGridState,
                 modifier = Modifier.weight(1f).fillMaxWidth()
             )
         }
@@ -196,14 +200,16 @@ private fun RecoveryLightboxSlot(
 private fun rememberModeSwitchVisible(
     mode: RecoveryMode,
     viewMode: RecoveryViewMode,
+    explorerViewMode: RecoveryViewMode,
     hasLoadedMedia: Boolean,
     isAlbumOpen: Boolean,
     mediaGridState: LazyGridState,
     mediaListState: LazyListState,
-    advancedListState: LazyListState
+    advancedListState: LazyListState,
+    advancedGridState: LazyGridState
 ): Boolean {
-    var visible by remember(mode, viewMode, isAlbumOpen) { mutableStateOf(true) }
-    LaunchedEffect(mode, viewMode, hasLoadedMedia, isAlbumOpen) {
+    var visible by remember(mode, viewMode, explorerViewMode, isAlbumOpen) { mutableStateOf(true) }
+    LaunchedEffect(mode, viewMode, explorerViewMode, hasLoadedMedia, isAlbumOpen) {
         if (isAlbumOpen) {
             visible = true
             return@LaunchedEffect
@@ -214,10 +220,12 @@ private fun rememberModeSwitchVisible(
             readActiveScrollPosition(
                 mode = mode,
                 viewMode = viewMode,
+                explorerViewMode = explorerViewMode,
                 hasLoadedMedia = hasLoadedMedia,
                 mediaGridState = mediaGridState,
                 mediaListState = mediaListState,
-                advancedListState = advancedListState
+                advancedListState = advancedListState,
+                advancedGridState = advancedGridState
             )
         }.collect { (index, offset) ->
             if (index == 0 && offset <= SCROLL_TOP_TOLERANCE_PX) {
@@ -247,11 +255,16 @@ private fun rememberModeSwitchVisible(
 private fun readActiveScrollPosition(
     mode: RecoveryMode,
     viewMode: RecoveryViewMode,
+    explorerViewMode: RecoveryViewMode,
     hasLoadedMedia: Boolean,
     mediaGridState: LazyGridState,
     mediaListState: LazyListState,
-    advancedListState: LazyListState
+    advancedListState: LazyListState,
+    advancedGridState: LazyGridState
 ): Pair<Int, Int> = when {
+    mode == RecoveryMode.ADVANCED && explorerViewMode == RecoveryViewMode.GRID ->
+        advancedGridState.firstVisibleItemIndex to advancedGridState.firstVisibleItemScrollOffset
+
     mode == RecoveryMode.ADVANCED ->
         advancedListState.firstVisibleItemIndex to advancedListState.firstVisibleItemScrollOffset
 
@@ -272,6 +285,7 @@ private fun RecoveryBodySwitch(
     mediaGridState: LazyGridState,
     mediaListState: LazyListState,
     advancedListState: LazyListState,
+    advancedGridState: LazyGridState,
     modifier: Modifier = Modifier
 ) {
     Box(modifier = modifier) {
@@ -296,7 +310,8 @@ private fun RecoveryBodySwitch(
                 state = state,
                 onAction = onAction,
                 onThumbnailRequested = onThumbnailRequested,
-                listState = advancedListState
+                listState = advancedListState,
+                gridState = advancedGridState
             )
         }
     }

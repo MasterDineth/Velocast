@@ -43,10 +43,15 @@ class FileRecoveryViewModel(
     internal enum class LastScanKind { NONE, MEDIA, EXPLORER, TRANSFER }
 
     private val initialDest = gateway.readSavedDestination()
+    private val initialSort = gateway.loadSavedSortPreference()
+    private val initialExplorerViewMode = gateway.loadSavedExplorerViewMode()
     private val mutableState = MutableStateFlow(
         FileRecoveryUiState(
             deviceId = deviceId,
             deviceName = deviceStore.get(deviceId)?.displayName.orEmpty(),
+            explorerViewMode = initialExplorerViewMode ?: RecoveryViewMode.LIST,
+            sortField = initialSort?.first ?: RecoverySortField.DATE,
+            sortAscending = initialSort?.second ?: false,
             destinationTreeUri = initialDest?.first,
             destinationLabel = initialDest?.second
         )
@@ -98,7 +103,10 @@ class FileRecoveryViewModel(
     }
 
     fun onAction(action: FileRecoveryAction) {
-        if (dispatchSyncRecoveryAction(mutableState, action)) return
+        if (dispatchSyncRecoveryAction(mutableState, action)) {
+            persistSyncPreferenceIfNeeded(gateway, mutableState.value, action)
+            return
+        }
         if (handleNavigationOrDeviceAction(action)) return
         handleTransferOrDestAction(action)
     }
@@ -549,5 +557,22 @@ private fun setBackupStatus(
             DeviceDataBackupKind.CONTACTS -> it.copy(contactsBackupState = status)
             DeviceDataBackupKind.SMS_AND_CALLS -> it.copy(smsCallsBackupState = status)
         }
+    }
+}
+
+private fun persistSyncPreferenceIfNeeded(
+    gateway: FileRecoveryGateway,
+    state: FileRecoveryUiState,
+    action: FileRecoveryAction
+) {
+    when (action) {
+        is FileRecoveryAction.SetSortField,
+        is FileRecoveryAction.SetSortAscending ->
+            gateway.saveSortPreference(state.sortField, state.sortAscending)
+
+        FileRecoveryAction.ToggleExplorerViewMode ->
+            gateway.saveExplorerViewMode(state.explorerViewMode)
+
+        else -> Unit
     }
 }

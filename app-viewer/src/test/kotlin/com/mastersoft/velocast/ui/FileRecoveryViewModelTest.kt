@@ -97,6 +97,31 @@ class FileRecoveryViewModelTest {
     }
 
     @Test
+    fun `sort order and explorer view mode survive ViewModel recreation`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val store = InMemoryDeviceStore().apply { upsert(sampleDevice(id = "dev-1")) }
+            val gateway = FakeFileRecoveryGateway()
+            val firstVm = FileRecoveryViewModel("dev-1", store, gateway)
+            runCurrent()
+
+            assertEquals(RecoverySortField.DATE, firstVm.uiState.value.sortField)
+            assertFalse(firstVm.uiState.value.sortAscending)
+            assertEquals(RecoveryViewMode.LIST, firstVm.uiState.value.explorerViewMode)
+
+            firstVm.onAction(FileRecoveryAction.SetSortField(RecoverySortField.NAME))
+            firstVm.onAction(FileRecoveryAction.SetSortAscending(true))
+            firstVm.onAction(FileRecoveryAction.ToggleExplorerViewMode)
+            assertEquals(RecoveryViewMode.GRID, firstVm.uiState.value.explorerViewMode)
+
+            val recreatedVm = FileRecoveryViewModel("dev-1", store, gateway)
+            runCurrent()
+
+            assertEquals(RecoverySortField.NAME, recreatedVm.uiState.value.sortField)
+            assertTrue(recreatedVm.uiState.value.sortAscending)
+            assertEquals(RecoveryViewMode.GRID, recreatedVm.uiState.value.explorerViewMode)
+        }
+
+    @Test
     fun `loadFiles discovers albums, sorts, toggles layout, drills down, and saves`() =
         runTest(mainDispatcherRule.dispatcher) {
             val store = InMemoryDeviceStore().apply { upsert(sampleDevice(id = "dev-1")) }
@@ -838,6 +863,8 @@ private class FakeFileRecoveryGateway : FileRecoveryGateway {
     val pulledPaths = ArrayList<String>()
     val deletedPartials = ArrayList<String>()
     var savedDestination: Pair<String, String>? = null
+    var savedSortPreference: Pair<RecoverySortField, Boolean>? = null
+    var savedExplorerViewMode: RecoveryViewMode? = null
     var scanFailure: Throwable? = null
     var beforePull: suspend (RecoverableFileItem, (Long, Long) -> Unit) -> Unit = { _, _ -> }
     var beforeMeasureDir: suspend (String) -> Unit = {}
@@ -901,6 +928,18 @@ private class FakeFileRecoveryGateway : FileRecoveryGateway {
 
     override fun saveDestination(treeUri: String, displayName: String) {
         savedDestination = treeUri to displayName
+    }
+
+    override fun loadSavedSortPreference(): Pair<RecoverySortField, Boolean>? = savedSortPreference
+
+    override fun saveSortPreference(field: RecoverySortField, ascending: Boolean) {
+        savedSortPreference = field to ascending
+    }
+
+    override fun loadSavedExplorerViewMode(): RecoveryViewMode? = savedExplorerViewMode
+
+    override fun saveExplorerViewMode(mode: RecoveryViewMode) {
+        savedExplorerViewMode = mode
     }
 
     override suspend fun deletePartialFile(item: RecoverableFileItem, destinationTreeUri: String) {
