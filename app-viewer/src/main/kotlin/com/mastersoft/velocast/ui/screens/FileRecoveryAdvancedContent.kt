@@ -50,6 +50,7 @@ import com.mastersoft.velocast.designsystem.theme.Spacing
 import com.mastersoft.velocast.designsystem.theme.VeloCastIcons
 import com.mastersoft.velocast.designsystem.theme.VeloCastTheme
 import com.mastersoft.velocast.designsystem.theme.rememberVeloCastHaptics
+import com.mastersoft.velocast.designsystem.theme.scrollBoundaryHaptics
 import com.mastersoft.velocast.ui.navigation.LocalViewerBottomOverlayPadding
 import com.mastersoft.velocast.ui.viewmodel.DeviceBackupStatusUi
 import com.mastersoft.velocast.ui.viewmodel.DeviceDataBackupKind
@@ -84,9 +85,10 @@ internal fun RecoveryAdvancedContent(
     val emptyDir = !state.isLoadingExplorer && state.hasLoadedExplorer &&
         state.explorerEntries.isEmpty()
     val bottomOverlayPadding = LocalViewerBottomOverlayPadding.current
+    val haptics = rememberVeloCastHaptics()
     LazyColumn(
         state = listState,
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize().scrollBoundaryHaptics(haptics),
         contentPadding = PaddingValues(
             start = Spacing.md,
             end = Spacing.md,

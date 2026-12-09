@@ -37,6 +37,8 @@ import com.mastersoft.velocast.designsystem.components.HudCorner
 import com.mastersoft.velocast.designsystem.components.ToggleRow
 import com.mastersoft.velocast.designsystem.theme.Spacing
 import com.mastersoft.velocast.designsystem.theme.VeloCastTheme
+import com.mastersoft.velocast.designsystem.theme.rememberVeloCastHaptics
+import com.mastersoft.velocast.designsystem.theme.scrollBoundaryHaptics
 import com.mastersoft.velocast.ui.navigation.LocalViewerBottomOverlayPadding
 import com.mastersoft.velocast.ui.viewmodel.SettingsEvent
 import com.mastersoft.velocast.ui.viewmodel.SettingsPreferenceAction
@@ -98,9 +100,11 @@ fun SettingsContent(
     modifier: Modifier = Modifier
 ) {
     val bottomOverlayPadding = LocalViewerBottomOverlayPadding.current
+    val haptics = rememberVeloCastHaptics()
     Column(
         modifier = modifier
             .fillMaxSize()
+            .scrollBoundaryHaptics(haptics)
             .verticalScroll(rememberScrollState())
             .padding(
                 start = Spacing.md,

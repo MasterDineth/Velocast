@@ -40,6 +40,7 @@ import com.mastersoft.velocast.designsystem.theme.Spacing
 import com.mastersoft.velocast.designsystem.theme.VeloCastIcons
 import com.mastersoft.velocast.designsystem.theme.VeloCastTheme
 import com.mastersoft.velocast.designsystem.theme.rememberVeloCastHaptics
+import com.mastersoft.velocast.designsystem.theme.scrollBoundaryHaptics
 import com.mastersoft.velocast.ui.navigation.LocalViewerBottomOverlayPadding
 import com.mastersoft.velocast.ui.viewmodel.RescueFlowNode
 import com.mastersoft.velocast.ui.viewmodel.RescueGuideUiState
@@ -86,9 +87,11 @@ fun RescueGuideContent(
     modifier: Modifier = Modifier
 ) {
     val bottomOverlayPadding = LocalViewerBottomOverlayPadding.current
+    val haptics = rememberVeloCastHaptics()
     Column(
         modifier = modifier
             .fillMaxSize()
+            .scrollBoundaryHaptics(haptics)
             .verticalScroll(rememberScrollState())
             .padding(
                 start = Spacing.md,
@@ -115,7 +118,6 @@ fun RescueGuideContent(
         )
         OtgWalkthroughSection(highlighted = state.highlightOtgWalkthrough)
         HonestLimitsSection(highlighted = state.highlightHonestLimits)
-        val haptics = rememberVeloCastHaptics()
         Button(
             onClick = {
                 haptics.confirm()

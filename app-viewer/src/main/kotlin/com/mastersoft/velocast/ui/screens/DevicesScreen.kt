@@ -39,6 +39,7 @@ import com.mastersoft.velocast.designsystem.components.EmptyState
 import com.mastersoft.velocast.designsystem.theme.Spacing
 import com.mastersoft.velocast.designsystem.theme.VeloCastTheme
 import com.mastersoft.velocast.designsystem.theme.rememberVeloCastHaptics
+import com.mastersoft.velocast.designsystem.theme.scrollBoundaryHaptics
 import com.mastersoft.velocast.ui.components.ForgetDeviceDialog
 import com.mastersoft.velocast.ui.components.RenameDeviceDialog
 import com.mastersoft.velocast.ui.components.ViewerErrorPanel
@@ -336,7 +337,7 @@ private fun DevicesListColumn(
     val bottomOverlayPadding = LocalViewerBottomOverlayPadding.current
     val haptics = rememberVeloCastHaptics()
     LazyColumn(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize().scrollBoundaryHaptics(haptics),
         contentPadding = PaddingValues(
             start = Spacing.md,
             top = Spacing.sm,

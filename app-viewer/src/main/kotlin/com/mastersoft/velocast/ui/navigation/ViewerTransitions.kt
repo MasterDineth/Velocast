@@ -4,18 +4,20 @@ import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.ui.unit.IntOffset
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavDestination
 import androidx.navigation.NavDestination.Companion.hasRoute
 
 private const val TRANSITION_DURATION_MS = 260
 private const val SLIDE_OFFSET_DIVISOR = 3
-private const val SUBTLE_FADE_ALPHA = 0.6f
 
 internal fun topLevelTabIndex(destination: NavDestination?): Int? = when {
     destination == null -> null
@@ -34,20 +36,22 @@ internal fun AnimatedContentTransitionScope<NavBackStackEntry>.viewerEnterTransi
     else -> {
         val initialTab = topLevelTabIndex(initialState.destination)
         val targetTab = topLevelTabIndex(targetState.destination)
-        val spec = tween<androidx.compose.ui.unit.IntOffset>(
-            durationMillis = TRANSITION_DURATION_MS,
-            easing = FastOutSlowInEasing
-        )
-        val fadeSpec = tween<Float>(
-            durationMillis = TRANSITION_DURATION_MS,
-            easing = FastOutSlowInEasing
-        )
         if (initialTab != null && targetTab != null) {
             val forward = targetTab >= initialTab
-            slideInHorizontally(spec) { width ->
-                if (forward) width / SLIDE_OFFSET_DIVISOR else -width / SLIDE_OFFSET_DIVISOR
-            } + fadeIn(fadeSpec, initialAlpha = SUBTLE_FADE_ALPHA)
+            val tabSpec = spring<IntOffset>(
+                dampingRatio = Spring.DampingRatioNoBouncy,
+                stiffness = Spring.StiffnessMediumLow
+            )
+            slideInHorizontally(tabSpec) { width -> if (forward) width else -width }
         } else {
+            val spec = tween<IntOffset>(
+                durationMillis = TRANSITION_DURATION_MS,
+                easing = FastOutSlowInEasing
+            )
+            val fadeSpec = tween<Float>(
+                durationMillis = TRANSITION_DURATION_MS,
+                easing = FastOutSlowInEasing
+            )
             slideInHorizontally(spec) { width -> width / SLIDE_OFFSET_DIVISOR } + fadeIn(fadeSpec)
         }
     }
@@ -61,20 +65,22 @@ internal fun AnimatedContentTransitionScope<NavBackStackEntry>.viewerExitTransit
     else -> {
         val initialTab = topLevelTabIndex(initialState.destination)
         val targetTab = topLevelTabIndex(targetState.destination)
-        val spec = tween<androidx.compose.ui.unit.IntOffset>(
-            durationMillis = TRANSITION_DURATION_MS,
-            easing = FastOutSlowInEasing
-        )
-        val fadeSpec = tween<Float>(
-            durationMillis = TRANSITION_DURATION_MS,
-            easing = FastOutSlowInEasing
-        )
         if (initialTab != null && targetTab != null) {
             val forward = targetTab >= initialTab
-            slideOutHorizontally(spec) { width ->
-                if (forward) -width / SLIDE_OFFSET_DIVISOR else width / SLIDE_OFFSET_DIVISOR
-            } + fadeOut(fadeSpec)
+            val tabSpec = spring<IntOffset>(
+                dampingRatio = Spring.DampingRatioNoBouncy,
+                stiffness = Spring.StiffnessMediumLow
+            )
+            slideOutHorizontally(tabSpec) { width -> if (forward) -width else width }
         } else {
+            val spec = tween<IntOffset>(
+                durationMillis = TRANSITION_DURATION_MS,
+                easing = FastOutSlowInEasing
+            )
+            val fadeSpec = tween<Float>(
+                durationMillis = TRANSITION_DURATION_MS,
+                easing = FastOutSlowInEasing
+            )
             slideOutHorizontally(spec) { width -> -width / SLIDE_OFFSET_DIVISOR } +
                 fadeOut(fadeSpec)
         }

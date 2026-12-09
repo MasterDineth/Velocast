@@ -52,6 +52,7 @@ import com.mastersoft.velocast.designsystem.theme.Spacing
 import com.mastersoft.velocast.designsystem.theme.VeloCastIcons
 import com.mastersoft.velocast.designsystem.theme.VeloCastTheme
 import com.mastersoft.velocast.designsystem.theme.rememberVeloCastHaptics
+import com.mastersoft.velocast.designsystem.theme.scrollBoundaryHaptics
 import com.mastersoft.velocast.ui.navigation.LocalViewerBottomOverlayPadding
 import com.mastersoft.velocast.ui.viewmodel.FileRecoveryAction
 import com.mastersoft.velocast.ui.viewmodel.FileRecoveryUiState
@@ -235,7 +236,7 @@ private fun DrilldownGrid(
     val haptics = rememberVeloCastHaptics()
     LazyVerticalGrid(
         columns = GridCells.Fixed(MEDIA_GRID_COLUMNS),
-        modifier = modifier,
+        modifier = modifier.scrollBoundaryHaptics(haptics),
         contentPadding = PaddingValues(
             start = Spacing.sm,
             end = Spacing.sm,
@@ -274,7 +275,7 @@ private fun DrilldownList(
     val bottomOverlayPadding = LocalViewerBottomOverlayPadding.current
     val haptics = rememberVeloCastHaptics()
     LazyColumn(
-        modifier = modifier,
+        modifier = modifier.scrollBoundaryHaptics(haptics),
         contentPadding = PaddingValues(
             start = Spacing.md,
             end = Spacing.md,

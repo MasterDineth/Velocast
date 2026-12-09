@@ -9,11 +9,14 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -23,10 +26,12 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -76,11 +81,16 @@ import com.mastersoft.velocast.designsystem.theme.Spacing
 import com.mastersoft.velocast.designsystem.theme.VeloCastIcons
 import com.mastersoft.velocast.designsystem.theme.VeloCastTheme
 import com.mastersoft.velocast.designsystem.theme.rememberVeloCastHaptics
+import kotlin.math.abs
 
 private val FloatingNavBorderWidth = 1.dp
 private val FloatingNavIconSize = 20.dp
+private val TopBarBackButtonSize = 40.dp
+private val TopBarBackIconSize = 20.dp
 private val DefaultBottomBarOverlayClearance = 80.dp
 private const val UNSELECTED_TAB_SCALE = 0.96f
+private const val PILL_SPRING_DAMPING = 0.78f
+private const val PILL_STRETCH_FACTOR = 0.14f
 
 internal val LocalViewerBottomOverlayPadding = compositionLocalOf { 0.dp }
 
@@ -181,15 +191,30 @@ private fun resolveBodyPadding(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ViewerTopBar(title: String, canNavigateBack: Boolean, onBack: () -> Unit) {
+    val haptics = rememberVeloCastHaptics()
     TopAppBar(
         title = { Text(text = title) },
         navigationIcon = {
             if (canNavigateBack) {
-                IconButton(onClick = onBack) {
-                    Icon(
-                        painter = painterResource(VeloCastIcons.ArrowBack),
-                        contentDescription = stringResource(R.string.nav_back)
-                    )
+                IconButton(
+                    onClick = {
+                        haptics.tick()
+                        onBack()
+                    }
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.size(TopBarBackButtonSize)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                painter = painterResource(VeloCastIcons.ArrowBack),
+                                contentDescription = stringResource(R.string.nav_back),
+                                modifier = Modifier.size(TopBarBackIconSize)
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -203,42 +228,57 @@ internal fun ViewerBottomBar(
     modifier: Modifier = Modifier,
     onSelectTab: (TopLevelTab) -> Unit
 ) {
+    val tabs = visibleTopLevelTabs(fileRecoveryEnabled)
+    val selectedIndex = tabs.indexOfFirst { destination.matchesTab(it) }.coerceAtLeast(0)
+    val animSpec = if (VeloCastTheme.motion.reduceMotion) {
+        snap<Float>()
+    } else {
+        spring(dampingRatio = PILL_SPRING_DAMPING, stiffness = Spring.StiffnessMediumLow)
+    }
+    val animatedIndex by animateFloatAsState(selectedIndex.toFloat(), animSpec, label = "navPill")
     Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(
-                start = Spacing.md,
-                end = Spacing.md,
-                bottom = Spacing.md
-            ),
+        modifier = modifier.fillMaxWidth().navigationBarsPadding()
+            .padding(start = Spacing.md, end = Spacing.md, bottom = Spacing.md),
         shape = CircleShape,
         color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        border = BorderStroke(
-            width = FloatingNavBorderWidth,
-            color = MaterialTheme.colorScheme.outlineVariant
-        ),
+        border = BorderStroke(FloatingNavBorderWidth, MaterialTheme.colorScheme.outlineVariant),
         shadowElevation = 0.dp
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .selectableGroup()
-                .padding(Spacing.xxs),
-            horizontalArrangement = Arrangement.spacedBy(Spacing.xxs),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(Spacing.xxs)) {
+            val gap = Spacing.xxs
+            val slotWidth = (maxWidth - gap * (tabs.size.coerceAtLeast(1) - 1)) /
+                tabs.size.coerceAtLeast(1)
+            val directionSign = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f
+            val stepPx = with(LocalDensity.current) { (slotWidth + gap).toPx() }
             val haptics = rememberVeloCastHaptics()
-            visibleTopLevelTabs(fileRecoveryEnabled).forEach { tab ->
-                FloatingNavTabItem(
-                    tab = tab,
-                    selected = destination.matchesTab(tab),
-                    onClick = {
-                        haptics.tick()
-                        onSelectTab(tab)
-                    },
-                    modifier = Modifier.weight(1f)
+            Box(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                Box(
+                    modifier = Modifier.align(Alignment.CenterStart).width(slotWidth)
+                        .fillMaxHeight()
+                        .graphicsLayer {
+                            translationX = directionSign * animatedIndex * stepPx
+                            val distance = abs(animatedIndex - selectedIndex).coerceIn(0f, 1f)
+                            scaleX = 1f + (distance * PILL_STRETCH_FACTOR)
+                        }
+                        .background(MaterialTheme.colorScheme.secondaryContainer, CircleShape)
                 )
+                Row(
+                    modifier = Modifier.fillMaxWidth().selectableGroup(),
+                    horizontalArrangement = Arrangement.spacedBy(gap),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    tabs.forEach { tab ->
+                        FloatingNavTabItem(
+                            tab = tab,
+                            selected = destination.matchesTab(tab),
+                            onClick = {
+                                haptics.tick()
+                                onSelectTab(tab)
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
             }
         }
     }
@@ -253,13 +293,11 @@ private fun FloatingNavTabItem(
 ) {
     val reduceMotion = VeloCastTheme.motion.reduceMotion
     val colorSpec = if (reduceMotion) snap<Color>() else tween(VeloCastTheme.motion.shortDurationMs)
-    val targetBg = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent
     val targetFg = if (selected) {
         MaterialTheme.colorScheme.onSecondaryContainer
     } else {
         MaterialTheme.colorScheme.onSurfaceVariant
     }
-    val containerColor by animateColorAsState(targetBg, colorSpec, label = "navTabContainer")
     val contentColor by animateColorAsState(targetFg, colorSpec, label = "navTabContent")
     val scaleSpec = if (reduceMotion) {
         snap()
@@ -275,7 +313,7 @@ private fun FloatingNavTabItem(
         selected = selected,
         onClick = onClick,
         shape = CircleShape,
-        color = containerColor,
+        color = Color.Transparent,
         contentColor = contentColor,
         modifier = modifier
             .defaultMinSize(minHeight = Spacing.minTouchTarget)

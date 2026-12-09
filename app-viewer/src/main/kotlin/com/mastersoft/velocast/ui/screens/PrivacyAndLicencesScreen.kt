@@ -33,6 +33,8 @@ import com.mastersoft.velocast.designsystem.components.PrivacyHighlightItem
 import com.mastersoft.velocast.designsystem.components.ThirdPartyLicenceItem
 import com.mastersoft.velocast.designsystem.theme.Spacing
 import com.mastersoft.velocast.designsystem.theme.VeloCastIcons
+import com.mastersoft.velocast.designsystem.theme.rememberVeloCastHaptics
+import com.mastersoft.velocast.designsystem.theme.scrollBoundaryHaptics
 
 private val ContentMaxWidth = 640.dp
 private val HeroBadgeSize = 48.dp
@@ -46,10 +48,12 @@ private const val DIVIDER_ALPHA = 0.4f
 fun PrivacyAndLicencesScreen(appVersion: String, modifier: Modifier = Modifier) {
     val privacyItems = viewerPrivacyItems()
     val thirdPartyLicences = viewerThirdPartyLicences()
+    val haptics = rememberVeloCastHaptics()
 
     Column(
         modifier = modifier
             .fillMaxSize()
+            .scrollBoundaryHaptics(haptics)
             .verticalScroll(rememberScrollState())
             .padding(
                 start = Spacing.md,
