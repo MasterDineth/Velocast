@@ -1,13 +1,26 @@
 package com.mastersoft.velocast.ui.screens
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -16,25 +29,36 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.mastersoft.velocast.R
 import com.mastersoft.velocast.client.LaunchMethod
 import com.mastersoft.velocast.designsystem.components.DeviceStatus
 import com.mastersoft.velocast.designsystem.theme.Spacing
 import com.mastersoft.velocast.designsystem.theme.VeloCastIcons
+import com.mastersoft.velocast.designsystem.theme.VeloCastTheme
+import com.mastersoft.velocast.designsystem.theme.rememberVeloCastHaptics
 import com.mastersoft.velocast.ui.viewmodel.RecoveryDeviceOptionUi
 import com.mastersoft.velocast.ui.viewmodel.RecoverySortField
+import kotlin.math.abs
 
 private val CheckIconSize = 16.dp
 private const val OFFLINE_ROW_ALPHA = 0.6f
 private const val META_ALPHA = 0.8f
+private const val DIRECTION_PILL_SPRING_DAMPING = 0.78f
+private const val DIRECTION_PILL_STRETCH = 0.12f
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -78,8 +102,15 @@ internal fun DevicePickerSheetContent(
                 modifier = Modifier.padding(vertical = Spacing.sm)
             )
         } else {
+            val haptics = rememberVeloCastHaptics()
             devices.forEach { device ->
-                DevicePickerRow(device = device, onClick = { onSelectDevice(device.id) })
+                DevicePickerRow(
+                    device = device,
+                    onClick = {
+                        haptics.tick()
+                        onSelectDevice(device.id)
+                    }
+                )
             }
         }
     }
@@ -224,32 +255,57 @@ internal fun SortOptionsSheetContent(
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.ExtraBold
         )
+        val haptics = rememberVeloCastHaptics()
         fields.forEach { (field, labelRes) ->
             SortFieldRow(
                 label = stringResource(labelRes),
                 selected = sortField == field,
-                onClick = { onSelectField(field) }
+                onClick = {
+                    haptics.tick()
+                    onSelectField(field)
+                }
             )
         }
-        SortDirectionRow(sortAscending = sortAscending, onSelectAscending = onSelectAscending)
+        SortDirectionRow(
+            sortAscending = sortAscending,
+            onSelectAscending = { asc ->
+                haptics.tick()
+                onSelectAscending(asc)
+            }
+        )
     }
 }
 
 @Composable
 private fun SortFieldRow(label: String, selected: Boolean, onClick: () -> Unit) {
-    Surface(
-        onClick = onClick,
-        shape = MaterialTheme.shapes.large,
-        color = if (selected) {
+    val colorSpec = if (VeloCastTheme.motion.reduceMotion) {
+        snap<Color>()
+    } else {
+        tween(VeloCastTheme.motion.shortDurationMs)
+    }
+    val containerColor by animateColorAsState(
+        targetValue = if (selected) {
             MaterialTheme.colorScheme.primaryContainer
         } else {
             MaterialTheme.colorScheme.surfaceContainerLow
         },
-        contentColor = if (selected) {
+        animationSpec = colorSpec,
+        label = "sortFieldBg"
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (selected) {
             MaterialTheme.colorScheme.onPrimaryContainer
         } else {
             MaterialTheme.colorScheme.onSurface
         },
+        animationSpec = colorSpec,
+        label = "sortFieldFg"
+    )
+    Surface(
+        onClick = onClick,
+        shape = MaterialTheme.shapes.large,
+        color = containerColor,
+        contentColor = contentColor,
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
@@ -278,38 +334,94 @@ private fun SortFieldRow(label: String, selected: Boolean, onClick: () -> Unit) 
 
 @Composable
 private fun SortDirectionRow(sortAscending: Boolean, onSelectAscending: (Boolean) -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(top = Spacing.xxs),
-        horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+    val options = listOf(
+        false to R.string.file_recovery_sort_desc,
+        true to R.string.file_recovery_sort_asc
+    )
+    val selectedIndex = if (sortAscending) 1 else 0
+    val slideSpec = if (VeloCastTheme.motion.reduceMotion) {
+        snap<Float>()
+    } else {
+        spring(
+            dampingRatio = DIRECTION_PILL_SPRING_DAMPING,
+            stiffness = Spring.StiffnessMediumLow
+        )
+    }
+    val animatedIndex by animateFloatAsState(selectedIndex.toFloat(), slideSpec, label = "sortPill")
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth().padding(top = Spacing.xxs)
     ) {
-        listOf(false to R.string.file_recovery_sort_desc, true to R.string.file_recovery_sort_asc)
-            .forEach { (asc, labelRes) ->
-                val active = sortAscending == asc
-                Surface(
-                    onClick = { onSelectAscending(asc) },
-                    shape = CircleShape,
-                    color = if (active) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainerLow
-                    },
-                    contentColor = if (active) {
-                        MaterialTheme.colorScheme.onPrimary
-                    } else {
-                        MaterialTheme.colorScheme.onSurface
-                    },
-                    modifier = Modifier.weight(
-                        1f
-                    ).defaultMinSize(minHeight = Spacing.minTouchTarget)
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(Spacing.xxs)) {
+            val gap = Spacing.xxs
+            val slotWidth = (maxWidth - gap) / 2
+            val directionSign = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f
+            val stepPx = with(LocalDensity.current) { (slotWidth + gap).toPx() }
+            Box(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                Box(
+                    modifier = Modifier.align(Alignment.CenterStart).width(slotWidth)
+                        .fillMaxHeight()
+                        .graphicsLayer {
+                            translationX = directionSign * animatedIndex * stepPx
+                            val dist = abs(animatedIndex - selectedIndex).coerceIn(0f, 1f)
+                            scaleX = 1f + (dist * DIRECTION_PILL_STRETCH)
+                        }
+                        .background(MaterialTheme.colorScheme.primary, CircleShape)
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().selectableGroup(),
+                    horizontalArrangement = Arrangement.spacedBy(gap)
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(
-                            text = stringResource(labelRes),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold
+                    options.forEach { (asc, labelRes) ->
+                        SortDirectionTab(
+                            label = stringResource(labelRes),
+                            active = sortAscending == asc,
+                            onClick = { onSelectAscending(asc) },
+                            modifier = Modifier.weight(1f)
                         )
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun SortDirectionTab(
+    label: String,
+    active: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colorSpec = if (VeloCastTheme.motion.reduceMotion) {
+        snap<Color>()
+    } else {
+        tween(VeloCastTheme.motion.shortDurationMs)
+    }
+    val textColor by animateColorAsState(
+        targetValue = if (active) {
+            MaterialTheme.colorScheme.onPrimary
+        } else {
+            MaterialTheme.colorScheme.onSurface
+        },
+        animationSpec = colorSpec,
+        label = "sortDirectionText"
+    )
+    Surface(
+        selected = active,
+        onClick = onClick,
+        shape = CircleShape,
+        color = Color.Transparent,
+        contentColor = textColor,
+        modifier = modifier.defaultMinSize(minHeight = Spacing.minTouchTarget)
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold
+            )
+        }
     }
 }

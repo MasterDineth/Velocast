@@ -27,6 +27,7 @@ import com.mastersoft.velocast.designsystem.components.ChecklistRow
 import com.mastersoft.velocast.designsystem.components.ChecklistStatus
 import com.mastersoft.velocast.designsystem.components.StepIndicator
 import com.mastersoft.velocast.designsystem.theme.Spacing
+import com.mastersoft.velocast.designsystem.theme.rememberVeloCastHaptics
 import com.mastersoft.velocast.ui.components.ViewerErrorPanel
 import com.mastersoft.velocast.ui.error.ErrorFixAction
 import com.mastersoft.velocast.ui.viewmodel.PrepareCheckEvent
@@ -180,10 +181,14 @@ private fun PrepareFooterButtons(
     onOpenHostInstructions: () -> Unit,
     onContinue: () -> Unit
 ) {
+    val haptics = rememberVeloCastHaptics()
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
         if (state.itemsNeedingOldScreen.isNotEmpty()) {
             OutlinedButton(
-                onClick = onOpenHostInstructions,
+                onClick = {
+                    haptics.tick()
+                    onOpenHostInstructions()
+                },
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(
@@ -200,7 +205,10 @@ private fun PrepareFooterButtons(
         ) {
             if (state.hasUnresolvedItems && !state.isRunning) {
                 OutlinedButton(
-                    onClick = onRetry,
+                    onClick = {
+                        haptics.tick()
+                        onRetry()
+                    },
                     modifier = Modifier
                         .weight(1f)
                         .defaultMinSize(
@@ -212,7 +220,10 @@ private fun PrepareFooterButtons(
                 }
             }
             Button(
-                onClick = onContinue,
+                onClick = {
+                    haptics.confirm()
+                    onContinue()
+                },
                 modifier = Modifier
                     .weight(1f)
                     .defaultMinSize(
@@ -249,8 +260,12 @@ private fun HostInstructionsDialog(items: List<PrepareChecklistItemUi>, onDismis
             }
         },
         confirmButton = {
+            val haptics = rememberVeloCastHaptics()
             Button(
-                onClick = onDismiss,
+                onClick = {
+                    haptics.tick()
+                    onDismiss()
+                },
                 modifier = Modifier.defaultMinSize(
                     minWidth = Spacing.minTouchTarget,
                     minHeight = Spacing.minTouchTarget

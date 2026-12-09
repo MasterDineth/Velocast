@@ -430,9 +430,15 @@ private fun ExplorerRow(
     if (mediaItem != null) {
         LaunchedEffect(entry.remotePath) { onThumbnailRequested(entry.remotePath) }
     }
-    val onPreview: (() -> Unit)? = mediaItem?.let {
+    val onLongClickPreview: (() -> Unit)? = mediaItem?.let {
         {
             haptics.longPress()
+            onAction(FileRecoveryAction.OpenLightbox(it))
+        }
+    }
+    val onTapPreview: (() -> Unit)? = mediaItem?.let {
+        {
+            haptics.tick()
             onAction(FileRecoveryAction.OpenLightbox(it))
         }
     }
@@ -456,7 +462,7 @@ private fun ExplorerRow(
             .fillMaxWidth()
             .background(rowBg, RoundedCornerShape(Spacing.sm))
             .defaultMinSize(minHeight = Spacing.minTouchTarget)
-            .combinedClickable(onClick = onOpenOrToggle, onLongClick = onPreview)
+            .combinedClickable(onClick = onOpenOrToggle, onLongClick = onLongClickPreview)
             .padding(horizontal = Spacing.xs, vertical = Spacing.sm),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
@@ -474,7 +480,7 @@ private fun ExplorerRow(
                 },
             contentAlignment = Alignment.Center
         ) { SelectionCheckBadge(selected = rowUi.isSelected, onDarkMedia = false) }
-        ExplorerRowContent(rowUi = rowUi, onPreview = onPreview, modifier = Modifier.weight(1f))
+        ExplorerRowContent(rowUi = rowUi, onPreview = onTapPreview, modifier = Modifier.weight(1f))
     }
 }
 

@@ -40,6 +40,7 @@ import com.mastersoft.velocast.designsystem.components.StepIndicator
 import com.mastersoft.velocast.designsystem.theme.Spacing
 import com.mastersoft.velocast.designsystem.theme.VeloCastIcons
 import com.mastersoft.velocast.designsystem.theme.VeloCastTheme
+import com.mastersoft.velocast.designsystem.theme.rememberVeloCastHaptics
 import com.mastersoft.velocast.ui.viewmodel.OnboardingEvent
 import com.mastersoft.velocast.ui.viewmodel.OnboardingUiState
 import com.mastersoft.velocast.ui.viewmodel.OnboardingViewModel
@@ -117,6 +118,7 @@ fun OnboardingContent(
         pageCount = { OnboardingCards.size }
     )
     val scope = rememberCoroutineScope()
+    val haptics = rememberVeloCastHaptics()
 
     LaunchedEffect(pagerState.currentPage) {
         onPageChanged(pagerState.currentPage)
@@ -154,8 +156,10 @@ fun OnboardingContent(
                 totalPages = OnboardingCards.size,
                 onPrimaryClick = {
                     if (pagerState.currentPage >= OnboardingCards.lastIndex) {
+                        haptics.confirm()
                         onGetStarted()
                     } else {
+                        haptics.tick()
                         val target = pagerState.currentPage + 1
                         onNext()
                         scope.launch { pagerState.animateScrollToPage(target) }
@@ -168,12 +172,16 @@ fun OnboardingContent(
 
 @Composable
 private fun OnboardingHeader(onSkip: () -> Unit) {
+    val haptics = rememberVeloCastHaptics()
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.End
     ) {
         TextButton(
-            onClick = onSkip,
+            onClick = {
+                haptics.tick()
+                onSkip()
+            },
             modifier = Modifier.defaultMinSize(
                 minWidth = Spacing.minTouchTarget,
                 minHeight = Spacing.minTouchTarget
@@ -283,9 +291,13 @@ private fun OnboardingNotificationAction(
     notificationRequested: Boolean,
     onRequestNotifications: () -> Unit
 ) {
+    val haptics = rememberVeloCastHaptics()
     Spacer(modifier = Modifier.size(Spacing.xxs))
     OutlinedButton(
-        onClick = onRequestNotifications,
+        onClick = {
+            haptics.confirm()
+            onRequestNotifications()
+        },
         enabled = !notificationRequested,
         modifier = Modifier.defaultMinSize(
             minWidth = Spacing.minTouchTarget,

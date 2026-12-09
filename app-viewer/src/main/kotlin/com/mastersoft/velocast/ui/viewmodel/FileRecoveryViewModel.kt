@@ -50,8 +50,8 @@ class FileRecoveryViewModel(
             deviceId = deviceId,
             deviceName = deviceStore.get(deviceId)?.displayName.orEmpty(),
             explorerViewMode = initialExplorerViewMode ?: RecoveryViewMode.LIST,
-            sortField = initialSort?.first ?: RecoverySortField.DATE,
-            sortAscending = initialSort?.second ?: false,
+            sortField = initialSort?.first ?: RecoverySortField.NAME,
+            sortAscending = initialSort?.second ?: true,
             destinationTreeUri = initialDest?.first,
             destinationLabel = initialDest?.second
         )

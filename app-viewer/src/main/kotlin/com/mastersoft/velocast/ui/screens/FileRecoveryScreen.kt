@@ -185,12 +185,26 @@ private fun RecoveryLightboxSlot(
     onAction: (FileRecoveryAction) -> Unit
 ) {
     state.lightbox?.let { lightbox ->
-        val isSelected = state.albumItems.any {
-            it.item.remotePath == lightbox.item.remotePath && it.isSelected
+        val isSelected = if (state.mode == RecoveryMode.ADVANCED) {
+            state.explorerEntries.any {
+                it.entry.remotePath == lightbox.item.remotePath && it.isSelected
+            }
+        } else {
+            state.albumItems.any {
+                it.item.remotePath == lightbox.item.remotePath && it.isSelected
+            }
         }
         GalleryLightboxOverlay(
             lightbox = lightbox,
             isSelected = isSelected,
+            onToggleSelect = {
+                val action = if (state.mode == RecoveryMode.ADVANCED) {
+                    FileRecoveryAction.ToggleExplorerSelection(lightbox.item.remotePath)
+                } else {
+                    FileRecoveryAction.TogglePhotoSelection(lightbox.item.remotePath)
+                }
+                onAction(action)
+            },
             onAction = onAction
         )
     }

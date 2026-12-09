@@ -1,5 +1,6 @@
 package com.mastersoft.velocast.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -26,6 +27,7 @@ import com.mastersoft.velocast.R
 import com.mastersoft.velocast.designsystem.components.ProgressStepItem
 import com.mastersoft.velocast.designsystem.components.ProgressSteps
 import com.mastersoft.velocast.designsystem.theme.Spacing
+import com.mastersoft.velocast.designsystem.theme.rememberVeloCastHaptics
 import com.mastersoft.velocast.ui.components.ViewerErrorPanel
 import com.mastersoft.velocast.ui.error.ErrorFixAction
 import com.mastersoft.velocast.ui.navigation.PairingOption
@@ -46,6 +48,12 @@ fun ConnectingScreen(
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val haptics = rememberVeloCastHaptics()
+
+    BackHandler {
+        haptics.reject()
+        viewModel.onCancel()
+    }
 
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
@@ -78,6 +86,7 @@ fun ConnectingContent(
     onCopyDiagnostics: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val haptics = rememberVeloCastHaptics()
     val displayName = state.deviceName.ifBlank {
         stringResource(R.string.devices_unknown_model)
     }
@@ -115,7 +124,10 @@ fun ConnectingContent(
         }
         Spacer(modifier = Modifier.weight(1f))
         OutlinedButton(
-            onClick = onCancel,
+            onClick = {
+                haptics.reject()
+                onCancel()
+            },
             shape = CircleShape,
             colors = ButtonDefaults.outlinedButtonColors(
                 containerColor = MaterialTheme.colorScheme.surfaceContainerLowest

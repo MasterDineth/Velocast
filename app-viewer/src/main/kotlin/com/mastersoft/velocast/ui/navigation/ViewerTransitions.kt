@@ -89,30 +89,58 @@ internal fun AnimatedContentTransitionScope<NavBackStackEntry>.viewerExitTransit
 
 internal fun AnimatedContentTransitionScope<NavBackStackEntry>.viewerPopEnterTransition(
     reduceMotion: Boolean
-): EnterTransition {
-    if (reduceMotion) return EnterTransition.None
-    val spec = tween<androidx.compose.ui.unit.IntOffset>(
-        durationMillis = TRANSITION_DURATION_MS,
-        easing = FastOutSlowInEasing
-    )
-    val fadeSpec = tween<Float>(
-        durationMillis = TRANSITION_DURATION_MS,
-        easing = FastOutSlowInEasing
-    )
-    return slideInHorizontally(spec) { width -> -width / SLIDE_OFFSET_DIVISOR } + fadeIn(fadeSpec)
+): EnterTransition = when {
+    reduceMotion -> EnterTransition.None
+
+    else -> {
+        val initialTab = topLevelTabIndex(initialState.destination)
+        val targetTab = topLevelTabIndex(targetState.destination)
+        if (initialTab != null && targetTab != null) {
+            val forward = targetTab >= initialTab
+            val tabSpec = spring<IntOffset>(
+                dampingRatio = Spring.DampingRatioNoBouncy,
+                stiffness = Spring.StiffnessMediumLow
+            )
+            slideInHorizontally(tabSpec) { width -> if (forward) width else -width }
+        } else {
+            val spec = tween<IntOffset>(
+                durationMillis = TRANSITION_DURATION_MS,
+                easing = FastOutSlowInEasing
+            )
+            val fadeSpec = tween<Float>(
+                durationMillis = TRANSITION_DURATION_MS,
+                easing = FastOutSlowInEasing
+            )
+            slideInHorizontally(spec) { width -> -width / SLIDE_OFFSET_DIVISOR } + fadeIn(fadeSpec)
+        }
+    }
 }
 
 internal fun AnimatedContentTransitionScope<NavBackStackEntry>.viewerPopExitTransition(
     reduceMotion: Boolean
-): ExitTransition {
-    if (reduceMotion) return ExitTransition.None
-    val spec = tween<androidx.compose.ui.unit.IntOffset>(
-        durationMillis = TRANSITION_DURATION_MS,
-        easing = FastOutSlowInEasing
-    )
-    val fadeSpec = tween<Float>(
-        durationMillis = TRANSITION_DURATION_MS,
-        easing = FastOutSlowInEasing
-    )
-    return slideOutHorizontally(spec) { width -> width / SLIDE_OFFSET_DIVISOR } + fadeOut(fadeSpec)
+): ExitTransition = when {
+    reduceMotion -> ExitTransition.None
+
+    else -> {
+        val initialTab = topLevelTabIndex(initialState.destination)
+        val targetTab = topLevelTabIndex(targetState.destination)
+        if (initialTab != null && targetTab != null) {
+            val forward = targetTab >= initialTab
+            val tabSpec = spring<IntOffset>(
+                dampingRatio = Spring.DampingRatioNoBouncy,
+                stiffness = Spring.StiffnessMediumLow
+            )
+            slideOutHorizontally(tabSpec) { width -> if (forward) -width else width }
+        } else {
+            val spec = tween<IntOffset>(
+                durationMillis = TRANSITION_DURATION_MS,
+                easing = FastOutSlowInEasing
+            )
+            val fadeSpec = tween<Float>(
+                durationMillis = TRANSITION_DURATION_MS,
+                easing = FastOutSlowInEasing
+            )
+            slideOutHorizontally(spec) { width -> width / SLIDE_OFFSET_DIVISOR } + fadeOut(fadeSpec)
+        }
+    }
 }

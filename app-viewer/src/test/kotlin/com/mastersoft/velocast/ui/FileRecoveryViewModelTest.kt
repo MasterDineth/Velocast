@@ -104,20 +104,20 @@ class FileRecoveryViewModelTest {
             val firstVm = FileRecoveryViewModel("dev-1", store, gateway)
             runCurrent()
 
-            assertEquals(RecoverySortField.DATE, firstVm.uiState.value.sortField)
-            assertFalse(firstVm.uiState.value.sortAscending)
+            assertEquals(RecoverySortField.NAME, firstVm.uiState.value.sortField)
+            assertTrue(firstVm.uiState.value.sortAscending)
             assertEquals(RecoveryViewMode.LIST, firstVm.uiState.value.explorerViewMode)
 
-            firstVm.onAction(FileRecoveryAction.SetSortField(RecoverySortField.NAME))
-            firstVm.onAction(FileRecoveryAction.SetSortAscending(true))
+            firstVm.onAction(FileRecoveryAction.SetSortField(RecoverySortField.DATE))
+            firstVm.onAction(FileRecoveryAction.SetSortAscending(false))
             firstVm.onAction(FileRecoveryAction.ToggleExplorerViewMode)
             assertEquals(RecoveryViewMode.GRID, firstVm.uiState.value.explorerViewMode)
 
             val recreatedVm = FileRecoveryViewModel("dev-1", store, gateway)
             runCurrent()
 
-            assertEquals(RecoverySortField.NAME, recreatedVm.uiState.value.sortField)
-            assertTrue(recreatedVm.uiState.value.sortAscending)
+            assertEquals(RecoverySortField.DATE, recreatedVm.uiState.value.sortField)
+            assertFalse(recreatedVm.uiState.value.sortAscending)
             assertEquals(RecoveryViewMode.GRID, recreatedVm.uiState.value.explorerViewMode)
         }
 
@@ -135,12 +135,12 @@ class FileRecoveryViewModelTest {
             assertEquals(2, vm.uiState.value.mediaFolders.size)
             assertEquals(3, vm.uiState.value.totalMediaItemCount)
             assertEquals(15_000L, vm.uiState.value.totalMediaBytes)
-            assertEquals(listOf("WhatsApp Images", "Camera"), folderNames(vm))
+            assertEquals(listOf("Camera", "WhatsApp Images"), folderNames(vm))
 
             vm.onAction(FileRecoveryAction.SetSortField(RecoverySortField.SIZE))
-            assertEquals(listOf("Camera", "WhatsApp Images"), folderNames(vm))
-            vm.onAction(FileRecoveryAction.SetSortAscending(true))
             assertEquals(listOf("WhatsApp Images", "Camera"), folderNames(vm))
+            vm.onAction(FileRecoveryAction.SetSortAscending(false))
+            assertEquals(listOf("Camera", "WhatsApp Images"), folderNames(vm))
             vm.onAction(FileRecoveryAction.SetViewMode(RecoveryViewMode.LIST))
             assertEquals(RecoveryViewMode.LIST, vm.uiState.value.viewMode)
 
