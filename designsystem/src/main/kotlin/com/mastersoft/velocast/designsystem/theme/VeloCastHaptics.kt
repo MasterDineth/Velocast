@@ -42,7 +42,7 @@ fun rememberVeloCastHaptics(): VeloCastHaptics {
     return remember(view) { VeloCastHaptics(view) }
 }
 
-internal fun tickHapticConstant(): Int = HapticFeedbackConstants.CLOCK_TICK
+internal fun tickHapticConstant(): Int = HapticFeedbackConstants.LONG_PRESS
 
 internal fun confirmHapticConstant(sdkInt: Int): Int = if (sdkInt >= Build.VERSION_CODES.R) {
     HapticFeedbackConstants.CONFIRM

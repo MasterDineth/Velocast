@@ -19,6 +19,7 @@ import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
@@ -41,6 +42,7 @@ import com.mastersoft.velocast.ui.viewmodel.DeviceDataBackupKind
 import com.mastersoft.velocast.ui.viewmodel.DeviceDataBackupResult
 import com.mastersoft.velocast.ui.viewmodel.ExplorerEntry
 import com.mastersoft.velocast.ui.viewmodel.ExplorerEntryUi
+import com.mastersoft.velocast.ui.viewmodel.FileRecoveryAction
 import com.mastersoft.velocast.ui.viewmodel.FileRecoveryUiState
 import com.mastersoft.velocast.ui.viewmodel.MediaFolderSummary
 import com.mastersoft.velocast.ui.viewmodel.MediaFolderUi
@@ -48,6 +50,7 @@ import com.mastersoft.velocast.ui.viewmodel.RecoverableFileItem
 import com.mastersoft.velocast.ui.viewmodel.RecoverableMediaKind
 import com.mastersoft.velocast.ui.viewmodel.RecoveryMode
 import com.mastersoft.velocast.ui.viewmodel.RecoveryViewMode
+import com.mastersoft.velocast.ui.viewmodel.resolveRecoveryBackAction
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -324,7 +327,221 @@ class FileRecoveryUiPolishTest {
         composeRule.waitForIdle()
         assertEquals(RecoveryMode.MEDIA, modeState.value)
     }
+
+    @Test
+    fun explorerNormalModeHidesCheckboxesAndDispatchesTapAndHoldActions() {
+        val actions = mutableListOf<FileRecoveryAction>()
+        val entries = sampleExplorerEntries()
+        composeRule.setContent {
+            VeloCastTheme(darkTheme = false, reduceMotion = true) {
+                Surface(modifier = Modifier.size(412.dp, 915.dp)) {
+                    FileRecoveryContent(
+                        state = FileRecoveryUiState(
+                            deviceId = "dev-1",
+                            deviceName = "Pixel 4a",
+                            deviceStatus = DeviceStatus.Ready,
+                            mode = RecoveryMode.ADVANCED,
+                            explorerViewMode = RecoveryViewMode.LIST,
+                            hasLoadedExplorer = true,
+                            explorerEntries = entries
+                        ),
+                        onAction = { actions += it },
+                        onThumbnailRequested = {}
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        val checkboxNodes = composeRule.onAllNodes(
+            SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox),
+            useUnmergedTree = true
+        ).fetchSemanticsNodes()
+        assertEquals(0, checkboxNodes.size)
+
+        composeRule.onNodeWithText("Docs").performClick()
+        composeRule.onNodeWithText("photo.jpg").performClick()
+        composeRule.onNodeWithText("notes.txt").performClick()
+        composeRule.onNodeWithText("Docs").performTouchInput { longClick() }
+        composeRule.waitForIdle()
+
+        assertEquals(
+            listOf(
+                FileRecoveryAction.OpenExplorerDir("/sdcard/Docs"),
+                FileRecoveryAction.OpenLightbox(
+                    entries[1].mediaItemOrNull() ?: error("Expected media item")
+                ),
+                FileRecoveryAction.ToggleExplorerSelection("/sdcard/notes.txt"),
+                FileRecoveryAction.ToggleExplorerSelection("/sdcard/Docs")
+            ),
+            actions
+        )
+    }
+
+    @Test
+    fun explorerSelectionModeShowsTrailingCheckboxesAndTogglesOnTap() {
+        val actions = mutableListOf<FileRecoveryAction>()
+        val entries = sampleExplorerEntries().mapIndexed { index, item ->
+            if (index == 0) item.copy(isSelected = true) else item
+        }
+        composeRule.setContent {
+            VeloCastTheme(darkTheme = false, reduceMotion = true) {
+                Surface(modifier = Modifier.size(412.dp, 915.dp)) {
+                    FileRecoveryContent(
+                        state = FileRecoveryUiState(
+                            deviceId = "dev-1",
+                            deviceName = "Pixel 4a",
+                            deviceStatus = DeviceStatus.Ready,
+                            mode = RecoveryMode.ADVANCED,
+                            explorerViewMode = RecoveryViewMode.LIST,
+                            hasLoadedExplorer = true,
+                            explorerEntries = entries,
+                            selectedExplorerPaths = setOf("/sdcard/Docs")
+                        ),
+                        onAction = { actions += it },
+                        onThumbnailRequested = {}
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        val checkboxNodes = composeRule.onAllNodes(
+            SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox),
+            useUnmergedTree = true
+        ).fetchSemanticsNodes()
+        assertEquals(3, checkboxNodes.size)
+
+        composeRule.onNodeWithText("Docs").performClick()
+        composeRule.onNodeWithText("photo.jpg").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(
+            listOf(
+                FileRecoveryAction.ToggleExplorerSelection("/sdcard/Docs"),
+                FileRecoveryAction.ToggleExplorerSelection("/sdcard/photo.jpg")
+            ),
+            actions
+        )
+    }
+
+    @Test
+    fun explorerGridModeMatchesHoldToSelectModel() {
+        val actions = mutableListOf<FileRecoveryAction>()
+        val entries = sampleExplorerEntries()
+        val selectedState = androidx.compose.runtime.mutableStateOf(emptySet<String>())
+        composeRule.setContent {
+            VeloCastTheme(darkTheme = false, reduceMotion = true) {
+                Surface(modifier = Modifier.size(412.dp, 915.dp)) {
+                    val selected = selectedState.value
+                    FileRecoveryContent(
+                        state = FileRecoveryUiState(
+                            deviceId = "dev-1",
+                            deviceName = "Pixel 4a",
+                            deviceStatus = DeviceStatus.Ready,
+                            mode = RecoveryMode.ADVANCED,
+                            explorerViewMode = RecoveryViewMode.GRID,
+                            hasLoadedExplorer = true,
+                            explorerEntries = entries.map {
+                                it.copy(isSelected = it.entry.remotePath in selected)
+                            },
+                            selectedExplorerPaths = selected
+                        ),
+                        onAction = { actions += it },
+                        onThumbnailRequested = {}
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        val checkboxMatcher = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox)
+        assertEquals(0, composeRule.onAllNodes(checkboxMatcher).fetchSemanticsNodes().size)
+
+        composeRule.onNodeWithText("Docs").performClick()
+        composeRule.onNodeWithText("photo.jpg").performClick()
+        composeRule.onNodeWithText("Docs").performTouchInput { longClick() }
+        composeRule.waitForIdle()
+        assertEquals(
+            listOf(
+                FileRecoveryAction.OpenExplorerDir("/sdcard/Docs"),
+                FileRecoveryAction.OpenLightbox(entries[1].mediaItemOrNull()!!),
+                FileRecoveryAction.ToggleExplorerSelection("/sdcard/Docs")
+            ),
+            actions
+        )
+
+        actions.clear()
+        selectedState.value = setOf("/sdcard/Docs")
+        composeRule.waitForIdle()
+        assertEquals(3, composeRule.onAllNodes(checkboxMatcher).fetchSemanticsNodes().size)
+        composeRule.onNodeWithText("photo.jpg").performClick()
+        composeRule.waitForIdle()
+        assertEquals(
+            listOf(FileRecoveryAction.ToggleExplorerSelection("/sdcard/photo.jpg")),
+            actions
+        )
+    }
+
+    @Test
+    fun resolveRecoveryBackActionClearsExplorerSelectionBeforeNavigatingUp() {
+        val withSelectionInSubdir = FileRecoveryUiState(
+            deviceId = "dev-1",
+            mode = RecoveryMode.ADVANCED,
+            explorerPath = "/sdcard/DCIM",
+            selectedExplorerPaths = setOf("/sdcard/DCIM/photo.jpg")
+        )
+        assertEquals(
+            FileRecoveryAction.DiscardExplorerSelection,
+            resolveRecoveryBackAction(withSelectionInSubdir)
+        )
+        assertEquals(
+            FileRecoveryAction.NavigateExplorerUp,
+            resolveRecoveryBackAction(
+                withSelectionInSubdir.copy(selectedExplorerPaths = emptySet())
+            )
+        )
+        assertEquals(
+            null,
+            resolveRecoveryBackAction(
+                FileRecoveryUiState(
+                    deviceId = "dev-1",
+                    mode = RecoveryMode.ADVANCED,
+                    explorerPath = "/sdcard"
+                )
+            )
+        )
+    }
 }
+
+private fun sampleExplorerEntries(): List<ExplorerEntryUi> = listOf(
+    ExplorerEntryUi(
+        entry = ExplorerEntry(
+            name = "Docs",
+            remotePath = "/sdcard/Docs",
+            isDirectory = true,
+            sizeBytes = 0L,
+            modifiedEpochSeconds = 1_796_640_000L
+        ),
+        calculatedSizeBytes = 2_048L,
+        calculatedItemCount = 3
+    ),
+    ExplorerEntryUi(
+        entry = ExplorerEntry(
+            name = "photo.jpg",
+            remotePath = "/sdcard/photo.jpg",
+            isDirectory = false,
+            sizeBytes = 500_000L,
+            modifiedEpochSeconds = 1_796_640_000L
+        )
+    ),
+    ExplorerEntryUi(
+        entry = ExplorerEntry(
+            name = "notes.txt",
+            remotePath = "/sdcard/notes.txt",
+            isDirectory = false,
+            sizeBytes = 1_024L,
+            modifiedEpochSeconds = 1_796_640_000L
+        )
+    )
+)
 
 private fun sampleMediaFolder(name: String, path: String, count: Int): MediaFolderUi {
     val cover = RecoverableFileItem(

@@ -26,7 +26,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -38,10 +37,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -86,6 +81,8 @@ internal fun RecoveryAdvancedContent(
     val parentPath = explorerParentPath(state.explorerPath)
     val emptyDir = !state.isLoadingExplorer && state.hasLoadedExplorer &&
         state.explorerEntries.isEmpty()
+    val isSelectionMode = state.selectedExplorerPaths.isNotEmpty() ||
+        state.explorerEntries.any { it.isSelected }
     if (state.explorerViewMode == RecoveryViewMode.GRID) {
         RecoveryAdvancedGrid(
             state = state,
@@ -132,6 +129,7 @@ internal fun RecoveryAdvancedContent(
             items(items = state.explorerEntries, key = { it.entry.remotePath }) { rowUi ->
                 ExplorerRow(
                     rowUi = rowUi,
+                    isSelectionMode = isSelectionMode,
                     onAction = onAction,
                     onThumbnailRequested = onThumbnailRequested
                 )
@@ -421,6 +419,7 @@ private fun ExplorerSelectAllChip(allSelected: Boolean, enabled: Boolean, onClic
 @Composable
 private fun ExplorerRow(
     rowUi: ExplorerEntryUi,
+    isSelectionMode: Boolean,
     onAction: (FileRecoveryAction) -> Unit,
     onThumbnailRequested: (String) -> Unit
 ) {
@@ -430,27 +429,24 @@ private fun ExplorerRow(
     if (mediaItem != null) {
         LaunchedEffect(entry.remotePath) { onThumbnailRequested(entry.remotePath) }
     }
-    val onLongClickPreview: (() -> Unit)? = mediaItem?.let {
-        {
-            haptics.longPress()
-            onAction(FileRecoveryAction.OpenLightbox(it))
-        }
-    }
     val onTapPreview: (() -> Unit)? = mediaItem?.let {
         {
             haptics.tick()
             onAction(FileRecoveryAction.OpenLightbox(it))
         }
     }
-    val onOpenOrToggle = {
-        if (!entry.isDirectory) haptics.tick()
-        onAction(
-            if (entry.isDirectory) {
-                FileRecoveryAction.OpenExplorerDir(entry.remotePath)
-            } else {
-                FileRecoveryAction.ToggleExplorerSelection(entry.remotePath)
-            }
+    val onRowClick: () -> Unit = {
+        handleExplorerEntryClick(
+            entry = entry,
+            mediaItem = mediaItem,
+            isSelectionMode = isSelectionMode,
+            haptics = haptics,
+            onAction = onAction
         )
+    }
+    val onRowLongClick: () -> Unit = {
+        haptics.tick()
+        onAction(FileRecoveryAction.ToggleExplorerSelection(entry.remotePath))
     }
     val rowBg = if (rowUi.isSelected) {
         MaterialTheme.colorScheme.secondaryContainer
@@ -462,31 +458,23 @@ private fun ExplorerRow(
             .fillMaxWidth()
             .background(rowBg, RoundedCornerShape(Spacing.sm))
             .defaultMinSize(minHeight = Spacing.minTouchTarget)
-            .combinedClickable(onClick = onOpenOrToggle, onLongClick = onLongClickPreview)
+            .combinedClickable(onClick = onRowClick, onLongClick = onRowLongClick)
             .padding(horizontal = Spacing.xs, vertical = Spacing.sm),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            modifier = Modifier
-                .defaultMinSize(Spacing.minTouchTarget, Spacing.minTouchTarget)
-                .clickable {
-                    haptics.tick()
-                    onAction(FileRecoveryAction.ToggleExplorerSelection(entry.remotePath))
-                }
-                .semantics {
-                    role = Role.Checkbox
-                    contentDescription = entry.name
-                },
-            contentAlignment = Alignment.Center
-        ) { SelectionCheckBadge(selected = rowUi.isSelected, onDarkMedia = false) }
-        ExplorerRowContent(rowUi = rowUi, onPreview = onTapPreview, modifier = Modifier.weight(1f))
+        ExplorerRowContent(
+            rowUi = rowUi,
+            isSelectionMode = isSelectionMode,
+            onPreview = onTapPreview,
+            modifier = Modifier.fillMaxWidth()
+        )
     }
 }
 
 @Composable
 private fun ExplorerRowContent(
     rowUi: ExplorerEntryUi,
+    isSelectionMode: Boolean,
     onPreview: (() -> Unit)?,
     modifier: Modifier = Modifier
 ) {
@@ -518,26 +506,15 @@ private fun ExplorerRowContent(
                 overflow = TextOverflow.Ellipsis
             )
         }
-        if (entry.isDirectory) {
-            val chevronTint = MaterialTheme.colorScheme.onSurfaceVariant
-            Icon(
-                painterResource(R.drawable.ic_chevron_right),
-                null,
-                Modifier.size(ChevronSize),
-                chevronTint
-            )
-        } else if (onPreview != null) {
-            val previewCd = stringResource(R.string.file_recovery_preview_cd, entry.name)
-            val previewTint = MaterialTheme.colorScheme.onSurfaceVariant
-            IconButton(onClick = onPreview) {
-                Icon(
-                    painterResource(R.drawable.ic_visibility),
-                    previewCd,
-                    Modifier.size(PreviewIconSize),
-                    previewTint
-                )
-            }
-        }
+        ExplorerRowTrailingSlot(
+            entryName = entry.name,
+            isDirectory = entry.isDirectory,
+            isSelected = rowUi.isSelected,
+            isSelectionMode = isSelectionMode,
+            chevronSize = ChevronSize,
+            previewIconSize = PreviewIconSize,
+            onPreview = onPreview
+        )
     }
 }
 

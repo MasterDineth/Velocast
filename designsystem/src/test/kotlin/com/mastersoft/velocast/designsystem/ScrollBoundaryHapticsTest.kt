@@ -124,7 +124,7 @@ class ScrollBoundaryHapticsTest {
     }
 
     @Test
-    fun dispatchesClockTickToVeloCastHaptics() {
+    fun dispatchesTickToVeloCastHaptics() {
         val context: Context = ApplicationProvider.getApplicationContext()
         val recorded = mutableListOf<Int>()
         val spyView = object : View(context) {
@@ -138,6 +138,6 @@ class ScrollBoundaryHapticsTest {
 
         connection.onPostScroll(Offset(0f, -20f), Offset(0f, -10f), NestedScrollSource.UserInput)
 
-        assertEquals(listOf(HapticFeedbackConstants.CLOCK_TICK), recorded)
+        assertEquals(listOf(HapticFeedbackConstants.LONG_PRESS), recorded)
     }
 }
