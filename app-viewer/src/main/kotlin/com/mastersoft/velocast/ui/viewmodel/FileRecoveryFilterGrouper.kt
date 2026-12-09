@@ -76,7 +76,8 @@ internal object RecoverySorter {
             state.sortAscending
         )
         val selFolders = sortedFolders.filter { it.isSelected }
-        val selPhotos = sortedPhotos.filter { it.isSelected }
+        val selMediaCount = state.selectedMediaItems.size
+        val selMediaBytes = state.selectedMediaItems.values.sumOf { it.sizeBytes }
         return state.copy(
             mediaFolders = sortedFolders,
             totalMediaItemCount = sortedFolders.sumOf { it.summary.itemCount },
@@ -85,8 +86,8 @@ internal object RecoverySorter {
             selectedFolderItemCount = selFolders.sumOf { it.summary.itemCount },
             selectedFolderBytes = selFolders.sumOf { it.summary.totalBytes },
             albumItems = sortedPhotos,
-            selectedPhotoCount = selPhotos.size,
-            selectedPhotoBytes = selPhotos.sumOf { it.item.sizeBytes },
+            selectedPhotoCount = selMediaCount,
+            selectedPhotoBytes = selMediaBytes,
             explorerEntries = sortedExplorer
         )
     }

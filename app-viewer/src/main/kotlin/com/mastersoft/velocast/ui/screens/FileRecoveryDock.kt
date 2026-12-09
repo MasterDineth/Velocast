@@ -199,58 +199,58 @@ private fun DockCopyButton(label: String, onClick: () -> Unit, modifier: Modifie
 }
 
 @Composable
-private fun resolveDockPrimaryLabel(state: FileRecoveryUiState): String {
-    val numFmt = NumberFormat.getIntegerInstance()
-    return when {
-        state.mode == RecoveryMode.ADVANCED -> {
-            val count = state.selectedExplorerPaths.size
-            val noun = stringResource(
-                if (count ==
-                    1
-                ) {
-                    R.string.file_recovery_word_item
-                } else {
-                    R.string.file_recovery_word_items
-                }
-            )
-            stringResource(R.string.file_recovery_dock_copy_explorer, count, noun)
-        }
+private fun resolveDockPrimaryLabel(state: FileRecoveryUiState): String = when {
+    state.mode == RecoveryMode.ADVANCED -> {
+        val count = state.selectedExplorerPaths.size
+        val noun = stringResource(itemNounRes(count))
+        stringResource(R.string.file_recovery_dock_copy_explorer, count, noun)
+    }
 
-        state.openAlbumPath != null -> {
-            val count = state.selectedPhotoCount
-            val noun = stringResource(
-                if (count ==
-                    1
-                ) {
-                    R.string.file_recovery_word_item
-                } else {
-                    R.string.file_recovery_word_items
-                }
-            )
-            val dest = state.destinationLabel
-                ?: stringResource(R.string.file_recovery_dest_pill_unset)
-            stringResource(R.string.file_recovery_dock_save_items, count, noun, dest)
-        }
+    state.openAlbumPath != null ||
+        (state.selectedPhotoCount > 0 && state.selectedFolderCount == 0) -> {
+        val count = state.selectedPhotoCount
+        val dest = state.destinationLabel ?: stringResource(R.string.file_recovery_dest_pill_unset)
+        stringResource(
+            R.string.file_recovery_dock_save_items,
+            count,
+            stringResource(itemNounRes(count)),
+            dest
+        )
+    }
 
-        else -> {
-            val count = state.selectedFolderCount
-            val noun = stringResource(
-                if (count == 1) {
-                    R.string.file_recovery_word_folder
-                } else {
-                    R.string.file_recovery_word_folders
-                }
-            )
-            stringResource(
-                R.string.file_recovery_dock_save_folders,
-                count,
-                noun,
-                numFmt.format(state.selectedFolderItemCount),
-                formatByteSize(state.selectedFolderBytes)
-            )
+    else -> resolveMediaFoldersDockLabel(state)
+}
+
+@Composable
+private fun resolveMediaFoldersDockLabel(state: FileRecoveryUiState): String {
+    val folderNoun = stringResource(
+        if (state.selectedFolderCount == 1) {
+            R.string.file_recovery_word_folder
+        } else {
+            R.string.file_recovery_word_folders
         }
+    )
+    return if (state.selectedPhotoCount > 0) {
+        stringResource(
+            R.string.file_recovery_dock_save_mixed,
+            state.selectedFolderCount,
+            folderNoun,
+            state.selectedPhotoCount,
+            stringResource(itemNounRes(state.selectedPhotoCount))
+        )
+    } else {
+        stringResource(
+            R.string.file_recovery_dock_save_folders,
+            state.selectedFolderCount,
+            folderNoun,
+            NumberFormat.getIntegerInstance().format(state.selectedFolderItemCount),
+            formatByteSize(state.selectedFolderBytes)
+        )
     }
 }
+
+private fun itemNounRes(count: Int): Int =
+    if (count == 1) R.string.file_recovery_word_item else R.string.file_recovery_word_items
 
 @Composable
 internal fun SlidingModeSwitchTrack(

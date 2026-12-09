@@ -14,6 +14,7 @@ import com.mastersoft.velocast.launcher.adb.AdbSyncEntry
 import com.mastersoft.velocast.launcher.adb.AdbSyncPullResult
 import com.mastersoft.velocast.launcher.adb.AdbSyncVerificationStatus
 import com.mastersoft.velocast.ui.error.ErrorFixAction
+import com.mastersoft.velocast.ui.navigation.DoubleBackGuard
 import com.mastersoft.velocast.ui.viewmodel.ContentQueryParser
 import com.mastersoft.velocast.ui.viewmodel.DeviceBackupStatusUi
 import com.mastersoft.velocast.ui.viewmodel.DeviceDataBackupKind
@@ -37,6 +38,7 @@ import com.mastersoft.velocast.ui.viewmodel.SmsCallLogExporter
 import com.mastersoft.velocast.ui.viewmodel.VCardExporter
 import com.mastersoft.velocast.ui.viewmodel.groupMediaFolders
 import java.io.IOException
+import java.nio.file.Files
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -762,6 +764,270 @@ class FileRecoveryExplorerMediaTest {
             )
             assertFalse(vm.uiState.value.lightbox?.isLoading ?: true)
         }
+
+    @Test
+    fun `thumbnail cache hydrates on album re-entry, retries failed fetches, and cleans up`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val cacheDir = Files.createTempDirectory("velocast_thumb_test").toFile()
+            try {
+                val (vm, gateway, photos) = createThumbnailCacheHarness(cacheDir)
+                val (photo1, photo2) = photos
+                advanceUntilIdle()
+                vm.onAction(FileRecoveryAction.LoadFiles)
+                advanceUntilIdle()
+                vm.onAction(FileRecoveryAction.OpenAlbum("/sdcard/DCIM/Camera"))
+
+                vm.onThumbnailRequested(photo1.remotePath)
+                vm.onThumbnailRequested(photo2.remotePath)
+                advanceUntilIdle()
+                assertEquals(1, gateway.thumbFetchCounts[photo1.remotePath])
+                assertEquals(1, gateway.thumbFetchCounts[photo2.remotePath])
+                assertNotNull(vm.uiState.value.albumItems.first { it.item == photo1 }.thumbnail)
+                assertNull(vm.uiState.value.albumItems.first { it.item == photo2 }.thumbnail)
+                assertTrue(cacheDir.listFiles().orEmpty().isNotEmpty())
+
+                // Failed fetch can retry once available
+                gateway.thumbnails[photo2.remotePath] = byteArrayOf(5, 6, 7, 8)
+                vm.onThumbnailRequested(photo2.remotePath)
+                advanceUntilIdle()
+                assertEquals(2, gateway.thumbFetchCounts[photo2.remotePath])
+                assertNotNull(vm.uiState.value.albumItems.first { it.item == photo2 }.thumbnail)
+
+                // Re-open album: thumbnails immediately hydrated with zero gateway reload
+                vm.onAction(FileRecoveryAction.CloseAlbum)
+                vm.onAction(FileRecoveryAction.OpenAlbum("/sdcard/DCIM/Camera"))
+                assertNotNull(vm.uiState.value.albumItems.first { it.item == photo1 }.thumbnail)
+                assertNotNull(vm.uiState.value.albumItems.first { it.item == photo2 }.thumbnail)
+                vm.onThumbnailRequested(photo1.remotePath)
+                advanceUntilIdle()
+                assertEquals(1, gateway.thumbFetchCounts[photo1.remotePath])
+
+                // Explicit Refresh and device switch clear cache and delete disk files
+                vm.onAction(FileRecoveryAction.Refresh)
+                advanceUntilIdle()
+                assertFalse(cacheDir.exists())
+                vm.onAction(FileRecoveryAction.OpenAlbum("/sdcard/DCIM/Camera"))
+                assertNull(vm.uiState.value.albumItems.first { it.item == photo1 }.thumbnail)
+                vm.onThumbnailRequested(photo1.remotePath)
+                advanceUntilIdle()
+                assertEquals(2, gateway.thumbFetchCounts[photo1.remotePath])
+
+                vm.onAction(FileRecoveryAction.SelectDevice("dev-2"))
+                advanceUntilIdle()
+                assertFalse(cacheDir.exists())
+            } finally {
+                cacheDir.deleteRecursively()
+            }
+        }
+
+    @Test
+    fun `directory size cache hydrates explorer re-entry and clears on refresh`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val store = InMemoryDeviceStore().apply { upsert(sampleDevice(id = "dev-1")) }
+            val gateway = FakeFileRecoveryGateway().apply {
+                directoryEntries["/sdcard"] = listOf(
+                    ExplorerEntry("DCIM", "/sdcard/DCIM", true, 0L, 500L),
+                    ExplorerEntry("photo.jpg", "/sdcard/photo.jpg", false, 512L, 400L)
+                )
+                directoryEntries["/sdcard/DCIM"] = listOf(
+                    ExplorerEntry("Camera", "/sdcard/DCIM/Camera", true, 0L, 500L)
+                )
+                directoryUsage["/sdcard/DCIM"] = AdbDirectoryUsage(4_096L, 3)
+                directoryUsage["/sdcard/DCIM/Camera"] = AdbDirectoryUsage(2_048L, 2)
+                thumbnails["/sdcard/photo.jpg"] = byteArrayOf(9, 8, 7)
+            }
+            val vm = FileRecoveryViewModel("dev-1", store, gateway)
+            advanceUntilIdle()
+
+            vm.onAction(FileRecoveryAction.SetMode(RecoveryMode.ADVANCED))
+            advanceUntilIdle()
+            assertEquals(1, gateway.measureDirCounts["/sdcard/DCIM"])
+            vm.onThumbnailRequested("/sdcard/photo.jpg")
+            advanceUntilIdle()
+            assertEquals(1, gateway.thumbFetchCounts["/sdcard/photo.jpg"])
+
+            // Navigate into DCIM, then back up to /sdcard: both size and thumbnail come from cache
+            vm.onAction(FileRecoveryAction.OpenExplorerDir("/sdcard/DCIM"))
+            advanceUntilIdle()
+            vm.onAction(FileRecoveryAction.NavigateExplorerUp)
+            advanceUntilIdle()
+
+            val dcimRow = vm.uiState.value.explorerEntries.first { it.entry.name == "DCIM" }
+            val photoRow = vm.uiState.value.explorerEntries.first { it.entry.name == "photo.jpg" }
+            assertFalse(dcimRow.isCalculatingSize)
+            assertEquals(4_096L, dcimRow.calculatedSizeBytes)
+            assertEquals(3, dcimRow.calculatedItemCount)
+            assertNotNull(photoRow.thumbnail)
+            assertEquals(1, gateway.measureDirCounts["/sdcard/DCIM"])
+            assertEquals(1, gateway.thumbFetchCounts["/sdcard/photo.jpg"])
+
+            // Explicit Refresh clears both caches and re-measures
+            vm.onAction(FileRecoveryAction.Refresh)
+            advanceUntilIdle()
+            assertEquals(2, gateway.measureDirCounts["/sdcard/DCIM"])
+            assertNull(
+                vm.uiState.value.explorerEntries.first { it.entry.name == "photo.jpg" }.thumbnail
+            )
+        }
+
+    @Test
+    fun `cross-album photo selection persists across CloseAlbum and deduplicates batch copy`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val (vm, gateway, items) = createCrossAlbumHarness()
+            val (cam1, cam2, dl1) = items
+            advanceUntilIdle()
+            vm.onAction(FileRecoveryAction.LoadFiles)
+            advanceUntilIdle()
+
+            // Select cam1 inside Camera, back out, selection is preserved
+            vm.onAction(FileRecoveryAction.OpenAlbum("/sdcard/DCIM/Camera"))
+            vm.onAction(FileRecoveryAction.TogglePhotoSelection(cam1.remotePath))
+            vm.onAction(FileRecoveryAction.CloseAlbum)
+            assertNull(vm.uiState.value.openAlbumPath)
+            assertEquals(1, vm.uiState.value.selectedPhotoCount)
+            assertEquals(1_000L, vm.uiState.value.selectedPhotoBytes)
+            assertEquals(1, vm.uiState.value.activeSelectionCount)
+
+            // Open Download, select dl1, back out, re-open Camera and verify cam1 still selected
+            vm.onAction(FileRecoveryAction.OpenAlbum("/sdcard/Download"))
+            vm.onAction(FileRecoveryAction.TogglePhotoSelection(dl1.remotePath))
+            vm.onAction(FileRecoveryAction.CloseAlbum)
+            assertEquals(2, vm.uiState.value.selectedPhotoCount)
+            assertEquals(4_000L, vm.uiState.value.selectedPhotoBytes)
+
+            vm.onAction(FileRecoveryAction.OpenAlbum("/sdcard/DCIM/Camera"))
+            assertTrue(vm.uiState.value.albumItems.first { it.item == cam1 }.isSelected)
+            assertFalse(vm.uiState.value.albumItems.first { it.item == cam2 }.isSelected)
+            vm.onAction(FileRecoveryAction.CloseAlbum)
+
+            // Also select whole Camera folder; StartCopy deduplicates cam1
+            vm.onAction(FileRecoveryAction.ToggleFolderSelection("/sdcard/DCIM/Camera"))
+            vm.onAction(FileRecoveryAction.StartCopy)
+            advanceUntilIdle()
+            assertEquals(
+                listOf(cam1.remotePath, cam2.remotePath, dl1.remotePath),
+                gateway.pulledPaths
+            )
+            assertEquals(RecoveryTransferPhase.COMPLETED, vm.uiState.value.transferPhase)
+
+            // Discard at root clears both selected folders and cross-album photos
+            vm.onAction(FileRecoveryAction.DiscardFolderSelection)
+            assertEquals(0, vm.uiState.value.selectedFolderCount)
+            assertEquals(0, vm.uiState.value.selectedPhotoCount)
+            assertTrue(vm.uiState.value.selectedMediaItems.isEmpty())
+        }
+
+    @Test
+    fun `device backup requires confirmation before exporting`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val store = InMemoryDeviceStore().apply { upsert(sampleDevice(id = "dev-1")) }
+            val gateway = FakeFileRecoveryGateway().apply {
+                savedDestination = "content://tree/backup" to "Backup"
+                backupResults[DeviceDataBackupKind.CONTACTS] =
+                    DeviceDataBackupResult(DeviceDataBackupKind.CONTACTS, primaryCount = 42)
+            }
+            val vm = FileRecoveryViewModel("dev-1", store, gateway)
+            advanceUntilIdle()
+
+            vm.onAction(FileRecoveryAction.RequestDeviceBackup(DeviceDataBackupKind.CONTACTS))
+            assertEquals(
+                DeviceDataBackupKind.CONTACTS,
+                vm.uiState.value.pendingBackupConfirmation
+            )
+            assertEquals(DeviceBackupStatusUi.Idle, vm.uiState.value.contactsBackupState)
+
+            vm.onAction(FileRecoveryAction.DismissBackupConfirmation)
+            assertNull(vm.uiState.value.pendingBackupConfirmation)
+            assertEquals(DeviceBackupStatusUi.Idle, vm.uiState.value.contactsBackupState)
+
+            vm.onAction(FileRecoveryAction.RequestDeviceBackup(DeviceDataBackupKind.CONTACTS))
+            vm.onAction(FileRecoveryAction.ConfirmDeviceBackup)
+            advanceUntilIdle()
+
+            assertNull(vm.uiState.value.pendingBackupConfirmation)
+            val completed = vm.uiState.value.contactsBackupState as DeviceBackupStatusUi.Completed
+            assertEquals(42, completed.result.primaryCount)
+        }
+
+    @Test
+    fun `double back guard requires second press within 2000ms window`() {
+        var now = 10_000L
+        val guard = DoubleBackGuard(nowMs = { now })
+
+        assertFalse(guard.onBackPressed())
+        now += 2_001L
+        assertFalse(guard.onBackPressed())
+        now += 1_999L
+        assertTrue(guard.onBackPressed())
+        now += 500L
+        assertFalse(guard.onBackPressed())
+    }
+}
+
+private fun createThumbnailCacheHarness(
+    cacheDir: java.io.File
+): Triple<
+    FileRecoveryViewModel,
+    FakeFileRecoveryGateway,
+    Pair<RecoverableFileItem, RecoverableFileItem>
+    > {
+    val store = InMemoryDeviceStore().apply {
+        upsert(sampleDevice(id = "dev-1"))
+        upsert(sampleDevice(id = "dev-2"))
+    }
+    val photo1 = sampleMediaItem("/sdcard/DCIM/Camera/IMG_1.jpg", 1_000L)
+    val photo2 = sampleMediaItem("/sdcard/DCIM/Camera/IMG_2.jpg", 2_000L)
+    val gateway = FakeFileRecoveryGateway().apply {
+        mediaFolders = listOf(
+            MediaFolderSummary(
+                name = "Camera",
+                remotePath = "/sdcard/DCIM/Camera",
+                itemCount = 2,
+                totalBytes = 3_000L,
+                latestModifiedEpochSeconds = 1_700_000_000L,
+                coverItem = photo1,
+                items = listOf(photo1, photo2)
+            )
+        )
+        thumbnails[photo1.remotePath] = byteArrayOf(1, 2, 3, 4)
+    }
+    val vm = FileRecoveryViewModel("dev-1", store, gateway, thumbnailCacheDir = cacheDir)
+    return Triple(vm, gateway, photo1 to photo2)
+}
+
+private fun createCrossAlbumHarness(): Triple<
+    FileRecoveryViewModel,
+    FakeFileRecoveryGateway,
+    Triple<RecoverableFileItem, RecoverableFileItem, RecoverableFileItem>
+    > {
+    val store = InMemoryDeviceStore().apply { upsert(sampleDevice(id = "dev-1")) }
+    val cam1 = sampleMediaItem("/sdcard/DCIM/Camera/IMG_1.jpg", 1_000L)
+    val cam2 = sampleMediaItem("/sdcard/DCIM/Camera/IMG_2.jpg", 2_000L)
+    val dl1 = sampleMediaItem("/sdcard/Download/MEME_1.png", 3_000L)
+    val gateway = FakeFileRecoveryGateway().apply {
+        savedDestination = "content://tree/backup" to "Backup"
+        mediaFolders = listOf(
+            MediaFolderSummary(
+                "Camera",
+                "/sdcard/DCIM/Camera",
+                2,
+                3_000L,
+                1_700_000_000L,
+                cam1,
+                listOf(cam1, cam2)
+            ),
+            MediaFolderSummary(
+                "Download",
+                "/sdcard/Download",
+                1,
+                3_000L,
+                1_700_000_100L,
+                dl1,
+                listOf(dl1)
+            )
+        )
+    }
+    return Triple(FileRecoveryViewModel("dev-1", store, gateway), gateway, Triple(cam1, cam2, dl1))
 }
 
 private fun folderNames(vm: FileRecoveryViewModel): List<String> =
@@ -868,6 +1134,8 @@ private class FakeFileRecoveryGateway : FileRecoveryGateway {
     val restrictedBackupKinds = HashSet<DeviceDataBackupKind>()
     val pulledPaths = ArrayList<String>()
     val deletedPartials = ArrayList<String>()
+    val thumbFetchCounts = HashMap<String, Int>()
+    val measureDirCounts = HashMap<String, Int>()
     var savedDestination: Pair<String, String>? = null
     var savedSortPreference: Pair<RecoverySortField, Boolean>? = null
     var savedExplorerViewMode: RecoveryViewMode? = null
@@ -886,6 +1154,7 @@ private class FakeFileRecoveryGateway : FileRecoveryGateway {
     }
 
     override suspend fun measureDirectory(deviceId: String, remoteDir: String): AdbDirectoryUsage {
+        measureDirCounts[remoteDir] = (measureDirCounts[remoteDir] ?: 0) + 1
         beforeMeasureDir(remoteDir)
         return directoryUsage[remoteDir] ?: AdbDirectoryUsage(sizeBytes = 0L, itemCount = 0)
     }
@@ -895,8 +1164,10 @@ private class FakeFileRecoveryGateway : FileRecoveryGateway {
         remoteDir: String
     ): List<RecoverableFileItem> = recursiveFolderItems[remoteDir].orEmpty()
 
-    override suspend fun fetchThumbnail(deviceId: String, item: RecoverableFileItem): ByteArray? =
-        thumbnails[item.remotePath]
+    override suspend fun fetchThumbnail(deviceId: String, item: RecoverableFileItem): ByteArray? {
+        thumbFetchCounts[item.remotePath] = (thumbFetchCounts[item.remotePath] ?: 0) + 1
+        return thumbnails[item.remotePath]
+    }
 
     override suspend fun fetchFullPreview(deviceId: String, item: RecoverableFileItem): ByteArray? =
         fullPreviews[item.remotePath]

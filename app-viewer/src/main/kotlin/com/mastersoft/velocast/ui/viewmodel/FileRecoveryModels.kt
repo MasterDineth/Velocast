@@ -170,6 +170,7 @@ data class FileRecoveryUiState(
     val openAlbumItemCount: Int = 0,
     val openAlbumTotalBytes: Long = 0L,
     val albumItems: List<RecoverableItemUi> = emptyList(),
+    val selectedMediaItems: Map<String, RecoverableFileItem> = emptyMap(),
     val selectedPhotoCount: Int = 0,
     val selectedPhotoBytes: Long = 0L,
     val lightbox: LightboxPreviewUi? = null,
@@ -180,6 +181,7 @@ data class FileRecoveryUiState(
     val selectedExplorerPaths: Set<String> = emptySet(),
     val contactsBackupState: DeviceBackupStatusUi = DeviceBackupStatusUi.Idle,
     val smsCallsBackupState: DeviceBackupStatusUi = DeviceBackupStatusUi.Idle,
+    val pendingBackupConfirmation: DeviceDataBackupKind? = null,
     val backupBannerKind: DeviceDataBackupKind? = null,
     val destinationTreeUri: String? = null,
     val destinationLabel: String? = null,
@@ -192,7 +194,7 @@ data class FileRecoveryUiState(
         get() = when {
             mode == RecoveryMode.ADVANCED -> selectedExplorerPaths.size
             openAlbumPath != null -> selectedPhotoCount
-            else -> selectedFolderCount
+            else -> selectedFolderCount + selectedPhotoCount
         }
 
     val isBusyScanning: Boolean
@@ -243,6 +245,9 @@ sealed interface FileRecoveryAction {
     data class ToggleExplorerSelection(val remotePath: String) : FileRecoveryAction
     data object ToggleSelectAllExplorer : FileRecoveryAction
     data object DiscardExplorerSelection : FileRecoveryAction
+    data class RequestDeviceBackup(val kind: DeviceDataBackupKind) : FileRecoveryAction
+    data object DismissBackupConfirmation : FileRecoveryAction
+    data object ConfirmDeviceBackup : FileRecoveryAction
     data class StartDeviceBackup(val kind: DeviceDataBackupKind) : FileRecoveryAction
     data object DismissBackupBanner : FileRecoveryAction
     data object ChooseDestination : FileRecoveryAction
@@ -322,12 +327,17 @@ internal fun explorerParentPath(currentPath: String): String? {
 internal fun resolveRecoveryBackAction(state: FileRecoveryUiState): FileRecoveryAction? {
     val hasExplorerSelection = state.mode == RecoveryMode.ADVANCED &&
         (state.selectedExplorerPaths.isNotEmpty() || state.explorerEntries.any { it.isSelected })
+    val hasRootMediaSelection = state.mode == RecoveryMode.MEDIA &&
+        state.openAlbumPath == null &&
+        (state.selectedPhotoCount > 0 || state.selectedFolderCount > 0)
     return when {
         state.lightbox != null -> FileRecoveryAction.DismissLightbox
 
         state.openAlbumPath != null -> FileRecoveryAction.CloseAlbum
 
         hasExplorerSelection -> FileRecoveryAction.DiscardExplorerSelection
+
+        hasRootMediaSelection -> FileRecoveryAction.DiscardFolderSelection
 
         state.mode == RecoveryMode.ADVANCED && explorerParentPath(state.explorerPath) != null ->
             FileRecoveryAction.NavigateExplorerUp

@@ -2,8 +2,8 @@ package com.mastersoft.velocast.ui.screens
 
 import android.Manifest
 import android.content.Context
+import android.os.SystemClock
 import android.view.SurfaceView
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -59,6 +59,7 @@ import com.mastersoft.velocast.designsystem.theme.VeloCastIcons
 import com.mastersoft.velocast.designsystem.theme.VeloCastTheme
 import com.mastersoft.velocast.screenshot.MirrorScreenshotCapturer
 import com.mastersoft.velocast.ui.error.ErrorFixAction
+import com.mastersoft.velocast.ui.navigation.DoubleBackHandler
 import com.mastersoft.velocast.ui.navigation.PairingOption
 import com.mastersoft.velocast.ui.viewmodel.MirrorKeyboardAction
 import com.mastersoft.velocast.ui.viewmodel.MirrorSessionAction
@@ -79,14 +80,14 @@ fun MirrorViewerScreen(
     onNavigateToAddDevice: (PairingOption) -> Unit,
     onShowMessage: (String) -> Unit,
     onShowDiagnosticsCopied: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    nowMs: () -> Long = SystemClock::elapsedRealtime
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val capturer = remember(context, scope) { MirrorScreenshotCapturer(context, scope) }
     var surfaceViewRef by remember { mutableStateOf<SurfaceView?>(null) }
-
     val legacyPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) {
@@ -94,9 +95,12 @@ fun MirrorViewerScreen(
     }
 
     DisposableEffect(capturer) { onDispose { capturer.dispose() } }
-    BackHandler {
-        viewModel.onSessionAction(MirrorSessionAction.Disconnect)
-    }
+    DoubleBackHandler(
+        hintMessage = stringResource(R.string.viewer_back_again_to_disconnect),
+        nowMs = nowMs,
+        onShowMessage = onShowMessage,
+        onConfirmed = { viewModel.onSessionAction(MirrorSessionAction.Disconnect) }
+    )
     MirrorWindowEffects(
         onHostStart = { viewModel.onHostLifecycleChanged(true) },
         onHostStop = { viewModel.onHostLifecycleChanged(false) }

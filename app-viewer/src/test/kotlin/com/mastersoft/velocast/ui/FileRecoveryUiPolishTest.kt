@@ -2,6 +2,8 @@
 
 package com.mastersoft.velocast.ui
 
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Surface
@@ -36,6 +38,7 @@ import com.mastersoft.velocast.ui.navigation.ViewerAppDependencies
 import com.mastersoft.velocast.ui.navigation.ViewerNavHost
 import com.mastersoft.velocast.ui.navigation.topLevelTabIndex
 import com.mastersoft.velocast.ui.screens.FileRecoveryContent
+import com.mastersoft.velocast.ui.screens.FileRecoveryScreen
 import com.mastersoft.velocast.ui.screens.RecoveryModeSwitch
 import com.mastersoft.velocast.ui.viewmodel.DeviceBackupStatusUi
 import com.mastersoft.velocast.ui.viewmodel.DeviceDataBackupKind
@@ -43,7 +46,9 @@ import com.mastersoft.velocast.ui.viewmodel.DeviceDataBackupResult
 import com.mastersoft.velocast.ui.viewmodel.ExplorerEntry
 import com.mastersoft.velocast.ui.viewmodel.ExplorerEntryUi
 import com.mastersoft.velocast.ui.viewmodel.FileRecoveryAction
+import com.mastersoft.velocast.ui.viewmodel.FileRecoveryGateway
 import com.mastersoft.velocast.ui.viewmodel.FileRecoveryUiState
+import com.mastersoft.velocast.ui.viewmodel.FileRecoveryViewModel
 import com.mastersoft.velocast.ui.viewmodel.MediaFolderSummary
 import com.mastersoft.velocast.ui.viewmodel.MediaFolderUi
 import com.mastersoft.velocast.ui.viewmodel.RecoverableFileItem
@@ -509,6 +514,198 @@ class FileRecoveryUiPolishTest {
             )
         )
     }
+
+    @Test
+    fun tappingBackupCardShowsConfirmationDialogBeforeStartingBackup() {
+        val actions = ArrayList<FileRecoveryAction>()
+        val pendingKind = androidx.compose.runtime.mutableStateOf<DeviceDataBackupKind?>(null)
+        composeRule.setContent {
+            VeloCastTheme(darkTheme = false, reduceMotion = true) {
+                Surface(modifier = Modifier.size(412.dp, 915.dp)) {
+                    FileRecoveryContent(
+                        state = FileRecoveryUiState(
+                            deviceId = "dev-1",
+                            deviceName = "Pixel 4a",
+                            deviceStatus = DeviceStatus.Ready,
+                            mode = RecoveryMode.ADVANCED,
+                            hasLoadedExplorer = true,
+                            destinationLabel = "Backup",
+                            pendingBackupConfirmation = pendingKind.value
+                        ),
+                        onAction = { action ->
+                            actions += action
+                            when (action) {
+                                is FileRecoveryAction.RequestDeviceBackup ->
+                                    pendingKind.value = action.kind
+
+                                FileRecoveryAction.DismissBackupConfirmation,
+                                FileRecoveryAction.ConfirmDeviceBackup ->
+                                    pendingKind.value = null
+
+                                else -> Unit
+                            }
+                        },
+                        onThumbnailRequested = {}
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Contacts").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Back up contacts?").assertIsDisplayed()
+        composeRule.onNodeWithText("Cancel").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Back up contacts?").assertDoesNotExist()
+
+        composeRule.onNodeWithText("SMS & Calls").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Back up SMS & call logs?").assertIsDisplayed()
+        composeRule.onNodeWithText("Back up").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(
+            listOf(
+                FileRecoveryAction.RequestDeviceBackup(DeviceDataBackupKind.CONTACTS),
+                FileRecoveryAction.DismissBackupConfirmation,
+                FileRecoveryAction.RequestDeviceBackup(DeviceDataBackupKind.SMS_AND_CALLS),
+                FileRecoveryAction.ConfirmDeviceBackup
+            ),
+            actions
+        )
+    }
+
+    @Test
+    fun backPressWithActiveSelectionShowsDiscardWarningDialogAndAlbumBackClosesCleanly() {
+        val (vm, photo) = createBackWarningTestViewModel()
+        var backDispatcher: OnBackPressedDispatcher? = null
+
+        composeRule.setContent {
+            backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+            VeloCastTheme(darkTheme = false, reduceMotion = true) {
+                Surface(modifier = Modifier.size(412.dp, 915.dp)) {
+                    FileRecoveryScreen(
+                        viewModel = vm,
+                        onNavigateToRescueGuide = {},
+                        onNavigateToAddDevice = {},
+                        onShowDiagnosticsCopied = {}
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        vm.onAction(FileRecoveryAction.LoadFiles)
+        composeRule.waitForIdle()
+        vm.onAction(FileRecoveryAction.OpenAlbum("/sdcard/DCIM/Camera"))
+        vm.onAction(FileRecoveryAction.TogglePhotoSelection(photo.remotePath))
+        composeRule.waitForIdle()
+
+        // Back inside album closes album cleanly with NO warning dialog and preserves selection
+        composeRule.runOnUiThread { backDispatcher?.onBackPressed() }
+        composeRule.waitForIdle()
+        assertEquals(null, vm.uiState.value.openAlbumPath)
+        assertEquals(1, vm.uiState.value.selectedPhotoCount)
+        composeRule.onNodeWithText("Discard selection?").assertDoesNotExist()
+
+        // Back at Photos & Videos root shows warning dialog; Keep preserves, Discard clears
+        composeRule.runOnUiThread { backDispatcher?.onBackPressed() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Discard selection?").assertIsDisplayed()
+        composeRule.onNodeWithText("Keep").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, vm.uiState.value.selectedPhotoCount)
+
+        composeRule.runOnUiThread { backDispatcher?.onBackPressed() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Discard").performClick()
+        composeRule.waitForIdle()
+        assertEquals(0, vm.uiState.value.selectedPhotoCount)
+
+        // Advanced mode with selection shows warning dialog on Back
+        vm.onAction(FileRecoveryAction.SetMode(RecoveryMode.ADVANCED))
+        composeRule.waitForIdle()
+        vm.onAction(FileRecoveryAction.ToggleExplorerSelection("/sdcard/notes.txt"))
+        composeRule.waitForIdle()
+        composeRule.runOnUiThread { backDispatcher?.onBackPressed() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Discard selection?").assertIsDisplayed()
+        composeRule.onNodeWithText("Discard").performClick()
+        composeRule.waitForIdle()
+        assertTrue(vm.uiState.value.selectedExplorerPaths.isEmpty())
+    }
+}
+
+private fun createBackWarningTestViewModel(): Pair<FileRecoveryViewModel, RecoverableFileItem> {
+    val store = InMemoryDeviceStore().apply { upsert(sampleDevice(id = "dev-1")) }
+    val photo = RecoverableFileItem(
+        remotePath = "/sdcard/DCIM/Camera/IMG_1.jpg",
+        name = "IMG_1.jpg",
+        parentFolder = "Camera",
+        relativePath = "DCIM/Camera/IMG_1.jpg",
+        sizeBytes = 500_000L,
+        modifiedEpochSeconds = 1_796_640_000L,
+        mediaKind = RecoverableMediaKind.IMAGE
+    )
+    val folder = MediaFolderSummary(
+        name = "Camera",
+        remotePath = "/sdcard/DCIM/Camera",
+        itemCount = 1,
+        totalBytes = 500_000L,
+        latestModifiedEpochSeconds = 1_796_640_000L,
+        coverItem = photo,
+        items = listOf(photo)
+    )
+    val gateway = StubFileRecoveryGateway(
+        folders = listOf(folder),
+        explorerEntries = listOf(
+            ExplorerEntry("notes.txt", "/sdcard/notes.txt", false, 100L, 1_796_640_000L)
+        )
+    )
+    return FileRecoveryViewModel("dev-1", store, gateway) to photo
+}
+
+private class StubFileRecoveryGateway(
+    private val folders: List<MediaFolderSummary>,
+    private val explorerEntries: List<ExplorerEntry>
+) : FileRecoveryGateway {
+    override suspend fun scanMediaFolders(deviceId: String): List<MediaFolderSummary> = folders
+
+    override suspend fun listDirectory(deviceId: String, remoteDir: String): List<ExplorerEntry> =
+        explorerEntries
+
+    override suspend fun measureDirectory(
+        deviceId: String,
+        remoteDir: String
+    ): com.mastersoft.velocast.launcher.adb.AdbDirectoryUsage =
+        com.mastersoft.velocast.launcher.adb.AdbDirectoryUsage(0L, 0)
+
+    override suspend fun listFolderFilesRecursive(
+        deviceId: String,
+        remoteDir: String
+    ): List<RecoverableFileItem> = emptyList()
+
+    override suspend fun fetchThumbnail(deviceId: String, item: RecoverableFileItem): ByteArray? =
+        null
+
+    override suspend fun fetchFullPreview(deviceId: String, item: RecoverableFileItem): ByteArray? =
+        null
+
+    override suspend fun pullFile(
+        deviceId: String,
+        item: RecoverableFileItem,
+        destinationTreeUri: String,
+        onProgress: (bytesTransferred: Long, totalBytes: Long) -> Unit
+    ): com.mastersoft.velocast.launcher.adb.AdbSyncPullResult = error("unused")
+
+    override suspend fun exportDeviceBackup(
+        deviceId: String,
+        kind: DeviceDataBackupKind,
+        destinationTreeUri: String
+    ): DeviceDataBackupResult = error("unused")
+
+    override fun readSavedDestination(): Pair<String, String>? = null
+
+    override fun saveDestination(treeUri: String, displayName: String) = Unit
 }
 
 private fun sampleExplorerEntries(): List<ExplorerEntryUi> = listOf(

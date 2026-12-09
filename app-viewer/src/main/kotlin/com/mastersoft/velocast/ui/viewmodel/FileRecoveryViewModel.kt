@@ -9,6 +9,7 @@ import com.mastersoft.velocast.designsystem.components.LogLevel
 import com.mastersoft.velocast.launcher.adb.AdbClientException
 import com.mastersoft.velocast.ui.error.ErrorFixAction
 import com.mastersoft.velocast.ui.navigation.PairingOption
+import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -32,7 +33,8 @@ class FileRecoveryViewModel(
     private val copyDiagnosticsAction: () -> Unit = {},
     private val recordDiagnosticEvent: (String, String, LogLevel) -> Unit = { _, _, _ -> },
     nowMs: () -> Long = System::currentTimeMillis,
-    notifier: RecoveryTransferNotifier = NoOpRecoveryTransferNotifier
+    notifier: RecoveryTransferNotifier = NoOpRecoveryTransferNotifier,
+    thumbnailCacheDir: File? = null
 ) : ViewModel() {
     internal sealed interface PendingDestinationAction {
         data object StartBatchCopy : PendingDestinationAction
@@ -70,7 +72,8 @@ class FileRecoveryViewModel(
         },
         onThumbnailReady = { path, bytes ->
             RecoveryMediaReducer.applyThumbnail(mutableState, path, bytes)
-        }
+        },
+        cacheDir = thumbnailCacheDir
     )
     private val transferCoordinator = RecoveryTransferCoordinator(
         scope = viewModelScope,
@@ -169,6 +172,14 @@ class FileRecoveryViewModel(
             is FileRecoveryAction.SaveSingleFile ->
                 startOrPickDestination(PendingDestinationAction.SaveSingleFile(action.item))
 
+            FileRecoveryAction.ConfirmDeviceBackup -> {
+                val kind = mutableState.value.pendingBackupConfirmation
+                mutableState.update { it.copy(pendingBackupConfirmation = null) }
+                if (kind != null) {
+                    startOrPickDestination(PendingDestinationAction.Backup(kind))
+                }
+            }
+
             is FileRecoveryAction.StartDeviceBackup ->
                 startOrPickDestination(PendingDestinationAction.Backup(action.kind))
 
@@ -212,7 +223,7 @@ class FileRecoveryViewModel(
             mutableState.update { it.copy(isDevicePickerOpen = false) }
             return
         }
-        opsRunner.cancelAll()
+        opsRunner.cancelAll(clearCaches = true)
         thumbCoordinator.clear()
         transferCoordinator.clearSession()
         knownExplorerEntries.clear()
@@ -271,6 +282,8 @@ class FileRecoveryViewModel(
     }
 
     override fun onCleared() {
+        opsRunner.cancelAll(clearCaches = true)
+        thumbCoordinator.clear()
         transferCoordinator.onCleared()
         super.onCleared()
     }
@@ -325,12 +338,13 @@ private class RecoveryOperationsRunner(
 
     var lastFailedOp = FileRecoveryViewModel.LastScanKind.NONE
 
-    fun cancelAll() {
+    fun cancelAll(clearCaches: Boolean = false) {
         scanJob?.cancel()
         explorerJob?.cancel()
         directorySizeJob?.cancel()
         lightboxJob?.cancel()
         backupJob?.cancel()
+        if (clearCaches) dirSizeCoordinator.clear()
     }
 
     fun cancelLightbox() {
@@ -339,6 +353,8 @@ private class RecoveryOperationsRunner(
     }
 
     fun refreshActiveMode() {
+        thumbCoordinator.clear()
+        dirSizeCoordinator.clear()
         if (mutableState.value.mode == RecoveryMode.ADVANCED) {
             loadExplorerDirectory(mutableState.value.explorerPath)
         } else {
@@ -355,7 +371,11 @@ private class RecoveryOperationsRunner(
         scanJob = scope.launch {
             try {
                 val folders = gateway.scanMediaFolders(targetDeviceId)
-                RecoveryMediaReducer.finishMediaScan(mutableState, folders)
+                RecoveryMediaReducer.finishMediaScan(
+                    mutableState = mutableState,
+                    folders = folders,
+                    thumbnailProvider = { path -> thumbCoordinator.get(targetDeviceId, path) }
+                )
                 recordDiagnosticEvent(
                     "RECOVERY_SCAN",
                     "Discovered ${folders.size} media folder(s)",
@@ -382,7 +402,12 @@ private class RecoveryOperationsRunner(
         }?.summary
         if (folder != null) {
             if (folder.items.isNotEmpty()) {
-                RecoveryMediaReducer.openAlbum(mutableState, folder, folder.items)
+                RecoveryMediaReducer.openAlbum(
+                    mutableState = mutableState,
+                    folder = folder,
+                    items = folder.items,
+                    thumbnailProvider = { path -> thumbCoordinator.get(state.deviceId, path) }
+                )
             } else {
                 fetchAndOpenAlbum(state.deviceId, folder)
             }
@@ -398,7 +423,12 @@ private class RecoveryOperationsRunner(
                         it.mediaKind == RecoverableMediaKind.IMAGE ||
                             it.mediaKind == RecoverableMediaKind.VIDEO
                     }
-                RecoveryMediaReducer.openAlbum(mutableState, folder, items)
+                RecoveryMediaReducer.openAlbum(
+                    mutableState = mutableState,
+                    folder = folder,
+                    items = items,
+                    thumbnailProvider = { path -> thumbCoordinator.get(targetDeviceId, path) }
+                )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: AdbClientException) {
@@ -451,14 +481,25 @@ private class RecoveryOperationsRunner(
             try {
                 val entries = gateway.listDirectory(targetDeviceId, targetPath)
                 entries.forEach { knownExplorerEntries[it.remotePath] = it }
-                RecoveryExplorerReducer.finishExplorerLoad(mutableState, targetPath, entries)
-                val dirs = entries.filter { it.isDirectory }
-                if (dirs.isNotEmpty()) {
+                RecoveryExplorerReducer.finishExplorerLoad(
+                    mutableState = mutableState,
+                    targetPath = targetPath,
+                    entries = entries,
+                    directoryUsageProvider = { path ->
+                        dirSizeCoordinator.getCached(targetDeviceId, path)
+                    },
+                    thumbnailProvider = { path -> thumbCoordinator.get(targetDeviceId, path) }
+                )
+                val uncachedDirs = entries.filter {
+                    it.isDirectory &&
+                        dirSizeCoordinator.getCached(targetDeviceId, it.remotePath) == null
+                }
+                if (uncachedDirs.isNotEmpty()) {
                     directorySizeJob = dirSizeCoordinator.launchMeasure(
                         scope = scope,
                         deviceId = targetDeviceId,
                         dirPath = targetPath,
-                        directories = dirs
+                        directories = uncachedDirs
                     )
                 }
             } catch (e: CancellationException) {

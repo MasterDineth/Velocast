@@ -35,11 +35,14 @@ import com.mastersoft.velocast.launcher.adb.AdbLauncher
 import com.mastersoft.velocast.launcher.adb.AdbLauncherConfig
 import com.mastersoft.velocast.launcher.adb.AdbTransportKind
 import com.mastersoft.velocast.launcher.adb.AssetServerJarSource
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+
+internal const val SESSION_THUMB_CACHE_DIR = "velocast_thumbs"
 
 /**
  * Process-scoped viewer container keeping [ConnectionCoordinator] and the active
@@ -94,6 +97,9 @@ class VeloCastViewerApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        appScope.launch(Dispatchers.IO) {
+            runCatching { File(cacheDir, SESSION_THUMB_CACHE_DIR).deleteRecursively() }
+        }
         diagnosticsTracker.observeCoordinator(coordinator.state)
         appScope.launch {
             coordinator.state.collect { state ->

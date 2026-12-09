@@ -1,5 +1,7 @@
 package com.mastersoft.velocast.ui.navigation
 
+import android.os.SystemClock
+import androidx.activity.compose.BackHandler
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.windowsizeclass.WindowSizeClass
 import androidx.compose.runtime.Composable
@@ -8,6 +10,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -22,8 +25,10 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.mastersoft.velocast.R
+import com.mastersoft.velocast.SESSION_THUMB_CACHE_DIR
 import com.mastersoft.velocast.client.CoordinatorState
 import com.mastersoft.velocast.designsystem.theme.VeloCastTheme
+import com.mastersoft.velocast.designsystem.theme.rememberVeloCastHaptics
 import com.mastersoft.velocast.ui.screens.AddDeviceScreen
 import com.mastersoft.velocast.ui.screens.ConnectingScreen
 import com.mastersoft.velocast.ui.screens.DeviceDetailsScreen
@@ -47,6 +52,7 @@ import com.mastersoft.velocast.ui.viewmodel.OnboardingViewModel
 import com.mastersoft.velocast.ui.viewmodel.PrepareCheckViewModel
 import com.mastersoft.velocast.ui.viewmodel.RescueGuideViewModel
 import com.mastersoft.velocast.ui.viewmodel.SettingsViewModel
+import java.io.File
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -58,7 +64,9 @@ fun ViewerNavHost(
     startDestination: Any = DevicesRoute,
     navController: NavHostController = rememberNavController(),
     openFileRecoveryNonce: Int = 0,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    nowMs: () -> Long = SystemClock::elapsedRealtime,
+    onExitApp: (() -> Unit)? = null
 ) {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val destination = backStackEntry?.destination
@@ -71,12 +79,30 @@ fun ViewerNavHost(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val copiedMessage = stringResource(R.string.diagnostics_copied_feedback)
+    val exitHint = stringResource(R.string.viewer_back_again_to_exit)
+    val context = LocalContext.current
+    val haptics = rememberVeloCastHaptics()
+    val rootBackGuard = remember(nowMs) { DoubleBackGuard(nowMs = nowMs) }
     val showMessage: (String) -> Unit = { msg ->
-        scope.launch { snackbarHostState.showSnackbar(message = msg, withDismissAction = true) }
+        scope.launch {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            snackbarHostState.showSnackbar(message = msg, withDismissAction = true)
+        }
     }
     val notifyDiagnosticsCopied: () -> Unit = {
         dependencies.sessionGateway.copyDiagnostics()
         showMessage(copiedMessage)
+    }
+
+    val isAtRootDevices = destination?.hasRoute<DevicesRoute>() == true &&
+        navController.previousBackStackEntry == null
+    BackHandler(enabled = isAtRootDevices) {
+        if (rootBackGuard.onBackPressed()) {
+            onExitApp?.invoke() ?: context.findHostActivity()?.finish()
+        } else {
+            haptics.tick()
+            showMessage(exitHint)
+        }
     }
 
     ViewerAdaptiveScaffold(
@@ -387,6 +413,7 @@ private fun NavGraphBuilder.fileRecoveryDestination(
 ) {
     composable<FileRecoveryRoute> { entry ->
         val route = entry.toRoute<FileRecoveryRoute>()
+        val cacheDir = LocalContext.current.cacheDir
         val vm: FileRecoveryViewModel = viewModel(
             factory = singleFactory {
                 FileRecoveryViewModel(
@@ -397,7 +424,8 @@ private fun NavGraphBuilder.fileRecoveryDestination(
                     recordDiagnosticEvent = { cat, msg, lvl ->
                         dependencies.diagnosticsGateway.recordEvent(cat, msg, lvl)
                     },
-                    notifier = dependencies.recoveryTransferNotifier
+                    notifier = dependencies.recoveryTransferNotifier,
+                    thumbnailCacheDir = File(cacheDir, SESSION_THUMB_CACHE_DIR)
                 )
             }
         )
