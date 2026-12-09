@@ -51,6 +51,7 @@ import com.mastersoft.velocast.R
 import com.mastersoft.velocast.designsystem.theme.Spacing
 import com.mastersoft.velocast.designsystem.theme.VeloCastIcons
 import com.mastersoft.velocast.designsystem.theme.VeloCastTheme
+import com.mastersoft.velocast.designsystem.theme.rememberVeloCastHaptics
 import com.mastersoft.velocast.ui.navigation.LocalViewerBottomOverlayPadding
 import com.mastersoft.velocast.ui.viewmodel.FileRecoveryAction
 import com.mastersoft.velocast.ui.viewmodel.FileRecoveryUiState
@@ -97,8 +98,10 @@ internal fun RecoveryAlbumDrilldownContent(
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            val haptics = rememberVeloCastHaptics()
             TextButton(
                 onClick = {
+                    haptics.tick()
                     onAction(
                         if (allSelected) {
                             FileRecoveryAction.DiscardPhotoSelection
@@ -229,6 +232,7 @@ private fun DrilldownGrid(
     modifier: Modifier = Modifier
 ) {
     val bottomOverlayPadding = LocalViewerBottomOverlayPadding.current
+    val haptics = rememberVeloCastHaptics()
     LazyVerticalGrid(
         columns = GridCells.Fixed(MEDIA_GRID_COLUMNS),
         modifier = modifier,
@@ -248,9 +252,13 @@ private fun DrilldownGrid(
             MediaGridTile(
                 itemUi = itemUi,
                 onToggleSelect = {
+                    haptics.tick()
                     onAction(FileRecoveryAction.TogglePhotoSelection(itemUi.item.remotePath))
                 },
-                onPreview = { onAction(FileRecoveryAction.OpenLightbox(itemUi.item)) }
+                onPreview = {
+                    haptics.longPress()
+                    onAction(FileRecoveryAction.OpenLightbox(itemUi.item))
+                }
             )
         }
     }
@@ -264,6 +272,7 @@ private fun DrilldownList(
     modifier: Modifier = Modifier
 ) {
     val bottomOverlayPadding = LocalViewerBottomOverlayPadding.current
+    val haptics = rememberVeloCastHaptics()
     LazyColumn(
         modifier = modifier,
         contentPadding = PaddingValues(
@@ -281,9 +290,13 @@ private fun DrilldownList(
             MediaListRow(
                 itemUi = itemUi,
                 onToggleSelect = {
+                    haptics.tick()
                     onAction(FileRecoveryAction.TogglePhotoSelection(itemUi.item.remotePath))
                 },
-                onPreview = { onAction(FileRecoveryAction.OpenLightbox(itemUi.item)) }
+                onPreview = {
+                    haptics.longPress()
+                    onAction(FileRecoveryAction.OpenLightbox(itemUi.item))
+                }
             )
         }
     }

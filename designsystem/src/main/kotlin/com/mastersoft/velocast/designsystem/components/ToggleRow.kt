@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import com.mastersoft.velocast.designsystem.theme.Spacing
+import com.mastersoft.velocast.designsystem.theme.rememberVeloCastHaptics
 
 /**
  * Full-width settings row with title, optional supporting text, and a Material 3 [Switch].
@@ -29,6 +30,7 @@ fun ToggleRow(
     supportingText: String? = null,
     enabled: Boolean = true
 ) {
+    val haptics = rememberVeloCastHaptics()
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -37,7 +39,10 @@ fun ToggleRow(
                 value = checked,
                 enabled = enabled,
                 role = Role.Switch,
-                onValueChange = onCheckedChange
+                onValueChange = { next ->
+                    haptics.tick()
+                    onCheckedChange(next)
+                }
             )
             .padding(horizontal = Spacing.md, vertical = Spacing.sm),
         verticalAlignment = Alignment.CenterVertically,

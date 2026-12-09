@@ -23,6 +23,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.mastersoft.velocast.R
 import com.mastersoft.velocast.client.CoordinatorState
+import com.mastersoft.velocast.designsystem.theme.VeloCastTheme
 import com.mastersoft.velocast.ui.screens.AddDeviceScreen
 import com.mastersoft.velocast.ui.screens.ConnectingScreen
 import com.mastersoft.velocast.ui.screens.DeviceDetailsScreen
@@ -157,7 +158,15 @@ private fun ViewerNavGraph(
         }
     }
 
-    NavHost(navController = navController, startDestination = startDestination) {
+    val reduceMotion = VeloCastTheme.motion.reduceMotion
+    NavHost(
+        navController = navController,
+        startDestination = startDestination,
+        enterTransition = { viewerEnterTransition(reduceMotion) },
+        exitTransition = { viewerExitTransition(reduceMotion) },
+        popEnterTransition = { viewerPopEnterTransition(reduceMotion) },
+        popExitTransition = { viewerPopExitTransition(reduceMotion) }
+    ) {
         onboardingAndDevicesDestinations(
             navController = navController,
             widthSizeClass = widthSizeClass,

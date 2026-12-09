@@ -1,6 +1,12 @@
 package com.mastersoft.velocast.ui.navigation
 
 import android.content.Context
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.BringIntoViewSpec
@@ -46,6 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -67,10 +74,13 @@ import com.mastersoft.velocast.FeatureFlags
 import com.mastersoft.velocast.R
 import com.mastersoft.velocast.designsystem.theme.Spacing
 import com.mastersoft.velocast.designsystem.theme.VeloCastIcons
+import com.mastersoft.velocast.designsystem.theme.VeloCastTheme
+import com.mastersoft.velocast.designsystem.theme.rememberVeloCastHaptics
 
 private val FloatingNavBorderWidth = 1.dp
 private val FloatingNavIconSize = 20.dp
 private val DefaultBottomBarOverlayClearance = 80.dp
+private const val UNSELECTED_TAB_SCALE = 0.96f
 
 internal val LocalViewerBottomOverlayPadding = compositionLocalOf { 0.dp }
 
@@ -218,11 +228,15 @@ internal fun ViewerBottomBar(
             horizontalArrangement = Arrangement.spacedBy(Spacing.xxs),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            val haptics = rememberVeloCastHaptics()
             visibleTopLevelTabs(fileRecoveryEnabled).forEach { tab ->
                 FloatingNavTabItem(
                     tab = tab,
                     selected = destination.matchesTab(tab),
-                    onClick = { onSelectTab(tab) },
+                    onClick = {
+                        haptics.tick()
+                        onSelectTab(tab)
+                    },
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -237,16 +251,26 @@ private fun FloatingNavTabItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val containerColor = if (selected) {
-        MaterialTheme.colorScheme.secondaryContainer
-    } else {
-        Color.Transparent
-    }
-    val contentColor = if (selected) {
+    val reduceMotion = VeloCastTheme.motion.reduceMotion
+    val colorSpec = if (reduceMotion) snap<Color>() else tween(VeloCastTheme.motion.shortDurationMs)
+    val targetBg = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent
+    val targetFg = if (selected) {
         MaterialTheme.colorScheme.onSecondaryContainer
     } else {
         MaterialTheme.colorScheme.onSurfaceVariant
     }
+    val containerColor by animateColorAsState(targetBg, colorSpec, label = "navTabContainer")
+    val contentColor by animateColorAsState(targetFg, colorSpec, label = "navTabContent")
+    val scaleSpec = if (reduceMotion) {
+        snap()
+    } else {
+        spring<Float>(Spring.DampingRatioMediumBouncy, Spring.StiffnessMediumLow)
+    }
+    val scale by animateFloatAsState(
+        targetValue = if (selected) 1f else UNSELECTED_TAB_SCALE,
+        animationSpec = scaleSpec,
+        label = "navTabScale"
+    )
     Surface(
         selected = selected,
         onClick = onClick,
@@ -255,6 +279,10 @@ private fun FloatingNavTabItem(
         contentColor = contentColor,
         modifier = modifier
             .defaultMinSize(minHeight = Spacing.minTouchTarget)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
             .semantics { role = Role.Tab }
     ) {
         Column(
@@ -284,11 +312,15 @@ internal fun ViewerNavigationRail(
     fileRecoveryEnabled: Boolean = FeatureFlags.FILE_RECOVERY,
     onSelectTab: (TopLevelTab) -> Unit
 ) {
+    val haptics = rememberVeloCastHaptics()
     NavigationRail {
         visibleTopLevelTabs(fileRecoveryEnabled).forEach { tab ->
             NavigationRailItem(
                 selected = destination.matchesTab(tab),
-                onClick = { onSelectTab(tab) },
+                onClick = {
+                    haptics.tick()
+                    onSelectTab(tab)
+                },
                 icon = {
                     Icon(painter = painterResource(tab.iconRes), contentDescription = null)
                 },

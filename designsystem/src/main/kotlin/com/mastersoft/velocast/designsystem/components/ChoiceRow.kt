@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import com.mastersoft.velocast.designsystem.theme.Spacing
+import com.mastersoft.velocast.designsystem.theme.rememberVeloCastHaptics
 
 /**
  * Settings choice section with title, optional supporting text, and an accessible radio group.
@@ -60,12 +61,16 @@ fun <T> ChoiceRow(
             }
         }
         Column(modifier = Modifier.selectableGroup()) {
+            val haptics = rememberVeloCastHaptics()
             options.forEach { option ->
                 ChoiceOptionRow(
                     option = option,
                     selected = option.value == selectedValue,
                     enabled = enabled,
-                    onClick = { onSelect(option.value) }
+                    onClick = {
+                        haptics.tick()
+                        onSelect(option.value)
+                    }
                 )
             }
         }

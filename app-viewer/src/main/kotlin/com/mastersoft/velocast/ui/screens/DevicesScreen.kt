@@ -38,6 +38,7 @@ import com.mastersoft.velocast.designsystem.components.DeviceStatus
 import com.mastersoft.velocast.designsystem.components.EmptyState
 import com.mastersoft.velocast.designsystem.theme.Spacing
 import com.mastersoft.velocast.designsystem.theme.VeloCastTheme
+import com.mastersoft.velocast.designsystem.theme.rememberVeloCastHaptics
 import com.mastersoft.velocast.ui.components.ForgetDeviceDialog
 import com.mastersoft.velocast.ui.components.RenameDeviceDialog
 import com.mastersoft.velocast.ui.components.ViewerErrorPanel
@@ -173,27 +174,26 @@ fun DevicesContent(
         )
 
         if (!state.isLoading && state.devices.isNotEmpty()) {
+            val haptics = rememberVeloCastHaptics()
             val bottomOverlayPadding = LocalViewerBottomOverlayPadding.current
             ExtendedFloatingActionButton(
-                onClick = onAddDevice,
+                onClick = {
+                    haptics.tick()
+                    onAddDevice()
+                },
                 shape = MaterialTheme.shapes.large,
                 containerColor = MaterialTheme.colorScheme.secondaryContainer,
                 contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                 icon = {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_add),
-                        contentDescription = null
-                    )
+                    Icon(painter = painterResource(R.drawable.ic_add), contentDescription = null)
                 },
                 text = { Text(text = stringResource(R.string.devices_add_button)) },
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(
-                        start = Spacing.md,
-                        top = Spacing.md,
-                        end = Spacing.md,
-                        bottom = Spacing.md + bottomOverlayPadding
-                    )
+                modifier = Modifier.align(Alignment.BottomEnd).padding(
+                    start = Spacing.md,
+                    top = Spacing.md,
+                    end = Spacing.md,
+                    bottom = Spacing.md + bottomOverlayPadding
+                )
             )
         }
     }
@@ -230,35 +230,14 @@ private fun DevicesBody(
     fileRecoveryEnabled: Boolean,
     onOpenFileRecovery: (String) -> Unit
 ) {
+    val haptics = rememberVeloCastHaptics()
+    LaunchedEffect(state.activeError) {
+        if (state.activeError != null) haptics.reject()
+    }
     when {
         state.isLoading -> DevicesLoadingSkeleton()
 
-        state.devices.isEmpty() -> Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center
-        ) {
-            Column(
-                modifier = Modifier.padding(horizontal = Spacing.md),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(Spacing.sm)
-            ) {
-                EmptyState(
-                    title = stringResource(R.string.devices_empty_title),
-                    message = stringResource(R.string.devices_empty_message),
-                    actionLabel = stringResource(R.string.devices_add_button),
-                    onActionClick = onAddDevice
-                )
-                TextButton(
-                    onClick = onOpenRescueGuide,
-                    modifier = Modifier.defaultMinSize(
-                        minWidth = Spacing.minTouchTarget,
-                        minHeight = Spacing.minTouchTarget
-                    )
-                ) {
-                    Text(text = stringResource(R.string.devices_open_rescue_guide))
-                }
-            }
-        }
+        state.devices.isEmpty() -> DevicesEmptyState(onAddDevice, onOpenRescueGuide)
 
         widthSizeClass == WindowWidthSizeClass.Expanded -> ExpandedDevicesPane(
             state = state,
@@ -289,6 +268,31 @@ private fun DevicesBody(
             onErrorFix = onErrorFix,
             onCopyDiagnostics = onCopyDiagnostics
         )
+    }
+}
+
+@Composable
+private fun DevicesEmptyState(onAddDevice: () -> Unit, onOpenRescueGuide: () -> Unit) {
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Column(
+            modifier = Modifier.padding(horizontal = Spacing.md),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+        ) {
+            EmptyState(
+                title = stringResource(R.string.devices_empty_title),
+                message = stringResource(R.string.devices_empty_message),
+                actionLabel = stringResource(R.string.devices_add_button),
+                onActionClick = onAddDevice
+            )
+            TextButton(
+                onClick = onOpenRescueGuide,
+                modifier = Modifier.defaultMinSize(
+                    minWidth = Spacing.minTouchTarget,
+                    minHeight = Spacing.minTouchTarget
+                )
+            ) { Text(text = stringResource(R.string.devices_open_rescue_guide)) }
+        }
     }
 }
 
@@ -330,6 +334,7 @@ private fun DevicesListColumn(
     modifier: Modifier = Modifier
 ) {
     val bottomOverlayPadding = LocalViewerBottomOverlayPadding.current
+    val haptics = rememberVeloCastHaptics()
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(
@@ -364,7 +369,10 @@ private fun DevicesListColumn(
                 fixHint = hint,
                 primaryActionLabel = stringResource(R.string.action_connect),
                 primaryActionEnabled = item.status != DeviceStatus.Connecting,
-                onPrimaryAction = { onConnect(item.id) },
+                onPrimaryAction = {
+                    haptics.confirm()
+                    onConnect(item.id)
+                },
                 onRename = { onStartRename(item.id) },
                 onDetails = { onCardClick(item.id) },
                 onForget = { onStartForget(item.id) },

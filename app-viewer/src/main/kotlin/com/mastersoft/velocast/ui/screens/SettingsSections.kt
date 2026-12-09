@@ -33,6 +33,7 @@ import com.mastersoft.velocast.R
 import com.mastersoft.velocast.designsystem.components.ToggleRow
 import com.mastersoft.velocast.designsystem.theme.Spacing
 import com.mastersoft.velocast.designsystem.theme.VeloCastIcons
+import com.mastersoft.velocast.designsystem.theme.rememberVeloCastHaptics
 import com.mastersoft.velocast.ui.viewmodel.PairedDeviceSettingsItem
 import com.mastersoft.velocast.ui.viewmodel.SettingsPreferenceAction
 import com.mastersoft.velocast.ui.viewmodel.SettingsUiState
@@ -135,9 +136,11 @@ private fun UnlockDeviceRow(
                     )
                 }
                 if (device.hasUnlockPin) {
+                    val haptics = rememberVeloCastHaptics()
                     Switch(
                         checked = device.unlockPinEnabled,
                         onCheckedChange = {
+                            haptics.tick()
                             onUnlockAction(SettingsUnlockAction.TogglePinEnabled(device.id, it))
                         }
                     )
@@ -253,8 +256,12 @@ private fun PairedPhoneRow(device: PairedDeviceSettingsItem, onRequestRevoke: (S
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+            val haptics = rememberVeloCastHaptics()
             FilledTonalButton(
-                onClick = { onRequestRevoke(device.id) },
+                onClick = {
+                    haptics.reject()
+                    onRequestRevoke(device.id)
+                },
                 shape = CircleShape,
                 colors = ButtonDefaults.filledTonalButtonColors(
                     containerColor = MaterialTheme.colorScheme.errorContainer,
@@ -294,8 +301,12 @@ internal fun ToolsAndAdvancedSection(
                 onClick = onReopenOnboarding
             )
             SettingsSubtleDivider()
+            val haptics = rememberVeloCastHaptics()
             TextButton(
-                onClick = { onPreferenceAction(SettingsPreferenceAction.ToggleAdvanced) },
+                onClick = {
+                    haptics.tick()
+                    onPreferenceAction(SettingsPreferenceAction.ToggleAdvanced)
+                },
                 shape = CircleShape,
                 modifier = Modifier
                     .fillMaxWidth()

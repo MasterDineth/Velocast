@@ -34,6 +34,7 @@ import com.mastersoft.velocast.R
 import com.mastersoft.velocast.designsystem.theme.Spacing
 import com.mastersoft.velocast.designsystem.theme.VeloCastIcons
 import com.mastersoft.velocast.designsystem.theme.VeloCastTheme
+import com.mastersoft.velocast.designsystem.theme.rememberVeloCastHaptics
 import com.mastersoft.velocast.ui.components.ViewerErrorPanel
 import com.mastersoft.velocast.ui.error.ErrorFixAction
 import com.mastersoft.velocast.ui.viewmodel.FileRecoveryAction
@@ -400,13 +401,17 @@ private fun TransferSheetActions(
     onAction: (FileRecoveryAction) -> Unit
 ) {
     val minHeightMod = Modifier.defaultMinSize(minHeight = Spacing.minTouchTarget)
+    val haptics = rememberVeloCastHaptics()
     Row(
         modifier = Modifier.fillMaxWidth().padding(top = Spacing.xxs),
         horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
     ) {
         if (phase == RecoveryTransferPhase.COMPLETED) {
             Button(
-                onClick = { onAction(FileRecoveryAction.DismissTransferSheet) },
+                onClick = {
+                    haptics.confirm()
+                    onAction(FileRecoveryAction.DismissTransferSheet)
+                },
                 shape = CircleShape,
                 modifier = Modifier.fillMaxWidth().then(minHeightMod)
             ) {
@@ -416,45 +421,65 @@ private fun TransferSheetActions(
                 )
             }
         } else {
-            val pausedOrErr = phase == RecoveryTransferPhase.PAUSED ||
-                phase == RecoveryTransferPhase.ERROR
-            if (pausedOrErr) {
-                Button(
-                    onClick = { onAction(FileRecoveryAction.ResumeRecovery) },
-                    shape = CircleShape,
-                    modifier = Modifier.weight(1f).then(minHeightMod)
-                ) {
-                    Text(
-                        text = stringResource(R.string.file_recovery_action_resume),
-                        fontWeight = FontWeight.Medium
-                    )
-                }
-            } else {
-                FilledTonalButton(
-                    onClick = { onAction(FileRecoveryAction.PauseRecovery) },
-                    shape = CircleShape,
-                    modifier = Modifier.weight(1f).then(minHeightMod)
-                ) {
-                    Text(
-                        text = stringResource(R.string.file_recovery_action_pause),
-                        fontWeight = FontWeight.Medium
-                    )
-                }
-            }
-            FilledTonalButton(
-                onClick = { onAction(FileRecoveryAction.CancelRecovery) },
-                shape = CircleShape,
-                colors = ButtonDefaults.filledTonalButtonColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    contentColor = MaterialTheme.colorScheme.onSurface
-                ),
-                modifier = minHeightMod
-            ) {
-                Text(
-                    text = stringResource(R.string.action_cancel),
-                    fontWeight = FontWeight.Medium
-                )
-            }
+            TransferActiveOrPausedActions(
+                phase = phase,
+                haptics = haptics,
+                minHeightMod = minHeightMod,
+                onAction = onAction
+            )
         }
+    }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.TransferActiveOrPausedActions(
+    phase: RecoveryTransferPhase,
+    haptics: com.mastersoft.velocast.designsystem.theme.VeloCastHaptics,
+    minHeightMod: Modifier,
+    onAction: (FileRecoveryAction) -> Unit
+) {
+    val pausedOrErr = phase == RecoveryTransferPhase.PAUSED || phase == RecoveryTransferPhase.ERROR
+    if (pausedOrErr) {
+        Button(
+            onClick = {
+                haptics.confirm()
+                onAction(FileRecoveryAction.ResumeRecovery)
+            },
+            shape = CircleShape,
+            modifier = Modifier.weight(1f).then(minHeightMod)
+        ) {
+            Text(
+                text = stringResource(R.string.file_recovery_action_resume),
+                fontWeight = FontWeight.Medium
+            )
+        }
+    } else {
+        FilledTonalButton(
+            onClick = {
+                haptics.tick()
+                onAction(FileRecoveryAction.PauseRecovery)
+            },
+            shape = CircleShape,
+            modifier = Modifier.weight(1f).then(minHeightMod)
+        ) {
+            Text(
+                text = stringResource(R.string.file_recovery_action_pause),
+                fontWeight = FontWeight.Medium
+            )
+        }
+    }
+    FilledTonalButton(
+        onClick = {
+            haptics.reject()
+            onAction(FileRecoveryAction.CancelRecovery)
+        },
+        shape = CircleShape,
+        colors = ButtonDefaults.filledTonalButtonColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = MaterialTheme.colorScheme.onSurface
+        ),
+        modifier = minHeightMod
+    ) {
+        Text(text = stringResource(R.string.action_cancel), fontWeight = FontWeight.Medium)
     }
 }

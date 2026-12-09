@@ -33,7 +33,9 @@ import com.mastersoft.velocast.designsystem.theme.VeloCastTheme
 import com.mastersoft.velocast.ui.navigation.DevicesRoute
 import com.mastersoft.velocast.ui.navigation.ViewerAppDependencies
 import com.mastersoft.velocast.ui.navigation.ViewerNavHost
+import com.mastersoft.velocast.ui.navigation.topLevelTabIndex
 import com.mastersoft.velocast.ui.screens.FileRecoveryContent
+import com.mastersoft.velocast.ui.screens.RecoveryModeSwitch
 import com.mastersoft.velocast.ui.viewmodel.DeviceBackupStatusUi
 import com.mastersoft.velocast.ui.viewmodel.DeviceDataBackupKind
 import com.mastersoft.velocast.ui.viewmodel.DeviceDataBackupResult
@@ -265,6 +267,62 @@ class FileRecoveryUiPolishTest {
             "Expected Privacy & licences bottom (${buttonBounds.bottom}) above nav tab (${navTabBounds.top})",
             buttonBounds.bottom < navTabBounds.top
         )
+    }
+
+    @Test
+    fun animatedModeSwitchAndDirectionalTabTransitionsWorkWithMotionEnabled() {
+        val deps = ViewerAppDependencies(
+            deviceStore = InMemoryDeviceStore(),
+            onboardingGateway = FakeOnboardingGateway(),
+            sessionGateway = FakeViewerSessionGateway(),
+            pairingGateway = FakeViewerPairingGateway(),
+            prepareGateway = FakeViewerPrepareGateway(),
+            mirrorGateway = FakeViewerMirrorGateway(FakeViewerSessionGateway()),
+            settingsGateway = FakeViewerSettingsGateway().apply {
+                featureFlags.setFileRecoveryEnabled(true)
+            },
+            diagnosticsGateway = FakeViewerDiagnosticsGateway()
+        )
+        val compactSize = WindowSizeClass.calculateFromSize(DpSize(412.dp, 915.dp))
+        composeRule.setContent {
+            VeloCastTheme(reduceMotion = false) {
+                ViewerNavHost(
+                    windowSizeClass = compactSize,
+                    dependencies = deps,
+                    startDestination = DevicesRoute
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        assertEquals(null, topLevelTabIndex(null))
+
+        composeRule.onNodeWithText("Files").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Advanced").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Settings").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Auto-connect on launch").assertIsDisplayed()
+    }
+
+    @Test
+    fun recoveryModeSwitchTogglesBetweenMediaAndAdvancedWithSlidingPill() {
+        val modeState = androidx.compose.runtime.mutableStateOf(RecoveryMode.MEDIA)
+        composeRule.setContent {
+            VeloCastTheme(reduceMotion = false) {
+                RecoveryModeSwitch(
+                    mode = modeState.value,
+                    onSelectMode = { modeState.value = it }
+                )
+            }
+        }
+        composeRule.onNodeWithText("Advanced").performClick()
+        composeRule.waitForIdle()
+        assertEquals(RecoveryMode.ADVANCED, modeState.value)
+
+        composeRule.onNodeWithText("Photos & Videos").performClick()
+        composeRule.waitForIdle()
+        assertEquals(RecoveryMode.MEDIA, modeState.value)
     }
 }
 

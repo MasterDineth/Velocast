@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import com.mastersoft.velocast.R
 import com.mastersoft.velocast.client.LaunchMethod
 import com.mastersoft.velocast.designsystem.theme.Spacing
+import com.mastersoft.velocast.designsystem.theme.rememberVeloCastHaptics
 import com.mastersoft.velocast.ui.error.ErrorFixAction
 import com.mastersoft.velocast.ui.navigation.LocalViewerBottomOverlayPadding
 import com.mastersoft.velocast.ui.viewmodel.FileRecoveryAction
@@ -67,8 +68,12 @@ internal fun RecoverySetupCard(state: FileRecoveryUiState, onAction: (FileRecove
             ) {
                 SetupCardIntro()
                 SetupCardSteps(state = state, hasDevice = hasDevice, onAction = onAction)
+                val haptics = rememberVeloCastHaptics()
                 Button(
-                    onClick = { onAction(FileRecoveryAction.LoadFiles) },
+                    onClick = {
+                        haptics.confirm()
+                        onAction(FileRecoveryAction.LoadFiles)
+                    },
                     enabled = hasDevice,
                     shape = CircleShape,
                     modifier = Modifier.fillMaxWidth().defaultMinSize(

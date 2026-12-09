@@ -49,6 +49,7 @@ import com.mastersoft.velocast.R
 import com.mastersoft.velocast.designsystem.theme.Spacing
 import com.mastersoft.velocast.designsystem.theme.VeloCastIcons
 import com.mastersoft.velocast.designsystem.theme.VeloCastTheme
+import com.mastersoft.velocast.designsystem.theme.rememberVeloCastHaptics
 import com.mastersoft.velocast.ui.navigation.LocalViewerBottomOverlayPadding
 import com.mastersoft.velocast.ui.viewmodel.DeviceBackupStatusUi
 import com.mastersoft.velocast.ui.viewmodel.DeviceDataBackupKind
@@ -179,24 +180,24 @@ private fun DeviceDataBackupSection(
             color = MaterialTheme.colorScheme.onSurface
         )
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(IntrinsicSize.Min),
+            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
             horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
         ) {
+            val haptics = rememberVeloCastHaptics()
+            val hasDevice = state.deviceId.isNotBlank()
             BackupBentoCard(
                 iconRes = R.drawable.ic_person,
                 iconTint = MaterialTheme.colorScheme.primary,
                 title = stringResource(R.string.file_recovery_backup_contacts_title),
                 subtitle = resolveBackupStatusLabel(
-                    kind = DeviceDataBackupKind.CONTACTS,
-                    status = state.contactsBackupState
+                    DeviceDataBackupKind.CONTACTS,
+                    state.contactsBackupState
                 ),
                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 contentColor = MaterialTheme.colorScheme.onSurface,
-                enabled = state.deviceId.isNotBlank() &&
-                    state.contactsBackupState !is DeviceBackupStatusUi.Running,
+                enabled = hasDevice && state.contactsBackupState !is DeviceBackupStatusUi.Running,
                 onClick = {
+                    haptics.confirm()
                     onAction(FileRecoveryAction.StartDeviceBackup(DeviceDataBackupKind.CONTACTS))
                 },
                 modifier = Modifier.weight(1f).fillMaxHeight()
@@ -206,14 +207,14 @@ private fun DeviceDataBackupSection(
                 iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
                 title = stringResource(R.string.file_recovery_backup_sms_title),
                 subtitle = resolveBackupStatusLabel(
-                    kind = DeviceDataBackupKind.SMS_AND_CALLS,
-                    status = state.smsCallsBackupState
+                    DeviceDataBackupKind.SMS_AND_CALLS,
+                    state.smsCallsBackupState
                 ),
                 containerColor = MaterialTheme.colorScheme.secondaryContainer,
                 contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                enabled = state.deviceId.isNotBlank() &&
-                    state.smsCallsBackupState !is DeviceBackupStatusUi.Running,
+                enabled = hasDevice && state.smsCallsBackupState !is DeviceBackupStatusUi.Running,
                 onClick = {
+                    haptics.confirm()
                     onAction(
                         FileRecoveryAction.StartDeviceBackup(DeviceDataBackupKind.SMS_AND_CALLS)
                     )
@@ -353,15 +354,22 @@ private fun ExplorerHeaderRow(state: FileRecoveryUiState, onAction: (FileRecover
             horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            val haptics = rememberVeloCastHaptics()
             SortPillButton(
                 sortField = state.sortField,
                 sortAscending = state.sortAscending,
-                onClick = { onAction(FileRecoveryAction.OpenSortSheet) }
+                onClick = {
+                    haptics.tick()
+                    onAction(FileRecoveryAction.OpenSortSheet)
+                }
             )
             ExplorerSelectAllChip(
                 allSelected = allVisibleSelected,
                 enabled = state.explorerEntries.isNotEmpty(),
-                onClick = { onAction(FileRecoveryAction.ToggleSelectAllExplorer) }
+                onClick = {
+                    haptics.tick()
+                    onAction(FileRecoveryAction.ToggleSelectAllExplorer)
+                }
             )
         }
     }
@@ -405,14 +413,19 @@ private fun ExplorerRow(
     onThumbnailRequested: (String) -> Unit
 ) {
     val entry = rowUi.entry
+    val haptics = rememberVeloCastHaptics()
     val mediaItem = rowUi.mediaItemOrNull()
     if (mediaItem != null) {
         LaunchedEffect(entry.remotePath) { onThumbnailRequested(entry.remotePath) }
     }
     val onPreview: (() -> Unit)? = mediaItem?.let {
-        { onAction(FileRecoveryAction.OpenLightbox(it)) }
+        {
+            haptics.longPress()
+            onAction(FileRecoveryAction.OpenLightbox(it))
+        }
     }
     val onOpenOrToggle = {
+        if (!entry.isDirectory) haptics.tick()
         onAction(
             if (entry.isDirectory) {
                 FileRecoveryAction.OpenExplorerDir(entry.remotePath)
@@ -421,17 +434,12 @@ private fun ExplorerRow(
             }
         )
     }
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(
-                if (rowUi.isSelected) {
-                    MaterialTheme.colorScheme.secondaryContainer
-                } else {
-                    Color.Transparent
-                }
-            )
-    ) {
+    val rowBg = if (rowUi.isSelected) {
+        MaterialTheme.colorScheme.secondaryContainer
+    } else {
+        Color.Transparent
+    }
+    Column(modifier = Modifier.fillMaxWidth().background(rowBg)) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -445,6 +453,7 @@ private fun ExplorerRow(
                 modifier = Modifier
                     .defaultMinSize(Spacing.minTouchTarget, Spacing.minTouchTarget)
                     .clickable {
+                        haptics.tick()
                         onAction(FileRecoveryAction.ToggleExplorerSelection(entry.remotePath))
                     }
                     .semantics {

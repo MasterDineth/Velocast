@@ -29,6 +29,7 @@ import com.mastersoft.velocast.R
 import com.mastersoft.velocast.designsystem.components.DeviceStatus
 import com.mastersoft.velocast.designsystem.components.StatusChip
 import com.mastersoft.velocast.designsystem.theme.Spacing
+import com.mastersoft.velocast.designsystem.theme.rememberVeloCastHaptics
 import com.mastersoft.velocast.launcher.adb.AdbUsbAuthStage
 import com.mastersoft.velocast.launcher.adb.AdbUsbState
 
@@ -139,8 +140,12 @@ private fun UsbCableDetectedContent(
         style = MaterialTheme.typography.titleMedium,
         fontWeight = FontWeight.SemiBold
     )
+    val haptics = rememberVeloCastHaptics()
     Button(
-        onClick = if (usbState.permissionGranted) onConnectUsb else onRequestPermission,
+        onClick = {
+            haptics.confirm()
+            if (usbState.permissionGranted) onConnectUsb() else onRequestPermission()
+        },
         enabled = !isBusy,
         shape = CircleShape,
         modifier = Modifier
@@ -197,8 +202,12 @@ private fun UsbReadyContent(
         style = MaterialTheme.typography.titleMedium,
         fontWeight = FontWeight.SemiBold
     )
+    val haptics = rememberVeloCastHaptics()
     Button(
-        onClick = onConnectUsb,
+        onClick = {
+            haptics.confirm()
+            onConnectUsb()
+        },
         enabled = !isBusy,
         shape = CircleShape,
         modifier = Modifier

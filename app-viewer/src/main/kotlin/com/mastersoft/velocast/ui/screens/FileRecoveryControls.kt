@@ -3,6 +3,9 @@ package com.mastersoft.velocast.ui.screens
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -25,6 +28,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -40,6 +44,7 @@ import com.mastersoft.velocast.R
 import com.mastersoft.velocast.designsystem.theme.Spacing
 import com.mastersoft.velocast.designsystem.theme.VeloCastIcons
 import com.mastersoft.velocast.designsystem.theme.VeloCastTheme
+import com.mastersoft.velocast.designsystem.theme.rememberVeloCastHaptics
 import com.mastersoft.velocast.ui.viewmodel.FileRecoveryAction
 import com.mastersoft.velocast.ui.viewmodel.FileRecoveryUiState
 import com.mastersoft.velocast.ui.viewmodel.RecoveryMode
@@ -59,6 +64,7 @@ private const val OVERLINE_ALPHA = 0.85f
 @Composable
 internal fun RecoveryTopHeader(state: FileRecoveryUiState, onAction: (FileRecoveryAction) -> Unit) {
     val refreshEnabled = state.deviceId.isNotBlank() && !state.isBusyScanning
+    val haptics = rememberVeloCastHaptics()
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -73,14 +79,20 @@ internal fun RecoveryTopHeader(state: FileRecoveryUiState, onAction: (FileRecove
         ) {
             DeviceSwitcherPill(
                 deviceName = state.deviceName,
-                onClick = { onAction(FileRecoveryAction.OpenDevicePicker) },
+                onClick = {
+                    haptics.tick()
+                    onAction(FileRecoveryAction.OpenDevicePicker)
+                },
                 modifier = Modifier.weight(1f, fill = false)
             )
             if (state.transferPhase != RecoveryTransferPhase.IDLE) {
                 HeaderTransferProgressButton(
                     phase = state.transferPhase,
                     progress = state.progress,
-                    onClick = { onAction(FileRecoveryAction.OpenTransferSheet) }
+                    onClick = {
+                        haptics.tick()
+                        onAction(FileRecoveryAction.OpenTransferSheet)
+                    }
                 )
             }
         }
@@ -90,11 +102,17 @@ internal fun RecoveryTopHeader(state: FileRecoveryUiState, onAction: (FileRecove
         ) {
             HeaderRefreshIconButton(
                 enabled = refreshEnabled,
-                onClick = { onAction(FileRecoveryAction.Refresh) }
+                onClick = {
+                    haptics.confirm()
+                    onAction(FileRecoveryAction.Refresh)
+                }
             )
             DestinationFolderPill(
                 destinationLabel = state.destinationLabel,
-                onClick = { onAction(FileRecoveryAction.ChooseDestination) }
+                onClick = {
+                    haptics.tick()
+                    onAction(FileRecoveryAction.ChooseDestination)
+                }
             )
         }
     }
@@ -190,66 +208,65 @@ internal fun RecoveryModeSwitch(
     onSelectMode: (RecoveryMode) -> Unit,
     visible: Boolean = true
 ) {
-    val animMs = VeloCastTheme.motion.shortDurationMs
+    val reduceMotion = VeloCastTheme.motion.reduceMotion
+    val animSpec = tween<Float>(VeloCastTheme.motion.mediumDurationMs, easing = FastOutSlowInEasing)
+    val sizeSpec = tween<androidx.compose.ui.unit.IntSize>(
+        VeloCastTheme.motion.mediumDurationMs,
+        easing = FastOutSlowInEasing
+    )
     AnimatedVisibility(
         visible = visible,
-        enter = if (VeloCastTheme.motion.reduceMotion) {
+        enter = if (reduceMotion) {
             EnterTransition.None
         } else {
-            expandVertically(tween(animMs)) + fadeIn(tween(animMs))
+            expandVertically(sizeSpec) + fadeIn(animSpec)
         },
-        exit = if (VeloCastTheme.motion.reduceMotion) {
+        exit = if (reduceMotion) {
             ExitTransition.None
         } else {
-            shrinkVertically(tween(animMs)) + fadeOut(tween(animMs))
+            shrinkVertically(sizeSpec) + fadeOut(animSpec)
         }
     ) {
         Surface(
             shape = CircleShape,
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = Spacing.md, vertical = Spacing.xxs)
+            modifier = Modifier.fillMaxWidth().padding(
+                horizontal = Spacing.md,
+                vertical = Spacing.xxs
+            )
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(ModeContainerPadding),
-                horizontalArrangement = Arrangement.spacedBy(ModeContainerPadding)
-            ) {
-                ModeSegmentPill(
-                    label = stringResource(R.string.file_recovery_mode_media),
-                    selected = mode == RecoveryMode.MEDIA,
-                    onClick = { onSelectMode(RecoveryMode.MEDIA) },
-                    modifier = Modifier.weight(1f)
-                )
-                ModeSegmentPill(
-                    label = stringResource(R.string.file_recovery_mode_advanced),
-                    selected = mode == RecoveryMode.ADVANCED,
-                    onClick = { onSelectMode(RecoveryMode.ADVANCED) },
-                    modifier = Modifier.weight(1f)
-                )
-            }
+            SlidingModeSwitchTrack(
+                mode = mode,
+                containerPadding = ModeContainerPadding,
+                reduceMotion = reduceMotion,
+                onSelectMode = onSelectMode
+            )
         }
     }
 }
 
 @Composable
-private fun ModeSegmentPill(
+internal fun ModeSegmentPill(
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val reduceMotion = VeloCastTheme.motion.reduceMotion
+    val textColor by animateColorAsState(
+        targetValue = if (selected) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        animationSpec = if (reduceMotion) snap() else tween(VeloCastTheme.motion.shortDurationMs),
+        label = "modeSegmentTextColor"
+    )
     Surface(
         selected = selected,
         onClick = onClick,
         shape = CircleShape,
-        color = if (selected) {
-            MaterialTheme.colorScheme.surfaceContainerLowest
-        } else {
-            Color.Transparent
-        },
+        color = Color.Transparent,
         modifier = modifier
             .defaultMinSize(minHeight = Spacing.minTouchTarget)
             .semantics { role = Role.Tab }
@@ -262,11 +279,7 @@ private fun ModeSegmentPill(
                 text = label,
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                color = if (selected) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
+                color = textColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -300,8 +313,12 @@ internal fun RecoveryHeroSummaryCard(
                 totalBytes = totalBytes,
                 modifier = Modifier.weight(1f).padding(end = Spacing.sm)
             )
+            val haptics = rememberVeloCastHaptics()
             Button(
-                onClick = onToggleSelectAll,
+                onClick = {
+                    haptics.tick()
+                    onToggleSelectAll()
+                },
                 shape = CircleShape,
                 contentPadding = PaddingValues(horizontal = Spacing.md, vertical = Spacing.xs),
                 modifier = Modifier.defaultMinSize(
@@ -386,8 +403,15 @@ internal fun RecoveryControlsRow(
             horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            SortPillButton(sortField, sortAscending, onOpenSort)
-            ViewModeToggleChip(viewMode = viewMode, onClick = onToggleViewMode)
+            val haptics = rememberVeloCastHaptics()
+            SortPillButton(sortField, sortAscending) {
+                haptics.tick()
+                onOpenSort()
+            }
+            ViewModeToggleChip(viewMode = viewMode) {
+                haptics.tick()
+                onToggleViewMode()
+            }
         }
     }
 }

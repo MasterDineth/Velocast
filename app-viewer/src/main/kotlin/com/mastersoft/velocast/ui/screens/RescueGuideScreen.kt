@@ -39,6 +39,7 @@ import com.mastersoft.velocast.R
 import com.mastersoft.velocast.designsystem.theme.Spacing
 import com.mastersoft.velocast.designsystem.theme.VeloCastIcons
 import com.mastersoft.velocast.designsystem.theme.VeloCastTheme
+import com.mastersoft.velocast.designsystem.theme.rememberVeloCastHaptics
 import com.mastersoft.velocast.ui.navigation.LocalViewerBottomOverlayPadding
 import com.mastersoft.velocast.ui.viewmodel.RescueFlowNode
 import com.mastersoft.velocast.ui.viewmodel.RescueGuideUiState
@@ -114,8 +115,12 @@ fun RescueGuideContent(
         )
         OtgWalkthroughSection(highlighted = state.highlightOtgWalkthrough)
         HonestLimitsSection(highlighted = state.highlightHonestLimits)
+        val haptics = rememberVeloCastHaptics()
         Button(
-            onClick = onPairWithUsb,
+            onClick = {
+                haptics.confirm()
+                onPairWithUsb()
+            },
             shape = CircleShape,
             modifier = Modifier
                 .fillMaxWidth()
@@ -281,8 +286,12 @@ private fun QuestionStep(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
     ) {
+        val haptics = rememberVeloCastHaptics()
         Button(
-            onClick = onAnswerYes,
+            onClick = {
+                haptics.tick()
+                onAnswerYes()
+            },
             shape = CircleShape,
             modifier = Modifier
                 .weight(1f)
@@ -294,7 +303,10 @@ private fun QuestionStep(
             Text(text = stringResource(R.string.rescue_answer_yes))
         }
         OutlinedButton(
-            onClick = onAnswerNo,
+            onClick = {
+                haptics.tick()
+                onAnswerNo()
+            },
             shape = CircleShape,
             colors = ButtonDefaults.outlinedButtonColors(
                 containerColor = MaterialTheme.colorScheme.surfaceContainerLow
