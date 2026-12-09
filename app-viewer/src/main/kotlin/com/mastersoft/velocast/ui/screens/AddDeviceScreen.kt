@@ -1,6 +1,5 @@
 package com.mastersoft.velocast.ui.screens
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -58,11 +57,8 @@ import com.mastersoft.velocast.ui.viewmodel.AddDeviceEvent
 import com.mastersoft.velocast.ui.viewmodel.AddDeviceUiState
 import com.mastersoft.velocast.ui.viewmodel.AddDeviceViewModel
 
-private val CardBorderWidth = 1.dp
 private val SegmentCheckIconSize = 16.dp
 private val ProgressTrackHeight = 8.dp
-private const val CARD_BORDER_ALPHA = 0.6f
-private const val QR_FRAME_BORDER_ALPHA = 0.4f
 
 /** Stateful Add Old Phone pairing wizard collecting [AddDeviceViewModel]. */
 @Composable
@@ -293,7 +289,7 @@ private fun PairingOptionChip(
             }
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelLarge,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                 maxLines = 1,
                 softWrap = false,
@@ -359,11 +355,7 @@ private fun QrPairingSection(
 private fun QrPayloadFrame(qrPayloadText: String) {
     Surface(
         shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(
-            width = CardBorderWidth,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = QR_FRAME_BORDER_ALPHA)
-        )
+        color = MaterialTheme.colorScheme.surfaceContainer
     ) {
         QrCodeSurface(payload = qrPayloadText, modifier = Modifier.padding(Spacing.md))
     }

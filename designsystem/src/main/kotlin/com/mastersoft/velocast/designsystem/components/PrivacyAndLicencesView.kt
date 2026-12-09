@@ -10,11 +10,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -22,6 +22,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.mastersoft.velocast.designsystem.theme.Spacing
 import com.mastersoft.velocast.designsystem.theme.VeloCastIcons
@@ -118,7 +120,11 @@ private fun PrivacyHeaderRow(title: String, onBack: () -> Unit, backContentDescr
 
 @Composable
 private fun AppSummaryCard(appNameAndVersion: String, appLicenceSummary: String) {
-    ElevatedCard(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.surfaceContainerLow
+    ) {
         Column(
             modifier = Modifier.padding(Spacing.md),
             verticalArrangement = Arrangement.spacedBy(Spacing.xs)
@@ -126,6 +132,7 @@ private fun AppSummaryCard(appNameAndVersion: String, appLicenceSummary: String)
             Text(
                 text = appNameAndVersion,
                 style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.semantics { heading() }
             )
             Text(
@@ -139,11 +146,16 @@ private fun AppSummaryCard(appNameAndVersion: String, appLicenceSummary: String)
 
 @Composable
 private fun PrivacySectionCard(sectionTitle: String, items: List<PrivacyHighlightItem>) {
-    ElevatedCard(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.surfaceContainerLow
+    ) {
         Column(modifier = Modifier.padding(Spacing.md)) {
             Text(
                 text = sectionTitle,
                 style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(bottom = Spacing.sm).semantics { heading() }
             )
             items.forEachIndexed { index, item ->
@@ -153,7 +165,8 @@ private fun PrivacySectionCard(sectionTitle: String, items: List<PrivacyHighligh
                 Column(verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
                     Text(
                         text = item.title,
-                        style = MaterialTheme.typography.titleSmall
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.SemiBold
                     )
                     Text(
                         text = item.body,
@@ -168,11 +181,16 @@ private fun PrivacySectionCard(sectionTitle: String, items: List<PrivacyHighligh
 
 @Composable
 private fun ThirdPartyLicencesCard(sectionTitle: String, items: List<ThirdPartyLicenceItem>) {
-    ElevatedCard(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.surfaceContainerLow
+    ) {
         Column(modifier = Modifier.padding(Spacing.md)) {
             Text(
                 text = sectionTitle,
                 style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(bottom = Spacing.sm).semantics { heading() }
             )
             items.forEachIndexed { index, item ->
@@ -182,16 +200,20 @@ private fun ThirdPartyLicencesCard(sectionTitle: String, items: List<ThirdPartyL
                 Column(verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
                     Text(
                         text = "${item.name} (${item.version})",
-                        style = MaterialTheme.typography.titleSmall
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.SemiBold
                     )
                     Text(
                         text = item.coordinate,
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = FontFamily.Monospace
+                        ),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
                         text = item.licence,
-                        style = MaterialTheme.typography.labelLarge,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.primary
                     )
                 }

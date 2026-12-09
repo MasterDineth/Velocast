@@ -1,24 +1,13 @@
 package com.mastersoft.velocast.ui.navigation
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.windowsizeclass.WindowSizeClass
-import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -80,7 +69,6 @@ fun ViewerNavHost(
         isMirrorViewer || destination.hasRoute<FileRecoveryRoute>()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    val context = LocalContext.current
     val copiedMessage = stringResource(R.string.diagnostics_copied_feedback)
     val showMessage: (String) -> Unit = { msg ->
         scope.launch { snackbarHostState.showSnackbar(message = msg, withDismissAction = true) }
@@ -90,43 +78,28 @@ fun ViewerNavHost(
         showMessage(copiedMessage)
     }
 
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        contentWindowInsets = if (isMirrorViewer) WindowInsets(0) else WindowInsets.safeDrawing,
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-        topBar = {
-            if (!hideTopBar) {
-                val title = resolveTopBarTitle(destination, context)
-                ViewerTopBar(title, !isTopLevel) { navController.popBackStack() }
-            }
-        },
-        bottomBar = {
-            if (isTopLevel && windowSizeClass.widthSizeClass == WindowWidthSizeClass.Compact) {
-                ViewerBottomBar(destination, fileRecoveryEnabled) {
-                    navigateTopLevel(navController, it)
-                }
-            }
-        }
-    ) { innerPadding ->
-        Row(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
-            if (isTopLevel && windowSizeClass.widthSizeClass != WindowWidthSizeClass.Compact) {
-                ViewerNavigationRail(destination, fileRecoveryEnabled) {
-                    navigateTopLevel(navController, it)
-                }
-            }
-            Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                ViewerNavGraph(
-                    navController = navController,
-                    startDestination = startDestination,
-                    widthSizeClass = windowSizeClass.widthSizeClass,
-                    dependencies = dependencies,
-                    openFileRecoveryNonce = openFileRecoveryNonce,
-                    fileRecoveryEnabled = fileRecoveryEnabled,
-                    onShowMessage = showMessage,
-                    onNotifyDiagnosticsCopied = notifyDiagnosticsCopied
-                )
-            }
-        }
+    ViewerAdaptiveScaffold(
+        destination = destination,
+        widthSizeClass = windowSizeClass.widthSizeClass,
+        fileRecoveryEnabled = fileRecoveryEnabled,
+        isTopLevel = isTopLevel,
+        isMirrorViewer = isMirrorViewer,
+        hideTopBar = hideTopBar,
+        snackbarHostState = snackbarHostState,
+        onNavigateBack = { navController.popBackStack() },
+        onSelectTab = { navigateTopLevel(navController, it) },
+        modifier = modifier
+    ) {
+        ViewerNavGraph(
+            navController = navController,
+            startDestination = startDestination,
+            widthSizeClass = windowSizeClass.widthSizeClass,
+            dependencies = dependencies,
+            openFileRecoveryNonce = openFileRecoveryNonce,
+            fileRecoveryEnabled = fileRecoveryEnabled,
+            onShowMessage = showMessage,
+            onNotifyDiagnosticsCopied = notifyDiagnosticsCopied
+        )
     }
 }
 
@@ -156,7 +129,7 @@ private fun RecoveryDeepLinkEffect(
 private fun ViewerNavGraph(
     navController: NavHostController,
     startDestination: Any,
-    widthSizeClass: WindowWidthSizeClass,
+    widthSizeClass: androidx.compose.material3.windowsizeclass.WindowWidthSizeClass,
     dependencies: ViewerAppDependencies,
     openFileRecoveryNonce: Int,
     fileRecoveryEnabled: Boolean,
@@ -210,7 +183,7 @@ private fun ViewerNavGraph(
 
 private fun NavGraphBuilder.onboardingAndDevicesDestinations(
     navController: NavHostController,
-    widthSizeClass: WindowWidthSizeClass,
+    widthSizeClass: androidx.compose.material3.windowsizeclass.WindowWidthSizeClass,
     dependencies: ViewerAppDependencies,
     onNotifyDiagnosticsCopied: () -> Unit
 ) {

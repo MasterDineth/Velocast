@@ -7,6 +7,7 @@ import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
 import androidx.compose.material3.windowsizeclass.WindowSizeClass
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
@@ -15,6 +16,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.mastersoft.velocast.client.ConnectionLaunchSource
@@ -448,9 +451,12 @@ class ViewerNavigationTest {
         composeRule.onNodeWithText("Settings").performClick()
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithText("Privacy & licences")
-            .performScrollTo()
-            .performClick()
+        composeRule.onNode(hasScrollAction()).performTouchInput {
+            swipeUp()
+            swipeUp()
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Privacy & licences").performClick()
         composeRule.waitForIdle()
 
         composeRule.onNodeWithText("Privacy guarantees").assertIsDisplayed()

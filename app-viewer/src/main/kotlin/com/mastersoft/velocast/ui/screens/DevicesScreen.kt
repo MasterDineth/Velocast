@@ -1,6 +1,5 @@
 package com.mastersoft.velocast.ui.screens
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -44,6 +43,7 @@ import com.mastersoft.velocast.ui.components.RenameDeviceDialog
 import com.mastersoft.velocast.ui.components.ViewerErrorPanel
 import com.mastersoft.velocast.ui.components.formatLastSeenText
 import com.mastersoft.velocast.ui.error.ErrorFixAction
+import com.mastersoft.velocast.ui.navigation.LocalViewerBottomOverlayPadding
 import com.mastersoft.velocast.ui.viewmodel.DeviceDetailsUiState
 import com.mastersoft.velocast.ui.viewmodel.DeviceListItemUi
 import com.mastersoft.velocast.ui.viewmodel.DevicesEvent
@@ -58,8 +58,6 @@ private const val SKELETON_BODY_WIDTH_FRACTION = 0.8f
 private val SkeletonLineHeight = 16.dp
 private val SkeletonButtonHeight = 48.dp
 private val BannerCornerRadius = 16.dp
-private val CardBorderWidth = 1.dp
-private const val CARD_BORDER_ALPHA = 0.6f
 
 /** Stateful Devices home screen collecting [DevicesViewModel]. */
 @Composable
@@ -175,6 +173,7 @@ fun DevicesContent(
         )
 
         if (!state.isLoading && state.devices.isNotEmpty()) {
+            val bottomOverlayPadding = LocalViewerBottomOverlayPadding.current
             ExtendedFloatingActionButton(
                 onClick = onAddDevice,
                 shape = MaterialTheme.shapes.large,
@@ -189,7 +188,12 @@ fun DevicesContent(
                 text = { Text(text = stringResource(R.string.devices_add_button)) },
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(Spacing.md)
+                    .padding(
+                        start = Spacing.md,
+                        top = Spacing.md,
+                        end = Spacing.md,
+                        bottom = Spacing.md + bottomOverlayPadding
+                    )
             )
         }
     }
@@ -325,13 +329,14 @@ private fun DevicesListColumn(
     onCopyDiagnostics: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val bottomOverlayPadding = LocalViewerBottomOverlayPadding.current
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             start = Spacing.md,
             top = Spacing.sm,
             end = Spacing.md,
-            bottom = Spacing.xxxl + Spacing.xl
+            bottom = Spacing.xxxl + Spacing.xl + bottomOverlayPadding
         ),
         verticalArrangement = Arrangement.spacedBy(Spacing.md)
     ) {
@@ -521,11 +526,7 @@ private fun DevicesLoadingSkeleton() {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = MaterialTheme.shapes.extraLarge,
-                color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                border = BorderStroke(
-                    width = CardBorderWidth,
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = CARD_BORDER_ALPHA)
-                )
+                color = MaterialTheme.colorScheme.surfaceContainerLow
             ) {
                 Column(
                     modifier = Modifier.padding(Spacing.md),

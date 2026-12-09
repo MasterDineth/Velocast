@@ -1,6 +1,13 @@
 package com.mastersoft.velocast.ui.screens
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import com.mastersoft.velocast.R
 import com.mastersoft.velocast.designsystem.theme.Spacing
 import com.mastersoft.velocast.designsystem.theme.VeloCastIcons
+import com.mastersoft.velocast.designsystem.theme.VeloCastTheme
 import com.mastersoft.velocast.ui.viewmodel.FileRecoveryAction
 import com.mastersoft.velocast.ui.viewmodel.FileRecoveryUiState
 import com.mastersoft.velocast.ui.viewmodel.RecoveryMode
@@ -46,8 +54,6 @@ private val ChipIconSize = 14.dp
 private val HeaderVisualPillHeight = 36.dp
 private val ControlChipVisualHeight = 32.dp
 private val ModeContainerPadding = 4.dp
-private val ChipBorderWidth = 1.dp
-private const val CHIP_BORDER_ALPHA = 0.6f
 private const val OVERLINE_ALPHA = 0.85f
 
 @Composable
@@ -179,32 +185,51 @@ private fun DestinationFolderPill(destinationLabel: String?, onClick: () -> Unit
 }
 
 @Composable
-internal fun RecoveryModeSwitch(mode: RecoveryMode, onSelectMode: (RecoveryMode) -> Unit) {
-    Surface(
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = Spacing.md, vertical = Spacing.xxs)
+internal fun RecoveryModeSwitch(
+    mode: RecoveryMode,
+    onSelectMode: (RecoveryMode) -> Unit,
+    visible: Boolean = true
+) {
+    val animMs = VeloCastTheme.motion.shortDurationMs
+    AnimatedVisibility(
+        visible = visible,
+        enter = if (VeloCastTheme.motion.reduceMotion) {
+            EnterTransition.None
+        } else {
+            expandVertically(tween(animMs)) + fadeIn(tween(animMs))
+        },
+        exit = if (VeloCastTheme.motion.reduceMotion) {
+            ExitTransition.None
+        } else {
+            shrinkVertically(tween(animMs)) + fadeOut(tween(animMs))
+        }
     ) {
-        Row(
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(ModeContainerPadding),
-            horizontalArrangement = Arrangement.spacedBy(ModeContainerPadding)
+                .padding(horizontal = Spacing.md, vertical = Spacing.xxs)
         ) {
-            ModeSegmentPill(
-                label = stringResource(R.string.file_recovery_mode_media),
-                selected = mode == RecoveryMode.MEDIA,
-                onClick = { onSelectMode(RecoveryMode.MEDIA) },
-                modifier = Modifier.weight(1f)
-            )
-            ModeSegmentPill(
-                label = stringResource(R.string.file_recovery_mode_advanced),
-                selected = mode == RecoveryMode.ADVANCED,
-                onClick = { onSelectMode(RecoveryMode.ADVANCED) },
-                modifier = Modifier.weight(1f)
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(ModeContainerPadding),
+                horizontalArrangement = Arrangement.spacedBy(ModeContainerPadding)
+            ) {
+                ModeSegmentPill(
+                    label = stringResource(R.string.file_recovery_mode_media),
+                    selected = mode == RecoveryMode.MEDIA,
+                    onClick = { onSelectMode(RecoveryMode.MEDIA) },
+                    modifier = Modifier.weight(1f)
+                )
+                ModeSegmentPill(
+                    label = stringResource(R.string.file_recovery_mode_advanced),
+                    selected = mode == RecoveryMode.ADVANCED,
+                    onClick = { onSelectMode(RecoveryMode.ADVANCED) },
+                    modifier = Modifier.weight(1f)
+                )
+            }
         }
     }
 }
@@ -225,7 +250,6 @@ private fun ModeSegmentPill(
         } else {
             Color.Transparent
         },
-        shadowElevation = if (selected) 1.dp else 0.dp,
         modifier = modifier
             .defaultMinSize(minHeight = Spacing.minTouchTarget)
             .semantics { role = Role.Tab }
@@ -385,11 +409,7 @@ private fun ViewModeToggleChip(viewMode: RecoveryViewMode, onClick: () -> Unit) 
     TouchTargetPillBox(contentDescriptionText = toggleLabel, onClick = onClick) {
         Surface(
             shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            border = BorderStroke(
-                width = ChipBorderWidth,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = CHIP_BORDER_ALPHA)
-            ),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
             modifier = Modifier.height(ControlChipVisualHeight)
         ) {
             Row(
@@ -424,11 +444,7 @@ internal fun SortPillButton(
     TouchTargetPillBox(contentDescriptionText = label, onClick = onClick) {
         Surface(
             shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            border = BorderStroke(
-                width = ChipBorderWidth,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = CHIP_BORDER_ALPHA)
-            ),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
             modifier = Modifier.height(ControlChipVisualHeight)
         ) {
             Box(

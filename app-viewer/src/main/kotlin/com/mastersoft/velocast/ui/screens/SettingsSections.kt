@@ -1,6 +1,5 @@
 package com.mastersoft.velocast.ui.screens
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -16,7 +15,6 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -29,6 +27,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.mastersoft.velocast.R
 import com.mastersoft.velocast.designsystem.components.ToggleRow
@@ -39,9 +38,7 @@ import com.mastersoft.velocast.ui.viewmodel.SettingsPreferenceAction
 import com.mastersoft.velocast.ui.viewmodel.SettingsUiState
 import com.mastersoft.velocast.ui.viewmodel.SettingsUnlockAction
 
-private val CardBorderWidth = 1.dp
 private val ChevronIconSize = 18.dp
-private const val CARD_BORDER_ALPHA = 0.6f
 private const val DIVIDER_ALPHA = 0.4f
 
 @Composable
@@ -52,12 +49,7 @@ internal fun SettingsExpressiveCard(
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        border = BorderStroke(
-            width = CardBorderWidth,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = CARD_BORDER_ALPHA)
-        ),
-        shadowElevation = Spacing.xxs,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
         content = content
     )
 }
@@ -83,11 +75,12 @@ internal fun UnlockHelperSection(
             Text(
                 text = stringResource(R.string.settings_unlock_section),
                 style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.semantics { heading() }
             )
             Text(
                 text = stringResource(R.string.settings_unlock_subtitle),
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             if (devices.isEmpty()) {
@@ -118,7 +111,7 @@ private fun UnlockDeviceRow(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerLow
+        color = MaterialTheme.colorScheme.surfaceContainer
     ) {
         Column(
             modifier = Modifier.padding(Spacing.md),
@@ -130,10 +123,14 @@ private fun UnlockDeviceRow(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(text = device.displayName, style = MaterialTheme.typography.labelLarge)
+                    Text(
+                        text = device.displayName,
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.SemiBold
+                    )
                     Text(
                         text = stringResource(statusRes),
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -210,6 +207,7 @@ internal fun PairedPhonesSection(
             Text(
                 text = stringResource(R.string.settings_paired_section),
                 style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.semantics { heading() }
             )
             if (devices.isEmpty()) {
@@ -232,7 +230,7 @@ private fun PairedPhoneRow(device: PairedDeviceSettingsItem, onRequestRevoke: (S
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerLow
+        color = MaterialTheme.colorScheme.surfaceContainer
     ) {
         Row(
             modifier = Modifier
@@ -242,10 +240,14 @@ private fun PairedPhoneRow(device: PairedDeviceSettingsItem, onRequestRevoke: (S
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(text = device.displayName, style = MaterialTheme.typography.labelLarge)
+                Text(
+                    text = device.displayName,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.SemiBold
+                )
                 Text(
                     text = device.modelName ?: stringResource(R.string.devices_unknown_model),
-                    style = MaterialTheme.typography.bodySmall.copy(
+                    style = MaterialTheme.typography.labelSmall.copy(
                         fontFamily = FontFamily.Monospace
                     ),
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -351,7 +353,7 @@ private fun AdvancedSettingsOptions(
     )
     Text(
         text = stringResource(R.string.settings_advanced_methods_note),
-        style = MaterialTheme.typography.bodySmall,
+        style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs)
     )
@@ -363,11 +365,12 @@ private fun SettingsActionButton(label: String, outlined: Boolean, onClick: () -
         .fillMaxWidth()
         .defaultMinSize(minWidth = Spacing.minTouchTarget, minHeight = Spacing.minTouchTarget)
     if (outlined) {
-        OutlinedButton(
+        FilledTonalButton(
             onClick = onClick,
             shape = CircleShape,
-            colors = ButtonDefaults.outlinedButtonColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+            colors = ButtonDefaults.filledTonalButtonColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = MaterialTheme.colorScheme.onSurface
             ),
             modifier = modifier
         ) {
@@ -390,25 +393,27 @@ internal fun AboutAndLicencesSection(appVersion: String, onOpenLicences: () -> U
             Text(
                 text = stringResource(R.string.settings_about_section),
                 style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.semantics { heading() }
             )
             Text(
                 text = stringResource(R.string.settings_about_version, appVersion),
-                style = MaterialTheme.typography.bodySmall.copy(
+                style = MaterialTheme.typography.labelMedium.copy(
                     fontFamily = FontFamily.Monospace
                 ),
                 color = MaterialTheme.colorScheme.primary
             )
             Text(
                 text = stringResource(R.string.settings_about_licence_summary),
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            OutlinedButton(
+            FilledTonalButton(
                 onClick = onOpenLicences,
                 shape = CircleShape,
-                colors = ButtonDefaults.outlinedButtonColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                colors = ButtonDefaults.filledTonalButtonColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = MaterialTheme.colorScheme.onSurface
                 ),
                 modifier = Modifier
                     .fillMaxWidth()

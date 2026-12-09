@@ -51,6 +51,7 @@ import com.mastersoft.velocast.R
 import com.mastersoft.velocast.designsystem.theme.Spacing
 import com.mastersoft.velocast.designsystem.theme.VeloCastIcons
 import com.mastersoft.velocast.designsystem.theme.VeloCastTheme
+import com.mastersoft.velocast.ui.navigation.LocalViewerBottomOverlayPadding
 import com.mastersoft.velocast.ui.viewmodel.FileRecoveryAction
 import com.mastersoft.velocast.ui.viewmodel.FileRecoveryUiState
 import com.mastersoft.velocast.ui.viewmodel.RecoverableItemUi
@@ -227,6 +228,7 @@ private fun DrilldownGrid(
     onThumbnailRequested: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val bottomOverlayPadding = LocalViewerBottomOverlayPadding.current
     LazyVerticalGrid(
         columns = GridCells.Fixed(MEDIA_GRID_COLUMNS),
         modifier = modifier,
@@ -234,7 +236,7 @@ private fun DrilldownGrid(
             start = Spacing.sm,
             end = Spacing.sm,
             top = Spacing.xxs,
-            bottom = BottomDockClearance
+            bottom = BottomDockClearance + bottomOverlayPadding
         ),
         horizontalArrangement = Arrangement.spacedBy(GridSpacing),
         verticalArrangement = Arrangement.spacedBy(GridSpacing)
@@ -261,13 +263,14 @@ private fun DrilldownList(
     onThumbnailRequested: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val bottomOverlayPadding = LocalViewerBottomOverlayPadding.current
     LazyColumn(
         modifier = modifier,
         contentPadding = PaddingValues(
             start = Spacing.md,
             end = Spacing.md,
             top = Spacing.xxs,
-            bottom = BottomDockClearance
+            bottom = BottomDockClearance + bottomOverlayPadding
         ),
         verticalArrangement = Arrangement.spacedBy(Spacing.xs)
     ) {

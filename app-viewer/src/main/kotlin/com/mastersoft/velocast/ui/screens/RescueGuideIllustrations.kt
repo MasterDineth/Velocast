@@ -2,7 +2,6 @@ package com.mastersoft.velocast.ui.screens
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -38,9 +37,6 @@ private const val STEP_DEV_OPTIONS = 1
 private const val STEP_USB_DEBUGGING = 2
 private const val ILLUSTRATION_ASPECT_RATIO = 16f / 9f
 private val StepBadgeSize = 26.dp
-private val CardBorderWidth = 1.dp
-private val HighlightBorderWidth = 2.dp
-private const val CARD_BORDER_ALPHA = 0.6f
 
 @DrawableRes
 internal fun rescueGuideIllustrationRes(stepIndex: Int): Int = when (stepIndex) {
@@ -60,7 +56,7 @@ internal fun OtgStepIllustration(stepIndex: Int, modifier: Modifier = Modifier) 
             .clip(MaterialTheme.shapes.large)
             .clearAndSetSemantics {},
         shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerLow
+        color = MaterialTheme.colorScheme.surfaceContainer
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             Image(
@@ -87,7 +83,8 @@ internal fun OtgWalkthroughSection(highlighted: Boolean) {
     ) {
         Text(
             text = stringResource(R.string.rescue_otg_section_title),
-            style = MaterialTheme.typography.titleLarge,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
             modifier = Modifier.semantics { heading() }
         )
         steps.forEachIndexed { index, (titleRes, bodyRes) ->
@@ -108,19 +105,19 @@ private fun OtgWalkthroughStepCard(
     @StringRes bodyRes: Int,
     highlighted: Boolean
 ) {
-    val border = if (highlighted) {
-        BorderStroke(HighlightBorderWidth, MaterialTheme.colorScheme.primary)
-    } else {
-        BorderStroke(
-            width = CardBorderWidth,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = CARD_BORDER_ALPHA)
-        )
-    }
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        border = border
+        color = if (highlighted) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        },
+        contentColor = if (highlighted) {
+            MaterialTheme.colorScheme.onPrimaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurface
+        }
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Box(
@@ -141,14 +138,19 @@ private fun OtgWalkthroughStepCard(
                     StepNumberBadge(stepNumber = stepIndex + 1)
                     Text(
                         text = stringResource(titleRes),
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.weight(1f)
                     )
                 }
                 Text(
                     text = stringResource(bodyRes),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = if (highlighted) {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    }
                 )
             }
         }

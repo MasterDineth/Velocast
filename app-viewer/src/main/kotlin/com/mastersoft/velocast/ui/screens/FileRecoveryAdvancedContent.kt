@@ -1,25 +1,29 @@
 package com.mastersoft.velocast.ui.screens
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -30,9 +34,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -47,6 +49,7 @@ import com.mastersoft.velocast.R
 import com.mastersoft.velocast.designsystem.theme.Spacing
 import com.mastersoft.velocast.designsystem.theme.VeloCastIcons
 import com.mastersoft.velocast.designsystem.theme.VeloCastTheme
+import com.mastersoft.velocast.ui.navigation.LocalViewerBottomOverlayPadding
 import com.mastersoft.velocast.ui.viewmodel.DeviceBackupStatusUi
 import com.mastersoft.velocast.ui.viewmodel.DeviceDataBackupKind
 import com.mastersoft.velocast.ui.viewmodel.ExplorerEntryUi
@@ -58,16 +61,14 @@ import com.mastersoft.velocast.ui.viewmodel.formatShortTimestamp
 import java.text.NumberFormat
 
 private val BentoRadius = 20.dp
-private val ExplorerRowRadius = 20.dp
 private val BentoIconSize = 22.dp
 private val EntryIconSize = 20.dp
 private val EntryThumbSize = 36.dp
 private val PreviewIconSize = 20.dp
 private val ChevronSize = 18.dp
 private val SelectAllChipHeight = 32.dp
-private val RowBorderWidth = 1.dp
 private val BottomDockClearance = 96.dp
-private const val ROW_BORDER_ALPHA = 0.5f
+private const val DIVIDER_ALPHA = 0.35f
 private const val SUBTITLE_ALPHA = 0.85f
 
 @Composable
@@ -75,20 +76,23 @@ internal fun RecoveryAdvancedContent(
     state: FileRecoveryUiState,
     onAction: (FileRecoveryAction) -> Unit,
     onThumbnailRequested: (String) -> Unit = {},
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    listState: LazyListState = rememberLazyListState()
 ) {
     val parentPath = explorerParentPath(state.explorerPath)
     val emptyDir = !state.isLoadingExplorer && state.hasLoadedExplorer &&
         state.explorerEntries.isEmpty()
+    val bottomOverlayPadding = LocalViewerBottomOverlayPadding.current
     LazyColumn(
+        state = listState,
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             start = Spacing.md,
             end = Spacing.md,
             top = Spacing.xs,
-            bottom = BottomDockClearance
+            bottom = BottomDockClearance + bottomOverlayPadding
         ),
-        verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+        verticalArrangement = Arrangement.spacedBy(Spacing.none)
     ) {
         item { DeviceDataBackupSection(state = state, onAction = onAction) }
         state.backupBannerKind?.let { kind ->
@@ -128,32 +132,32 @@ internal fun RecoveryAdvancedContent(
 
 @Composable
 private fun ExplorerUpRow(parentPath: String, onClick: () -> Unit) {
-    Surface(
-        onClick = onClick,
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier.fillMaxWidth()
-    ) {
+    Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .clickable(onClick = onClick)
                 .defaultMinSize(minHeight = Spacing.minTouchTarget)
-                .padding(horizontal = Spacing.md, vertical = Spacing.xs),
+                .padding(horizontal = Spacing.xs, vertical = Spacing.xs),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
         ) {
             Icon(
                 painter = painterResource(VeloCastIcons.ArrowBack),
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurface,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(ChevronSize)
             )
             Text(
                 text = stringResource(R.string.file_recovery_explorer_up, parentPath),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
             )
         }
+        HorizontalDivider(
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = DIVIDER_ALPHA)
+        )
     }
 }
 
@@ -165,7 +169,7 @@ private fun DeviceDataBackupSection(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(bottom = Spacing.xs),
+            .padding(bottom = Spacing.sm),
         verticalArrangement = Arrangement.spacedBy(Spacing.xs)
     ) {
         Text(
@@ -175,7 +179,9 @@ private fun DeviceDataBackupSection(
             color = MaterialTheme.colorScheme.onSurface
         )
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min),
             horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
         ) {
             BackupBentoCard(
@@ -193,7 +199,7 @@ private fun DeviceDataBackupSection(
                 onClick = {
                     onAction(FileRecoveryAction.StartDeviceBackup(DeviceDataBackupKind.CONTACTS))
                 },
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f).fillMaxHeight()
             )
             BackupBentoCard(
                 iconRes = R.drawable.ic_chat,
@@ -212,7 +218,7 @@ private fun DeviceDataBackupSection(
                         FileRecoveryAction.StartDeviceBackup(DeviceDataBackupKind.SMS_AND_CALLS)
                     )
                 },
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f).fillMaxHeight()
             )
         }
     }
@@ -239,7 +245,9 @@ private fun BackupBentoCard(
         modifier = modifier.defaultMinSize(minHeight = Spacing.minTouchTarget)
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(Spacing.sm),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(Spacing.sm),
             verticalArrangement = Arrangement.spacedBy(Spacing.xxs)
         ) {
             Icon(
@@ -250,16 +258,16 @@ private fun BackupBentoCard(
             )
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
                 text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.labelSmall,
                 color = contentColor.copy(alpha = SUBTITLE_ALPHA),
-                maxLines = 2,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
         }
@@ -279,7 +287,7 @@ private fun BackupRestrictedBanner(kind: DeviceDataBackupKind, onDismiss: () -> 
         shape = RoundedCornerShape(BentoRadius),
         color = VeloCastTheme.colors.warningContainer,
         contentColor = VeloCastTheme.colors.onWarningContainer,
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier.fillMaxWidth().padding(bottom = Spacing.xs)
     ) {
         Column(
             modifier = Modifier.padding(Spacing.md),
@@ -319,7 +327,9 @@ private fun ExplorerHeaderRow(state: FileRecoveryUiState, onAction: (FileRecover
     val allVisibleSelected = state.explorerEntries.isNotEmpty() &&
         state.explorerEntries.all { it.isSelected }
     Row(
-        modifier = Modifier.fillMaxWidth().padding(top = Spacing.xs),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = Spacing.xs, bottom = Spacing.xs),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
@@ -411,28 +421,23 @@ private fun ExplorerRow(
             }
         )
     }
-    Surface(
-        shape = RoundedCornerShape(ExplorerRowRadius),
-        color = if (rowUi.isSelected) {
-            MaterialTheme.colorScheme.surfaceVariant
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerLowest
-        },
-        border = if (rowUi.isSelected) {
-            null
-        } else {
-            BorderStroke(
-                RowBorderWidth,
-                MaterialTheme.colorScheme.outlineVariant.copy(alpha = ROW_BORDER_ALPHA)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(
+                if (rowUi.isSelected) {
+                    MaterialTheme.colorScheme.secondaryContainer
+                } else {
+                    Color.Transparent
+                }
             )
-        },
-        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = Spacing.minTouchTarget)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .defaultMinSize(minHeight = Spacing.minTouchTarget)
                 .combinedClickable(onClick = onOpenOrToggle, onLongClick = onPreview)
-                .padding(horizontal = Spacing.sm, vertical = Spacing.xs),
+                .padding(horizontal = Spacing.xxs, vertical = Spacing.xs),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
         ) {
@@ -450,6 +455,9 @@ private fun ExplorerRow(
             ) { SelectionCheckBadge(selected = rowUi.isSelected, onDarkMedia = false) }
             ExplorerRowContent(rowUi = rowUi, onPreview = onPreview, modifier = Modifier.weight(1f))
         }
+        HorizontalDivider(
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = DIVIDER_ALPHA)
+        )
     }
 }
 
@@ -460,26 +468,17 @@ private fun ExplorerRowContent(
     modifier: Modifier = Modifier
 ) {
     val entry = rowUi.entry
-    val thumbBitmap = if (!entry.isDirectory) rememberDecodedBitmap(rowUi.thumbnail) else null
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
     ) {
-        if (thumbBitmap != null) {
-            Image(
-                bitmap = thumbBitmap,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.size(EntryThumbSize).clip(MaterialTheme.shapes.small)
-            )
-        } else {
-            val tint = MaterialTheme.colorScheme.run {
-                if (entry.isDirectory) primary else onSurfaceVariant
-            }
-            val iconRes = if (entry.isDirectory) R.drawable.ic_folder else R.drawable.ic_file
-            Icon(painterResource(iconRes), null, Modifier.size(EntryIconSize), tint)
-        }
+        ExplorerEntryLeadingVisual(
+            isDirectory = entry.isDirectory,
+            thumbnail = rowUi.thumbnail,
+            thumbSize = EntryThumbSize,
+            iconSize = EntryIconSize
+        )
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 entry.name,
@@ -526,7 +525,7 @@ private fun formatExplorerMeta(rowUi: ExplorerEntryUi): String {
     return if (!entry.isDirectory) {
         val sizeStr = formatByteSize(entry.sizeBytes)
         if (dateLabel.isNotEmpty()) {
-            stringResource(R.string.file_recovery_explorer_dir_meta_date, sizeStr, dateLabel)
+            stringResource(R.string.file_recovery_explorer_dir_meta_date, dateLabel, sizeStr)
         } else {
             sizeStr
         }
@@ -545,9 +544,9 @@ private fun formatExplorerMeta(rowUi: ExplorerEntryUi): String {
                 when {
                     count != null && dateLabel.isNotEmpty() -> stringResource(
                         R.string.file_recovery_explorer_dir_meta_items_date,
+                        dateLabel,
                         numFmt.format(count),
-                        sizeStr,
-                        dateLabel
+                        sizeStr
                     )
 
                     count != null -> stringResource(
@@ -558,8 +557,8 @@ private fun formatExplorerMeta(rowUi: ExplorerEntryUi): String {
 
                     dateLabel.isNotEmpty() -> stringResource(
                         R.string.file_recovery_explorer_dir_meta_date,
-                        sizeStr,
-                        dateLabel
+                        dateLabel,
+                        sizeStr
                     )
 
                     else -> sizeStr

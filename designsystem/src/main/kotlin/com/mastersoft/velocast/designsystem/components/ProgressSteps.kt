@@ -22,6 +22,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.mastersoft.velocast.designsystem.R
 import com.mastersoft.velocast.designsystem.theme.Spacing
@@ -78,7 +79,8 @@ fun ProgressSteps(steps: List<ProgressStepItem>, modifier: Modifier = Modifier) 
             )
             Text(
                 text = counterLabel,
-                style = MaterialTheme.typography.labelLarge
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold
             )
         }
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
@@ -125,6 +127,11 @@ private fun ProgressStepRow(item: ProgressStepItem) {
             Text(
                 text = item.title,
                 style = MaterialTheme.typography.bodyLarge,
+                fontWeight = if (item.state == StepState.Current) {
+                    FontWeight.SemiBold
+                } else {
+                    FontWeight.Medium
+                },
                 color = if (item.state == StepState.Pending) {
                     MaterialTheme.colorScheme.onSurfaceVariant
                 } else {

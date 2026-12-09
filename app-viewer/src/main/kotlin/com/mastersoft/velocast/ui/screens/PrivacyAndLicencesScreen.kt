@@ -1,7 +1,6 @@
 package com.mastersoft.velocast.ui.screens
 
 import androidx.annotation.DrawableRes
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,6 +26,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.mastersoft.velocast.R
 import com.mastersoft.velocast.designsystem.components.PrivacyHighlightItem
@@ -39,8 +39,6 @@ private val HeroBadgeSize = 48.dp
 private val HeroIconSize = 26.dp
 private val PrivacyIconBoxSize = 40.dp
 private val PrivacyIconSize = 20.dp
-private val CardBorderWidth = 1.dp
-private const val CARD_BORDER_ALPHA = 0.6f
 private const val DIVIDER_ALPHA = 0.4f
 
 /** Dedicated in-app Privacy and Third-Party Licences screen for `:app-viewer` (`DOC-02`, `S17`). */
@@ -116,12 +114,13 @@ private fun PrivacyHeroCard(appNameAndVersion: String, appLicenceSummary: String
                 Text(
                     text = appNameAndVersion,
                     style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.semantics { heading() }
                 )
             }
             Text(
                 text = appLicenceSummary,
-                style = MaterialTheme.typography.bodySmall
+                style = MaterialTheme.typography.bodyMedium
             )
         }
     }
@@ -139,17 +138,13 @@ private fun PrivacyGuaranteesSection(sectionTitle: String, items: List<PrivacyHi
         Text(
             text = sectionTitle,
             style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
             modifier = Modifier.semantics { heading() }
         )
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = MaterialTheme.shapes.extraLarge,
-            color = MaterialTheme.colorScheme.surfaceContainerLowest,
-            border = BorderStroke(
-                width = CardBorderWidth,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = CARD_BORDER_ALPHA)
-            ),
-            shadowElevation = Spacing.xxs
+            color = MaterialTheme.colorScheme.surfaceContainerLow
         ) {
             Column {
                 items.forEachIndexed { index, item ->
@@ -181,7 +176,7 @@ private fun PrivacyGuaranteeRow(@DrawableRes iconRes: Int, item: PrivacyHighligh
     ) {
         Surface(
             shape = MaterialTheme.shapes.medium,
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
             contentColor = MaterialTheme.colorScheme.primary,
             modifier = Modifier.size(PrivacyIconBoxSize)
         ) {
@@ -197,10 +192,14 @@ private fun PrivacyGuaranteeRow(@DrawableRes iconRes: Int, item: PrivacyHighligh
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(Spacing.xxs)
         ) {
-            Text(text = item.title, style = MaterialTheme.typography.labelLarge)
+            Text(
+                text = item.title,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.SemiBold
+            )
             Text(
                 text = item.body,
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
@@ -218,6 +217,7 @@ private fun ThirdPartyLicencesSection(sectionTitle: String, items: List<ThirdPar
             Text(
                 text = sectionTitle,
                 style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
                 modifier = Modifier
                     .weight(1f)
                     .semantics { heading() }
@@ -239,12 +239,7 @@ private fun ThirdPartyLicencesSection(sectionTitle: String, items: List<ThirdPar
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = MaterialTheme.shapes.extraLarge,
-            color = MaterialTheme.colorScheme.surfaceContainerLowest,
-            border = BorderStroke(
-                width = CardBorderWidth,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = CARD_BORDER_ALPHA)
-            ),
-            shadowElevation = Spacing.xxs
+            color = MaterialTheme.colorScheme.surfaceContainerLow
         ) {
             Column {
                 items.forEachIndexed { index, item ->
@@ -272,22 +267,24 @@ private fun ThirdPartyLicenceRow(item: ThirdPartyLicenceItem) {
     ) {
         Text(
             text = "${item.name} (${item.version})",
-            style = MaterialTheme.typography.labelLarge
+            style = MaterialTheme.typography.bodyLarge,
+            fontWeight = FontWeight.SemiBold
         )
         Text(
             text = item.coordinate,
-            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Surface(
             shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
             contentColor = MaterialTheme.colorScheme.primary,
             modifier = Modifier.padding(top = Spacing.xxs)
         ) {
             Text(
                 text = item.licence,
                 style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Medium,
                 modifier = Modifier.padding(horizontal = Spacing.sm, vertical = Spacing.xxs)
             )
         }

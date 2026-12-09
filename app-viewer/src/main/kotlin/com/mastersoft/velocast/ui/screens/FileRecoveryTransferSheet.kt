@@ -1,6 +1,5 @@
 package com.mastersoft.velocast.ui.screens
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,12 +11,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -52,7 +51,6 @@ private val FileRowIconBoxRadius = 8.dp
 private val FileRowIconSize = 18.dp
 private val StatTileRadius = 16.dp
 private val PercentTextSize = 32.sp
-private val BorderStrokeWidth = 1.dp
 private const val PERCENT_MAX = 100
 private const val BYTES_PER_MB = 1_048_576.0
 
@@ -443,10 +441,13 @@ private fun TransferSheetActions(
                     )
                 }
             }
-            OutlinedButton(
+            FilledTonalButton(
                 onClick = { onAction(FileRecoveryAction.CancelRecovery) },
                 shape = CircleShape,
-                border = BorderStroke(BorderStrokeWidth, MaterialTheme.colorScheme.outlineVariant),
+                colors = ButtonDefaults.filledTonalButtonColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = MaterialTheme.colorScheme.onSurface
+                ),
                 modifier = minHeightMod
             ) {
                 Text(

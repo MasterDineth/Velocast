@@ -1,7 +1,6 @@
 package com.mastersoft.velocast.ui.screens
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,16 +39,13 @@ import com.mastersoft.velocast.R
 import com.mastersoft.velocast.designsystem.theme.Spacing
 import com.mastersoft.velocast.designsystem.theme.VeloCastIcons
 import com.mastersoft.velocast.designsystem.theme.VeloCastTheme
+import com.mastersoft.velocast.ui.navigation.LocalViewerBottomOverlayPadding
 import com.mastersoft.velocast.ui.viewmodel.RescueFlowNode
 import com.mastersoft.velocast.ui.viewmodel.RescueGuideUiState
 import com.mastersoft.velocast.ui.viewmodel.RescueGuideViewModel
 
 private val LimitIconSize = 20.dp
 private val StepBadgeSize = 26.dp
-private val CardBorderWidth = 1.dp
-private val HighlightBorderWidth = 2.dp
-private const val CARD_BORDER_ALPHA = 0.6f
-private const val SUBCARD_BORDER_ALPHA = 0.4f
 
 /** Stateful Rescue guide destination wired to [RescueGuideViewModel] (`S13B`). */
 @Composable
@@ -88,6 +84,7 @@ fun RescueGuideContent(
     onOpenDevices: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val bottomOverlayPadding = LocalViewerBottomOverlayPadding.current
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -96,7 +93,7 @@ fun RescueGuideContent(
                 start = Spacing.md,
                 end = Spacing.md,
                 top = Spacing.md,
-                bottom = Spacing.xxl
+                bottom = Spacing.xxl + bottomOverlayPadding
             ),
         verticalArrangement = Arrangement.spacedBy(Spacing.lg)
     ) {
@@ -146,12 +143,7 @@ private fun RescueDecisionFlowCard(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        border = BorderStroke(
-            width = CardBorderWidth,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = CARD_BORDER_ALPHA)
-        ),
-        shadowElevation = Spacing.xxs
+        color = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Column(
             modifier = Modifier.padding(Spacing.md),
@@ -160,6 +152,7 @@ private fun RescueDecisionFlowCard(
             Text(
                 text = stringResource(R.string.rescue_flow_title),
                 style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.semantics { heading() }
             )
             RescueDecisionFlowBody(
@@ -335,7 +328,11 @@ private fun OutcomeStep(
             modifier = Modifier.padding(Spacing.md),
             verticalArrangement = Arrangement.spacedBy(Spacing.sm)
         ) {
-            Text(text = stringResource(titleRes), style = MaterialTheme.typography.titleMedium)
+            Text(
+                text = stringResource(titleRes),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold
+            )
             Text(text = stringResource(bodyRes), style = MaterialTheme.typography.bodyMedium)
             if (ctaRes != null) {
                 Button(
@@ -376,11 +373,6 @@ private fun HonestLimitsSection(highlighted: Boolean) {
             VeloCastTheme.colors.onWarningContainer
         } else {
             MaterialTheme.colorScheme.onSurface
-        },
-        border = if (highlighted) {
-            BorderStroke(HighlightBorderWidth, VeloCastTheme.colors.warning)
-        } else {
-            null
         }
     ) {
         Column(
@@ -411,6 +403,7 @@ private fun HonestLimitsHeader() {
         Text(
             text = stringResource(R.string.rescue_limits_section_title),
             style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
             modifier = Modifier.semantics { heading() }
         )
     }
@@ -422,11 +415,7 @@ private fun HonestLimitItemCard(@StringRes limitRes: Int) {
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        border = BorderStroke(
-            width = CardBorderWidth,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = SUBCARD_BORDER_ALPHA)
-        )
+        contentColor = MaterialTheme.colorScheme.onSurface
     ) {
         Text(
             text = stringResource(limitRes),

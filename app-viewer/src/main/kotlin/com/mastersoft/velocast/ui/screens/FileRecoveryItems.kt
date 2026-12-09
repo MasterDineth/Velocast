@@ -1,7 +1,6 @@
 package com.mastersoft.velocast.ui.screens
 
 import android.graphics.BitmapFactory
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -17,11 +16,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -53,6 +56,7 @@ import com.mastersoft.velocast.R
 import com.mastersoft.velocast.designsystem.theme.Spacing
 import com.mastersoft.velocast.designsystem.theme.VeloCastIcons
 import com.mastersoft.velocast.designsystem.theme.VeloCastTheme
+import com.mastersoft.velocast.ui.navigation.LocalViewerBottomOverlayPadding
 import com.mastersoft.velocast.ui.viewmodel.FileItemTransferStatus
 import com.mastersoft.velocast.ui.viewmodel.FileRecoveryAction
 import com.mastersoft.velocast.ui.viewmodel.FileRecoveryUiState
@@ -67,13 +71,11 @@ import java.text.NumberFormat
 private const val ALBUM_GRID_COLUMNS = 2
 private const val ALBUM_COVER_RATIO = 4f / 3f
 private const val UNSELECTED_BADGE_ALPHA = 0.35f
-private const val CARD_BORDER_ALPHA = 0.6f
 private const val TONE_BUCKET_COUNT = 4
 
 private val AlbumCardRadius = 20.dp
 private val AlbumListRadius = 20.dp
 private val AlbumCoverRadius = 16.dp
-private val CardBorderWidth = 1.dp
 private val AlbumListThumbSize = 56.dp
 private val CheckBadgeSize = 24.dp
 private val CheckGlyphSize = 14.dp
@@ -87,12 +89,14 @@ internal fun RecoveryMediaAlbumsContent(
     state: FileRecoveryUiState,
     onAction: (FileRecoveryAction) -> Unit,
     onThumbnailRequested: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    gridState: LazyGridState = rememberLazyGridState(),
+    listState: LazyListState = rememberLazyListState()
 ) {
     if (state.viewMode == RecoveryViewMode.GRID) {
-        AlbumsGridView(state, onAction, onThumbnailRequested, modifier)
+        AlbumsGridView(state, onAction, onThumbnailRequested, gridState, modifier)
     } else {
-        AlbumsListView(state, onAction, onThumbnailRequested, modifier)
+        AlbumsListView(state, onAction, onThumbnailRequested, listState, modifier)
     }
 }
 
@@ -101,17 +105,20 @@ private fun AlbumsGridView(
     state: FileRecoveryUiState,
     onAction: (FileRecoveryAction) -> Unit,
     onThumbnailRequested: (String) -> Unit,
+    gridState: LazyGridState,
     modifier: Modifier = Modifier
 ) {
     val allSelected = state.mediaFolders.isNotEmpty() && state.mediaFolders.all { it.isSelected }
+    val bottomOverlayPadding = LocalViewerBottomOverlayPadding.current
     LazyVerticalGrid(
+        state = gridState,
         columns = GridCells.Fixed(ALBUM_GRID_COLUMNS),
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             start = Spacing.md,
             end = Spacing.md,
             top = Spacing.xs,
-            bottom = BottomDockClearance
+            bottom = BottomDockClearance + bottomOverlayPadding
         ),
         horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
         verticalArrangement = Arrangement.spacedBy(Spacing.sm)
@@ -161,16 +168,19 @@ private fun AlbumsListView(
     state: FileRecoveryUiState,
     onAction: (FileRecoveryAction) -> Unit,
     onThumbnailRequested: (String) -> Unit,
+    listState: LazyListState,
     modifier: Modifier = Modifier
 ) {
     val allSelected = state.mediaFolders.isNotEmpty() && state.mediaFolders.all { it.isSelected }
+    val bottomOverlayPadding = LocalViewerBottomOverlayPadding.current
     LazyColumn(
+        state = listState,
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             start = Spacing.md,
             end = Spacing.md,
             top = Spacing.xs,
-            bottom = BottomDockClearance
+            bottom = BottomDockClearance + bottomOverlayPadding
         ),
         verticalArrangement = Arrangement.spacedBy(Spacing.xs)
     ) {
@@ -227,15 +237,7 @@ private fun AlbumGridCard(
     Surface(
         shape = RoundedCornerShape(AlbumCardRadius),
         color = bgColor,
-        contentColor = fgColor,
-        border = if (folder.isSelected) {
-            null
-        } else {
-            BorderStroke(
-                width = CardBorderWidth,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = CARD_BORDER_ALPHA)
-            )
-        }
+        contentColor = fgColor
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(Spacing.xs),
@@ -338,13 +340,10 @@ private fun AlbumListRow(
         formatByteSize(folder.summary.totalBytes),
         folder.summary.remotePath.removePrefix("/sdcard/")
     )
-    val borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = CARD_BORDER_ALPHA)
-    val border = if (folder.isSelected) null else BorderStroke(CardBorderWidth, borderColor)
     Surface(
         shape = RoundedCornerShape(AlbumListRadius),
         color = bgColor,
         contentColor = fgColor,
-        border = border,
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
@@ -529,7 +528,7 @@ internal fun ItemStatusBadge(status: FileItemTransferStatus, modifier: Modifier 
 @Composable
 private fun resolveHarmonizedTone(selected: Boolean, index: Int): Pair<Color, Color> {
     if (!selected) {
-        return MaterialTheme.colorScheme.surfaceContainerLowest to
+        return MaterialTheme.colorScheme.surfaceContainerLow to
             MaterialTheme.colorScheme.onSurface
     }
     return when (index % TONE_BUCKET_COUNT) {
