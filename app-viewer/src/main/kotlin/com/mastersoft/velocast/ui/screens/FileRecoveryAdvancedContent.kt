@@ -1,28 +1,38 @@
 package com.mastersoft.velocast.ui.screens
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -40,45 +50,66 @@ import com.mastersoft.velocast.R
 import com.mastersoft.velocast.designsystem.theme.Spacing
 import com.mastersoft.velocast.designsystem.theme.VeloCastIcons
 import com.mastersoft.velocast.designsystem.theme.VeloCastTheme
+import com.mastersoft.velocast.designsystem.theme.rememberVeloCastHaptics
+import com.mastersoft.velocast.designsystem.theme.scrollBoundaryHaptics
+import com.mastersoft.velocast.ui.navigation.LocalViewerBottomOverlayPadding
 import com.mastersoft.velocast.ui.viewmodel.DeviceBackupStatusUi
 import com.mastersoft.velocast.ui.viewmodel.DeviceDataBackupKind
 import com.mastersoft.velocast.ui.viewmodel.ExplorerEntryUi
 import com.mastersoft.velocast.ui.viewmodel.FileRecoveryAction
 import com.mastersoft.velocast.ui.viewmodel.FileRecoveryUiState
+import com.mastersoft.velocast.ui.viewmodel.RecoveryViewMode
 import com.mastersoft.velocast.ui.viewmodel.explorerParentPath
 import com.mastersoft.velocast.ui.viewmodel.formatByteSize
 import com.mastersoft.velocast.ui.viewmodel.formatShortTimestamp
 import java.text.NumberFormat
 
 private val BentoRadius = 20.dp
-private val ExplorerRowRadius = 20.dp
 private val BentoIconSize = 22.dp
 private val EntryIconSize = 20.dp
+private val EntryThumbSize = 36.dp
+private val PreviewIconSize = 20.dp
 private val ChevronSize = 18.dp
 private val SelectAllChipHeight = 32.dp
-private val RowBorderWidth = 1.dp
 private val BottomDockClearance = 96.dp
-private const val ROW_BORDER_ALPHA = 0.5f
 private const val SUBTITLE_ALPHA = 0.85f
 
 @Composable
 internal fun RecoveryAdvancedContent(
     state: FileRecoveryUiState,
     onAction: (FileRecoveryAction) -> Unit,
-    modifier: Modifier = Modifier
+    onThumbnailRequested: (String) -> Unit = {},
+    modifier: Modifier = Modifier,
+    listState: LazyListState = rememberLazyListState(),
+    gridState: LazyGridState = rememberLazyGridState()
 ) {
     val parentPath = explorerParentPath(state.explorerPath)
     val emptyDir = !state.isLoadingExplorer && state.hasLoadedExplorer &&
         state.explorerEntries.isEmpty()
+    if (state.explorerViewMode == RecoveryViewMode.GRID) {
+        RecoveryAdvancedGrid(
+            state = state,
+            parentPath = parentPath,
+            emptyDir = emptyDir,
+            onAction = onAction,
+            onThumbnailRequested = onThumbnailRequested,
+            gridState = gridState,
+            modifier = modifier
+        )
+        return
+    }
+    val bottomOverlayPadding = LocalViewerBottomOverlayPadding.current
+    val haptics = rememberVeloCastHaptics()
     LazyColumn(
-        modifier = modifier.fillMaxSize(),
+        state = listState,
+        modifier = modifier.fillMaxSize().scrollBoundaryHaptics(haptics),
         contentPadding = PaddingValues(
             start = Spacing.md,
             end = Spacing.md,
             top = Spacing.xs,
-            bottom = BottomDockClearance
+            bottom = BottomDockClearance + bottomOverlayPadding
         ),
-        verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+        verticalArrangement = Arrangement.spacedBy(Spacing.xxs)
     ) {
         item { DeviceDataBackupSection(state = state, onAction = onAction) }
         state.backupBannerKind?.let { kind ->
@@ -96,29 +127,13 @@ internal fun RecoveryAdvancedContent(
             }
         }
         if (emptyDir) {
-            item {
-                Text(
-                    text = stringResource(R.string.file_recovery_explorer_empty),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(vertical = Spacing.md)
-                )
-            }
+            item { ExplorerEmptyNotice() }
         } else {
             items(items = state.explorerEntries, key = { it.entry.remotePath }) { rowUi ->
                 ExplorerRow(
                     rowUi = rowUi,
-                    onToggleSelect = {
-                        onAction(FileRecoveryAction.ToggleExplorerSelection(rowUi.entry.remotePath))
-                    },
-                    onOpenOrToggle = {
-                        val next = if (rowUi.entry.isDirectory) {
-                            FileRecoveryAction.OpenExplorerDir(rowUi.entry.remotePath)
-                        } else {
-                            FileRecoveryAction.ToggleExplorerSelection(rowUi.entry.remotePath)
-                        }
-                        onAction(next)
-                    }
+                    onAction = onAction,
+                    onThumbnailRequested = onThumbnailRequested
                 )
             }
         }
@@ -126,45 +141,40 @@ internal fun RecoveryAdvancedContent(
 }
 
 @Composable
-private fun ExplorerUpRow(parentPath: String, onClick: () -> Unit) {
-    Surface(
-        onClick = onClick,
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier.fillMaxWidth()
+internal fun ExplorerUpRow(parentPath: String, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .defaultMinSize(minHeight = Spacing.minTouchTarget)
+            .padding(horizontal = Spacing.xs, vertical = Spacing.sm),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .defaultMinSize(minHeight = Spacing.minTouchTarget)
-                .padding(horizontal = Spacing.md, vertical = Spacing.xs),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
-        ) {
-            Icon(
-                painter = painterResource(VeloCastIcons.ArrowBack),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(ChevronSize)
-            )
-            Text(
-                text = stringResource(R.string.file_recovery_explorer_up, parentPath),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold
-            )
-        }
+        Icon(
+            painter = painterResource(VeloCastIcons.ArrowBack),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(ChevronSize)
+        )
+        Text(
+            text = stringResource(R.string.file_recovery_explorer_up, parentPath),
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface
+        )
     }
 }
 
 @Composable
-private fun DeviceDataBackupSection(
+internal fun DeviceDataBackupSection(
     state: FileRecoveryUiState,
     onAction: (FileRecoveryAction) -> Unit
 ) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(bottom = Spacing.xs),
+            .padding(bottom = Spacing.sm),
         verticalArrangement = Arrangement.spacedBy(Spacing.xs)
     ) {
         Text(
@@ -174,44 +184,46 @@ private fun DeviceDataBackupSection(
             color = MaterialTheme.colorScheme.onSurface
         )
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
             horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
         ) {
+            val haptics = rememberVeloCastHaptics()
+            val hasDevice = state.deviceId.isNotBlank()
             BackupBentoCard(
                 iconRes = R.drawable.ic_person,
                 iconTint = MaterialTheme.colorScheme.primary,
                 title = stringResource(R.string.file_recovery_backup_contacts_title),
                 subtitle = resolveBackupStatusLabel(
-                    kind = DeviceDataBackupKind.CONTACTS,
-                    status = state.contactsBackupState
+                    DeviceDataBackupKind.CONTACTS,
+                    state.contactsBackupState
                 ),
                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 contentColor = MaterialTheme.colorScheme.onSurface,
-                enabled = state.deviceId.isNotBlank() &&
-                    state.contactsBackupState !is DeviceBackupStatusUi.Running,
+                enabled = hasDevice && state.contactsBackupState !is DeviceBackupStatusUi.Running,
                 onClick = {
+                    haptics.confirm()
                     onAction(FileRecoveryAction.StartDeviceBackup(DeviceDataBackupKind.CONTACTS))
                 },
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f).fillMaxHeight()
             )
             BackupBentoCard(
                 iconRes = R.drawable.ic_chat,
                 iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
                 title = stringResource(R.string.file_recovery_backup_sms_title),
                 subtitle = resolveBackupStatusLabel(
-                    kind = DeviceDataBackupKind.SMS_AND_CALLS,
-                    status = state.smsCallsBackupState
+                    DeviceDataBackupKind.SMS_AND_CALLS,
+                    state.smsCallsBackupState
                 ),
                 containerColor = MaterialTheme.colorScheme.secondaryContainer,
                 contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                enabled = state.deviceId.isNotBlank() &&
-                    state.smsCallsBackupState !is DeviceBackupStatusUi.Running,
+                enabled = hasDevice && state.smsCallsBackupState !is DeviceBackupStatusUi.Running,
                 onClick = {
+                    haptics.confirm()
                     onAction(
                         FileRecoveryAction.StartDeviceBackup(DeviceDataBackupKind.SMS_AND_CALLS)
                     )
                 },
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f).fillMaxHeight()
             )
         }
     }
@@ -238,7 +250,9 @@ private fun BackupBentoCard(
         modifier = modifier.defaultMinSize(minHeight = Spacing.minTouchTarget)
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(Spacing.sm),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(Spacing.sm),
             verticalArrangement = Arrangement.spacedBy(Spacing.xxs)
         ) {
             Icon(
@@ -249,16 +263,16 @@ private fun BackupBentoCard(
             )
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
                 text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.labelSmall,
                 color = contentColor.copy(alpha = SUBTITLE_ALPHA),
-                maxLines = 2,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
         }
@@ -266,7 +280,7 @@ private fun BackupBentoCard(
 }
 
 @Composable
-private fun BackupRestrictedBanner(kind: DeviceDataBackupKind, onDismiss: () -> Unit) {
+internal fun BackupRestrictedBanner(kind: DeviceDataBackupKind, onDismiss: () -> Unit) {
     val categoryName = stringResource(
         if (kind == DeviceDataBackupKind.CONTACTS) {
             R.string.file_recovery_backup_contacts_title
@@ -278,7 +292,7 @@ private fun BackupRestrictedBanner(kind: DeviceDataBackupKind, onDismiss: () -> 
         shape = RoundedCornerShape(BentoRadius),
         color = VeloCastTheme.colors.warningContainer,
         contentColor = VeloCastTheme.colors.onWarningContainer,
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier.fillMaxWidth().padding(bottom = Spacing.xs)
     ) {
         Column(
             modifier = Modifier.padding(Spacing.md),
@@ -314,11 +328,13 @@ private fun BackupRestrictedBanner(kind: DeviceDataBackupKind, onDismiss: () -> 
 }
 
 @Composable
-private fun ExplorerHeaderRow(state: FileRecoveryUiState, onAction: (FileRecoveryAction) -> Unit) {
+internal fun ExplorerHeaderRow(state: FileRecoveryUiState, onAction: (FileRecoveryAction) -> Unit) {
     val allVisibleSelected = state.explorerEntries.isNotEmpty() &&
         state.explorerEntries.all { it.isSelected }
     Row(
-        modifier = Modifier.fillMaxWidth().padding(top = Spacing.xs),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = Spacing.xs, bottom = Spacing.xs),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
@@ -342,15 +358,30 @@ private fun ExplorerHeaderRow(state: FileRecoveryUiState, onAction: (FileRecover
             horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            val haptics = rememberVeloCastHaptics()
             SortPillButton(
                 sortField = state.sortField,
                 sortAscending = state.sortAscending,
-                onClick = { onAction(FileRecoveryAction.OpenSortSheet) }
+                onClick = {
+                    haptics.tick()
+                    onAction(FileRecoveryAction.OpenSortSheet)
+                }
+            )
+            val isGrid = state.explorerViewMode == RecoveryViewMode.GRID
+            ExplorerViewToggleButton(
+                isGrid = isGrid,
+                onClick = {
+                    haptics.tick()
+                    onAction(FileRecoveryAction.ToggleExplorerViewMode)
+                }
             )
             ExplorerSelectAllChip(
                 allSelected = allVisibleSelected,
                 enabled = state.explorerEntries.isNotEmpty(),
-                onClick = { onAction(FileRecoveryAction.ToggleSelectAllExplorer) }
+                onClick = {
+                    haptics.tick()
+                    onAction(FileRecoveryAction.ToggleSelectAllExplorer)
+                }
             )
         }
     }
@@ -386,102 +417,120 @@ private fun ExplorerSelectAllChip(allSelected: Boolean, enabled: Boolean, onClic
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ExplorerRow(
     rowUi: ExplorerEntryUi,
-    onToggleSelect: () -> Unit,
-    onOpenOrToggle: () -> Unit
+    onAction: (FileRecoveryAction) -> Unit,
+    onThumbnailRequested: (String) -> Unit
 ) {
     val entry = rowUi.entry
-    val bgColor = if (rowUi.isSelected) {
-        MaterialTheme.colorScheme.surfaceVariant
-    } else {
-        MaterialTheme.colorScheme.surfaceContainerLowest
+    val haptics = rememberVeloCastHaptics()
+    val mediaItem = rowUi.mediaItemOrNull()
+    if (mediaItem != null) {
+        LaunchedEffect(entry.remotePath) { onThumbnailRequested(entry.remotePath) }
     }
-    Surface(
-        shape = RoundedCornerShape(ExplorerRowRadius),
-        color = bgColor,
-        border = if (rowUi.isSelected) {
-            null
-        } else {
-            BorderStroke(
-                width = RowBorderWidth,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = ROW_BORDER_ALPHA)
-            )
-        },
-        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = Spacing.minTouchTarget)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(onClick = onOpenOrToggle)
-                .padding(horizontal = Spacing.sm, vertical = Spacing.xs),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
-        ) {
-            Box(
-                modifier = Modifier
-                    .defaultMinSize(
-                        minWidth = Spacing.minTouchTarget,
-                        minHeight = Spacing.minTouchTarget
-                    )
-                    .clickable(onClick = onToggleSelect)
-                    .semantics {
-                        role = Role.Checkbox
-                        contentDescription = entry.name
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                SelectionCheckBadge(selected = rowUi.isSelected, onDarkMedia = false)
-            }
-            ExplorerRowContent(rowUi = rowUi, modifier = Modifier.weight(1f))
-            if (entry.isDirectory) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_chevron_right),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(ChevronSize)
-                )
-            }
+    val onPreview: (() -> Unit)? = mediaItem?.let {
+        {
+            haptics.longPress()
+            onAction(FileRecoveryAction.OpenLightbox(it))
         }
+    }
+    val onOpenOrToggle = {
+        if (!entry.isDirectory) haptics.tick()
+        onAction(
+            if (entry.isDirectory) {
+                FileRecoveryAction.OpenExplorerDir(entry.remotePath)
+            } else {
+                FileRecoveryAction.ToggleExplorerSelection(entry.remotePath)
+            }
+        )
+    }
+    val rowBg = if (rowUi.isSelected) {
+        MaterialTheme.colorScheme.secondaryContainer
+    } else {
+        Color.Transparent
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(rowBg, RoundedCornerShape(Spacing.sm))
+            .defaultMinSize(minHeight = Spacing.minTouchTarget)
+            .combinedClickable(onClick = onOpenOrToggle, onLongClick = onPreview)
+            .padding(horizontal = Spacing.xs, vertical = Spacing.sm),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+    ) {
+        Box(
+            modifier = Modifier
+                .defaultMinSize(Spacing.minTouchTarget, Spacing.minTouchTarget)
+                .clickable {
+                    haptics.tick()
+                    onAction(FileRecoveryAction.ToggleExplorerSelection(entry.remotePath))
+                }
+                .semantics {
+                    role = Role.Checkbox
+                    contentDescription = entry.name
+                },
+            contentAlignment = Alignment.Center
+        ) { SelectionCheckBadge(selected = rowUi.isSelected, onDarkMedia = false) }
+        ExplorerRowContent(rowUi = rowUi, onPreview = onPreview, modifier = Modifier.weight(1f))
     }
 }
 
 @Composable
-private fun ExplorerRowContent(rowUi: ExplorerEntryUi, modifier: Modifier = Modifier) {
+private fun ExplorerRowContent(
+    rowUi: ExplorerEntryUi,
+    onPreview: (() -> Unit)?,
+    modifier: Modifier = Modifier
+) {
     val entry = rowUi.entry
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
     ) {
-        Icon(
-            painter = painterResource(
-                if (entry.isDirectory) R.drawable.ic_folder else R.drawable.ic_file
-            ),
-            contentDescription = null,
-            tint = if (entry.isDirectory) {
-                MaterialTheme.colorScheme.primary
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            },
-            modifier = Modifier.size(EntryIconSize)
+        ExplorerEntryLeadingVisual(
+            isDirectory = entry.isDirectory,
+            thumbnail = rowUi.thumbnail,
+            thumbSize = EntryThumbSize,
+            iconSize = EntryIconSize
         )
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = entry.name,
+                entry.name,
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                text = formatExplorerMeta(rowUi),
+                formatExplorerMeta(rowUi),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+        }
+        if (entry.isDirectory) {
+            val chevronTint = MaterialTheme.colorScheme.onSurfaceVariant
+            Icon(
+                painterResource(R.drawable.ic_chevron_right),
+                null,
+                Modifier.size(ChevronSize),
+                chevronTint
+            )
+        } else if (onPreview != null) {
+            val previewCd = stringResource(R.string.file_recovery_preview_cd, entry.name)
+            val previewTint = MaterialTheme.colorScheme.onSurfaceVariant
+            IconButton(onClick = onPreview) {
+                Icon(
+                    painterResource(R.drawable.ic_visibility),
+                    previewCd,
+                    Modifier.size(PreviewIconSize),
+                    previewTint
+                )
+            }
         }
     }
 }
@@ -493,7 +542,7 @@ private fun formatExplorerMeta(rowUi: ExplorerEntryUi): String {
     return if (!entry.isDirectory) {
         val sizeStr = formatByteSize(entry.sizeBytes)
         if (dateLabel.isNotEmpty()) {
-            stringResource(R.string.file_recovery_explorer_dir_meta_date, sizeStr, dateLabel)
+            stringResource(R.string.file_recovery_explorer_dir_meta_date, dateLabel, sizeStr)
         } else {
             sizeStr
         }
@@ -512,9 +561,9 @@ private fun formatExplorerMeta(rowUi: ExplorerEntryUi): String {
                 when {
                     count != null && dateLabel.isNotEmpty() -> stringResource(
                         R.string.file_recovery_explorer_dir_meta_items_date,
+                        dateLabel,
                         numFmt.format(count),
-                        sizeStr,
-                        dateLabel
+                        sizeStr
                     )
 
                     count != null -> stringResource(
@@ -525,8 +574,8 @@ private fun formatExplorerMeta(rowUi: ExplorerEntryUi): String {
 
                     dateLabel.isNotEmpty() -> stringResource(
                         R.string.file_recovery_explorer_dir_meta_date,
-                        sizeStr,
-                        dateLabel
+                        dateLabel,
+                        sizeStr
                     )
 
                     else -> sizeStr

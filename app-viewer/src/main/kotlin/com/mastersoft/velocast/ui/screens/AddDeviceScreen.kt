@@ -1,6 +1,5 @@
 package com.mastersoft.velocast.ui.screens
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -49,6 +48,7 @@ import com.mastersoft.velocast.R
 import com.mastersoft.velocast.designsystem.components.StepIndicator
 import com.mastersoft.velocast.designsystem.theme.Spacing
 import com.mastersoft.velocast.designsystem.theme.VeloCastIcons
+import com.mastersoft.velocast.designsystem.theme.rememberVeloCastHaptics
 import com.mastersoft.velocast.ui.components.QrCodeSurface
 import com.mastersoft.velocast.ui.components.SecureWindowEffect
 import com.mastersoft.velocast.ui.components.ViewerErrorPanel
@@ -58,11 +58,8 @@ import com.mastersoft.velocast.ui.viewmodel.AddDeviceEvent
 import com.mastersoft.velocast.ui.viewmodel.AddDeviceUiState
 import com.mastersoft.velocast.ui.viewmodel.AddDeviceViewModel
 
-private val CardBorderWidth = 1.dp
 private val SegmentCheckIconSize = 16.dp
 private val ProgressTrackHeight = 8.dp
-private const val CARD_BORDER_ALPHA = 0.6f
-private const val QR_FRAME_BORDER_ALPHA = 0.4f
 
 /** Stateful Add Old Phone pairing wizard collecting [AddDeviceViewModel]. */
 @Composable
@@ -127,6 +124,10 @@ fun AddDeviceContent(
     modifier: Modifier = Modifier
 ) {
     SecureWindowEffect(enabled = state.selectedOption == PairingOption.CODE)
+    val haptics = rememberVeloCastHaptics()
+    LaunchedEffect(state.error) {
+        if (state.error != null) haptics.reject()
+    }
 
     Column(
         modifier = modifier
@@ -242,11 +243,15 @@ private fun PairingOptionSelector(selected: PairingOption, onSelect: (PairingOpt
             horizontalArrangement = Arrangement.spacedBy(Spacing.xxs),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            val haptics = rememberVeloCastHaptics()
             options.forEach { (option, labelRes) ->
                 PairingOptionChip(
                     label = stringResource(labelRes),
                     selected = selected == option,
-                    onClick = { onSelect(option) },
+                    onClick = {
+                        haptics.tick()
+                        onSelect(option)
+                    },
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -293,7 +298,7 @@ private fun PairingOptionChip(
             }
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelLarge,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                 maxLines = 1,
                 softWrap = false,
@@ -359,11 +364,7 @@ private fun QrPairingSection(
 private fun QrPayloadFrame(qrPayloadText: String) {
     Surface(
         shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(
-            width = CardBorderWidth,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = QR_FRAME_BORDER_ALPHA)
-        )
+        color = MaterialTheme.colorScheme.surfaceContainer
     ) {
         QrCodeSurface(payload = qrPayloadText, modifier = Modifier.padding(Spacing.md))
     }
@@ -439,19 +440,19 @@ private fun CodePairingSection(
                         .clip(CircleShape)
                 )
             }
+            val haptics = rememberVeloCastHaptics()
             Button(
-                onClick = onPairWithCode,
+                onClick = {
+                    haptics.confirm()
+                    onPairWithCode()
+                },
                 enabled = !state.isBusy,
                 shape = CircleShape,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(
-                        minWidth = Spacing.minTouchTarget,
-                        minHeight = Spacing.minTouchTarget
-                    )
-            ) {
-                Text(text = stringResource(R.string.add_device_pair_button))
-            }
+                modifier = Modifier.fillMaxWidth().defaultMinSize(
+                    minWidth = Spacing.minTouchTarget,
+                    minHeight = Spacing.minTouchTarget
+                )
+            ) { Text(text = stringResource(R.string.add_device_pair_button)) }
         }
     }
 }

@@ -1,6 +1,5 @@
 package com.mastersoft.velocast.ui.screens
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,6 +37,9 @@ import com.mastersoft.velocast.designsystem.components.HudCorner
 import com.mastersoft.velocast.designsystem.components.ToggleRow
 import com.mastersoft.velocast.designsystem.theme.Spacing
 import com.mastersoft.velocast.designsystem.theme.VeloCastTheme
+import com.mastersoft.velocast.designsystem.theme.rememberVeloCastHaptics
+import com.mastersoft.velocast.designsystem.theme.scrollBoundaryHaptics
+import com.mastersoft.velocast.ui.navigation.LocalViewerBottomOverlayPadding
 import com.mastersoft.velocast.ui.viewmodel.SettingsEvent
 import com.mastersoft.velocast.ui.viewmodel.SettingsPreferenceAction
 import com.mastersoft.velocast.ui.viewmodel.SettingsTelemetryUi
@@ -46,8 +48,6 @@ import com.mastersoft.velocast.ui.viewmodel.SettingsUnlockAction
 import com.mastersoft.velocast.ui.viewmodel.SettingsViewModel
 
 private val HudPreviewHeight = 76.dp
-private val CardBorderWidth = 1.dp
-private const val CARD_BORDER_ALPHA = 0.6f
 private const val DIVIDER_ALPHA = 0.4f
 private const val HUD_PREVIEW_OPACITY = 0.85f
 private const val BITS_PER_BYTE = 8f
@@ -99,15 +99,18 @@ fun SettingsContent(
     onOpenDiagnostics: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val bottomOverlayPadding = LocalViewerBottomOverlayPadding.current
+    val haptics = rememberVeloCastHaptics()
     Column(
         modifier = modifier
             .fillMaxSize()
+            .scrollBoundaryHaptics(haptics)
             .verticalScroll(rememberScrollState())
             .padding(
                 start = Spacing.md,
                 end = Spacing.md,
                 top = Spacing.md,
-                bottom = Spacing.xxl
+                bottom = Spacing.xxl + bottomOverlayPadding
             ),
         verticalArrangement = Arrangement.spacedBy(Spacing.md)
     ) {
@@ -241,6 +244,7 @@ private fun OverlaySectionHeader(isLive: Boolean) {
         Text(
             text = stringResource(R.string.settings_overlay_section),
             style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
             modifier = Modifier.semantics { heading() }
         )
         Surface(
@@ -340,7 +344,7 @@ private fun TelemetryPreviewCard(
             .fillMaxWidth()
             .padding(horizontal = Spacing.md),
         shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerLow
+        color = MaterialTheme.colorScheme.surfaceContainer
     ) {
         Column(
             modifier = Modifier.padding(Spacing.md),

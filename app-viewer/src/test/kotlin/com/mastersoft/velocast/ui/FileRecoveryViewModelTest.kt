@@ -97,6 +97,31 @@ class FileRecoveryViewModelTest {
     }
 
     @Test
+    fun `sort order and explorer view mode survive ViewModel recreation`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val store = InMemoryDeviceStore().apply { upsert(sampleDevice(id = "dev-1")) }
+            val gateway = FakeFileRecoveryGateway()
+            val firstVm = FileRecoveryViewModel("dev-1", store, gateway)
+            runCurrent()
+
+            assertEquals(RecoverySortField.DATE, firstVm.uiState.value.sortField)
+            assertFalse(firstVm.uiState.value.sortAscending)
+            assertEquals(RecoveryViewMode.LIST, firstVm.uiState.value.explorerViewMode)
+
+            firstVm.onAction(FileRecoveryAction.SetSortField(RecoverySortField.NAME))
+            firstVm.onAction(FileRecoveryAction.SetSortAscending(true))
+            firstVm.onAction(FileRecoveryAction.ToggleExplorerViewMode)
+            assertEquals(RecoveryViewMode.GRID, firstVm.uiState.value.explorerViewMode)
+
+            val recreatedVm = FileRecoveryViewModel("dev-1", store, gateway)
+            runCurrent()
+
+            assertEquals(RecoverySortField.NAME, recreatedVm.uiState.value.sortField)
+            assertTrue(recreatedVm.uiState.value.sortAscending)
+            assertEquals(RecoveryViewMode.GRID, recreatedVm.uiState.value.explorerViewMode)
+        }
+
+    @Test
     fun `loadFiles discovers albums, sorts, toggles layout, drills down, and saves`() =
         runTest(mainDispatcherRule.dispatcher) {
             val store = InMemoryDeviceStore().apply { upsert(sampleDevice(id = "dev-1")) }
@@ -670,6 +695,69 @@ class FileRecoveryViewModelTest {
         }
 }
 
+@OptIn(ExperimentalCoroutinesApi::class)
+class FileRecoveryExplorerMediaTest {
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
+
+    @Test
+    fun `advanced explorer fetches media thumbnails lazily and opens lightbox with fallback`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val store = InMemoryDeviceStore().apply { upsert(sampleDevice(id = "dev-1")) }
+            val imgPath = "/sdcard/DCIM/photo.jpg"
+            val vidPath = "/sdcard/DCIM/clip.mp4"
+            val docPath = "/sdcard/DCIM/notes.txt"
+            val dirPath = "/sdcard/DCIM/Sub"
+            val gateway = FakeFileRecoveryGateway().apply {
+                directoryEntries["/sdcard"] = listOf(
+                    ExplorerEntry("photo.jpg", imgPath, false, 4_000L, 500L),
+                    ExplorerEntry("clip.mp4", vidPath, false, 9_000L, 400L),
+                    ExplorerEntry("notes.txt", docPath, false, 200L, 300L),
+                    ExplorerEntry("Sub", dirPath, true, 0L, 200L)
+                )
+                thumbnails[imgPath] = byteArrayOf(1, 2, 3)
+                thumbnails[vidPath] = byteArrayOf(4, 5, 6)
+                fullPreviews[imgPath] = byteArrayOf(9, 8, 7)
+            }
+            val vm = FileRecoveryViewModel("dev-1", store, gateway)
+
+            vm.onAction(FileRecoveryAction.SetMode(RecoveryMode.ADVANCED))
+            advanceUntilIdle()
+
+            vm.onThumbnailRequested(imgPath)
+            vm.onThumbnailRequested(vidPath)
+            vm.onThumbnailRequested(docPath)
+            vm.onThumbnailRequested(dirPath)
+            advanceUntilIdle()
+
+            val entries = vm.uiState.value.explorerEntries.associateBy { it.entry.remotePath }
+            assertEquals(
+                listOf(1.toByte(), 2.toByte(), 3.toByte()),
+                entries[imgPath]?.thumbnail?.bytes?.toList()
+            )
+            assertEquals(
+                listOf(4.toByte(), 5.toByte(), 6.toByte()),
+                entries[vidPath]?.thumbnail?.bytes?.toList()
+            )
+            assertNull(entries[docPath]?.thumbnail)
+            assertNull(entries[dirPath]?.thumbnail)
+
+            val imgItem = entries.getValue(imgPath).mediaItemOrNull()!!
+            vm.onAction(FileRecoveryAction.OpenLightbox(imgItem))
+            runCurrent()
+            assertEquals(
+                listOf(1.toByte(), 2.toByte(), 3.toByte()),
+                vm.uiState.value.lightbox?.fallbackThumbnail?.bytes?.toList()
+            )
+            advanceUntilIdle()
+            assertEquals(
+                listOf(9.toByte(), 8.toByte(), 7.toByte()),
+                vm.uiState.value.lightbox?.previewBytes?.bytes?.toList()
+            )
+            assertFalse(vm.uiState.value.lightbox?.isLoading ?: true)
+        }
+}
+
 private fun folderNames(vm: FileRecoveryViewModel): List<String> =
     vm.uiState.value.mediaFolders.map { it.summary.name }
 
@@ -775,6 +863,8 @@ private class FakeFileRecoveryGateway : FileRecoveryGateway {
     val pulledPaths = ArrayList<String>()
     val deletedPartials = ArrayList<String>()
     var savedDestination: Pair<String, String>? = null
+    var savedSortPreference: Pair<RecoverySortField, Boolean>? = null
+    var savedExplorerViewMode: RecoveryViewMode? = null
     var scanFailure: Throwable? = null
     var beforePull: suspend (RecoverableFileItem, (Long, Long) -> Unit) -> Unit = { _, _ -> }
     var beforeMeasureDir: suspend (String) -> Unit = {}
@@ -838,6 +928,18 @@ private class FakeFileRecoveryGateway : FileRecoveryGateway {
 
     override fun saveDestination(treeUri: String, displayName: String) {
         savedDestination = treeUri to displayName
+    }
+
+    override fun loadSavedSortPreference(): Pair<RecoverySortField, Boolean>? = savedSortPreference
+
+    override fun saveSortPreference(field: RecoverySortField, ascending: Boolean) {
+        savedSortPreference = field to ascending
+    }
+
+    override fun loadSavedExplorerViewMode(): RecoveryViewMode? = savedExplorerViewMode
+
+    override fun saveExplorerViewMode(mode: RecoveryViewMode) {
+        savedExplorerViewMode = mode
     }
 
     override suspend fun deletePartialFile(item: RecoverableFileItem, destinationTreeUri: String) {

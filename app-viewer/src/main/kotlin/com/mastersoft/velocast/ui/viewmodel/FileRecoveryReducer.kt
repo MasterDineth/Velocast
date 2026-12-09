@@ -204,7 +204,18 @@ internal object RecoveryMediaReducer {
                     item
                 }
             }
-            state.copy(mediaFolders = updatedFolders, albumItems = updatedAlbum)
+            val updatedExplorer = state.explorerEntries.map { row ->
+                if (row.entry.remotePath == remotePath) {
+                    row.copy(thumbnail = wrapped)
+                } else {
+                    row
+                }
+            }
+            state.copy(
+                mediaFolders = updatedFolders,
+                albumItems = updatedAlbum,
+                explorerEntries = updatedExplorer
+            )
         }
     }
 }
@@ -415,6 +426,16 @@ private fun dispatchSheetOrSortAction(
 
         is FileRecoveryAction.SetViewMode ->
             mutableState.update { it.copy(viewMode = action.mode) }
+
+        FileRecoveryAction.ToggleExplorerViewMode ->
+            mutableState.update {
+                val nextMode = if (it.explorerViewMode == RecoveryViewMode.LIST) {
+                    RecoveryViewMode.GRID
+                } else {
+                    RecoveryViewMode.LIST
+                }
+                it.copy(explorerViewMode = nextMode)
+            }
 
         is FileRecoveryAction.SetSortField ->
             mutableState.update { RecoverySorter.recomputeAll(it.copy(sortField = action.field)) }

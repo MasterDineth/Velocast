@@ -1,6 +1,5 @@
 package com.mastersoft.velocast.designsystem.components
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -44,9 +43,6 @@ private val DeviceIconContainerRadius = 16.dp
 private val DeviceIconSize = 24.dp
 private val OverflowVisualSize = 40.dp
 private val StatusRowRadius = 16.dp
-private val CardElevation = 1.dp
-private val CardBorderWidth = 1.dp
-private const val CARD_BORDER_ALPHA = 0.6f
 
 /**
  * Saved old-phone summary card with status chip, one primary action button, and an overflow menu
@@ -76,12 +72,7 @@ fun DeviceCard(
             .fillMaxWidth()
             .semantics { stateDescription = cardStateDescription },
         shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        border = BorderStroke(
-            width = CardBorderWidth,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = CARD_BORDER_ALPHA)
-        ),
-        shadowElevation = CardElevation
+        color = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Column(
             modifier = Modifier.padding(Spacing.md),
@@ -116,6 +107,8 @@ fun DeviceCard(
             ) {
                 Text(
                     text = primaryActionLabel,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -129,7 +122,7 @@ private fun DeviceStatusRow(lastSeenText: String, status: DeviceStatus) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(StatusRowRadius),
-        color = MaterialTheme.colorScheme.surfaceContainerLow
+        color = MaterialTheme.colorScheme.surfaceContainer
     ) {
         Row(
             modifier = Modifier
@@ -248,7 +241,7 @@ private fun DeviceOverflowMenu(
             Surface(
                 modifier = Modifier.size(OverflowVisualSize),
                 shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 contentColor = MaterialTheme.colorScheme.onSurfaceVariant
             ) {
                 Box(contentAlignment = Alignment.Center) {

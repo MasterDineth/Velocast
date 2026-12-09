@@ -436,7 +436,7 @@
     <!-- Quality option: Balanced. -->
     <string name="settings_quality_balanced_label">Balanced</string>
     <!-- Quality option supporting text for Balanced. -->
-    <string name="settings_quality_balanced_desc">75%% scale at 6 Mbps for steadier Wi-Fi.</string>
+    <string name="settings_quality_balanced_desc" formatted="false">75% scale at 6 Mbps for steadier Wi-Fi.</string>
     <!-- Quality option: Max. -->
     <string name="settings_quality_max_label">Max</string>
     <!-- Quality option supporting text for Max. -->
@@ -783,13 +783,13 @@
     <!-- Contacts backup bento card title. -->
     <string name="file_recovery_backup_contacts_title">Contacts</string>
     <!-- Contacts backup bento card default subtitle. -->
-    <string name="file_recovery_backup_contacts_sub">Export .vcf file</string>
+    <string name="file_recovery_backup_contacts_sub">Export .vcf</string>
     <!-- Contacts backup bento card completed subtitle; %1$d entries exported. -->
     <string name="file_recovery_backup_contacts_done">Saved %1$d contacts (.vcf)</string>
     <!-- SMS & Call Logs backup bento card title. -->
     <string name="file_recovery_backup_sms_title">SMS &amp; Calls</string>
     <!-- SMS & Call Logs backup bento card default subtitle. -->
-    <string name="file_recovery_backup_sms_sub">Backup messages &amp; logs</string>
+    <string name="file_recovery_backup_sms_sub">Messages &amp; logs</string>
     <!-- SMS & Call Logs backup bento card completed subtitle; %1$d SMS, %2$d calls. -->
     <string name="file_recovery_backup_sms_done">Saved %1$d SMS · %2$d calls</string>
     <!-- Device backup running subtitle. -->
@@ -814,9 +814,9 @@
     <string name="file_recovery_explorer_size_unavailable">Folder · Size unavailable</string>
     <!-- Explorer directory subtitle with item count and size; %1$s count, %2$s size. -->
     <string name="file_recovery_explorer_dir_meta_items">%1$s items · %2$s</string>
-    <!-- Explorer directory subtitle with item count, size, and date. -->
-    <string name="file_recovery_explorer_dir_meta_items_date">%1$s items · %2$s · %3$s</string>
-    <!-- Explorer file/dir subtitle with size and date. -->
+    <!-- Explorer directory subtitle with date, item count, and size. -->
+    <string name="file_recovery_explorer_dir_meta_items_date">%1$s · %2$s items · %3$s</string>
+    <!-- Explorer file/dir subtitle with date and size. -->
     <string name="file_recovery_explorer_dir_meta_date">%1$s · %2$s</string>
     <!-- Explorer empty directory message. -->
     <string name="file_recovery_explorer_empty">This folder is empty.</string>

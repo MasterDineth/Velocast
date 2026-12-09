@@ -4,28 +4,46 @@ import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mastersoft.velocast.R
 import com.mastersoft.velocast.designsystem.components.EmptyState
 import com.mastersoft.velocast.designsystem.theme.Spacing
+import com.mastersoft.velocast.designsystem.theme.rememberVeloCastHaptics
 import com.mastersoft.velocast.ui.components.ViewerErrorPanel
 import com.mastersoft.velocast.ui.error.ErrorFixAction
+import com.mastersoft.velocast.ui.navigation.LocalViewerBottomOverlayPadding
 import com.mastersoft.velocast.ui.navigation.PairingOption
 import com.mastersoft.velocast.ui.viewmodel.AndroidSafRecoveryDestinationFactory
 import com.mastersoft.velocast.ui.viewmodel.FileRecoveryAction
@@ -33,7 +51,12 @@ import com.mastersoft.velocast.ui.viewmodel.FileRecoveryEvent
 import com.mastersoft.velocast.ui.viewmodel.FileRecoveryUiState
 import com.mastersoft.velocast.ui.viewmodel.FileRecoveryViewModel
 import com.mastersoft.velocast.ui.viewmodel.RecoveryMode
+import com.mastersoft.velocast.ui.viewmodel.RecoveryViewMode
+import com.mastersoft.velocast.ui.viewmodel.ThumbnailBytes
 import com.mastersoft.velocast.ui.viewmodel.explorerParentPath
+
+private const val SCROLL_TOP_TOLERANCE_PX = 8
+private const val SCROLL_HIDE_THRESHOLD_PX = 12
 
 /** Stateful File & Photo Recovery destination wired to [FileRecoveryViewModel] and SAF (`S18A`). */
 @Composable
@@ -96,13 +119,34 @@ fun FileRecoveryContent(
     onThumbnailRequested: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val mediaGridState = rememberLazyGridState()
+    val mediaListState = rememberLazyListState()
+    val advancedListState = rememberLazyListState()
+    val advancedGridState = rememberLazyGridState()
+    val modeSwitchVisible = rememberModeSwitchVisible(
+        mode = state.mode,
+        viewMode = state.viewMode,
+        explorerViewMode = state.explorerViewMode,
+        hasLoadedMedia = state.hasLoadedMedia,
+        isAlbumOpen = state.openAlbumPath != null,
+        mediaGridState = mediaGridState,
+        mediaListState = mediaListState,
+        advancedListState = advancedListState,
+        advancedGridState = advancedGridState
+    )
+    val bottomOverlayPadding = LocalViewerBottomOverlayPadding.current
+    val haptics = rememberVeloCastHaptics()
+    LaunchedEffect(state.error) {
+        if (state.error != null) haptics.reject()
+    }
     Box(modifier = modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
             if (state.openAlbumPath == null) {
                 RecoveryTopHeader(state = state, onAction = onAction)
                 RecoveryModeSwitch(
                     mode = state.mode,
-                    onSelectMode = { onAction(FileRecoveryAction.SetMode(it)) }
+                    onSelectMode = { onAction(FileRecoveryAction.SetMode(it)) },
+                    visible = modeSwitchVisible
                 )
             }
             RecoveryStatusBanner(state = state, onAction = onAction)
@@ -110,26 +154,127 @@ fun FileRecoveryContent(
                 state = state,
                 onAction = onAction,
                 onThumbnailRequested = onThumbnailRequested,
+                mediaGridState = mediaGridState,
+                mediaListState = mediaListState,
+                advancedListState = advancedListState,
+                advancedGridState = advancedGridState,
                 modifier = Modifier.weight(1f).fillMaxWidth()
             )
         }
         RecoveryFloatingDock(
             state = state,
             onAction = onAction,
-            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(Spacing.md)
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .padding(
+                    start = Spacing.md,
+                    top = Spacing.md,
+                    end = Spacing.md,
+                    bottom = Spacing.md + bottomOverlayPadding
+                )
         )
-        state.lightbox?.let { lightbox ->
-            val isSelected = state.albumItems.any {
-                it.item.remotePath == lightbox.item.remotePath && it.isSelected
-            }
-            GalleryLightboxOverlay(
-                lightbox = lightbox,
-                isSelected = isSelected,
-                onAction = onAction
-            )
-        }
+        RecoveryLightboxSlot(state = state, onAction = onAction)
     }
     FileRecoveryModalSheets(state = state, onAction = onAction)
+}
+
+@Composable
+private fun RecoveryLightboxSlot(
+    state: FileRecoveryUiState,
+    onAction: (FileRecoveryAction) -> Unit
+) {
+    state.lightbox?.let { lightbox ->
+        val isSelected = state.albumItems.any {
+            it.item.remotePath == lightbox.item.remotePath && it.isSelected
+        }
+        GalleryLightboxOverlay(
+            lightbox = lightbox,
+            isSelected = isSelected,
+            onAction = onAction
+        )
+    }
+}
+
+@Composable
+private fun rememberModeSwitchVisible(
+    mode: RecoveryMode,
+    viewMode: RecoveryViewMode,
+    explorerViewMode: RecoveryViewMode,
+    hasLoadedMedia: Boolean,
+    isAlbumOpen: Boolean,
+    mediaGridState: LazyGridState,
+    mediaListState: LazyListState,
+    advancedListState: LazyListState,
+    advancedGridState: LazyGridState
+): Boolean {
+    var visible by remember(mode, viewMode, explorerViewMode, isAlbumOpen) { mutableStateOf(true) }
+    LaunchedEffect(mode, viewMode, explorerViewMode, hasLoadedMedia, isAlbumOpen) {
+        if (isAlbumOpen) {
+            visible = true
+            return@LaunchedEffect
+        }
+        var anchorIndex = 0
+        var anchorOffset = 0
+        snapshotFlow {
+            readActiveScrollPosition(
+                mode = mode,
+                viewMode = viewMode,
+                explorerViewMode = explorerViewMode,
+                hasLoadedMedia = hasLoadedMedia,
+                mediaGridState = mediaGridState,
+                mediaListState = mediaListState,
+                advancedListState = advancedListState,
+                advancedGridState = advancedGridState
+            )
+        }.collect { (index, offset) ->
+            if (index == 0 && offset <= SCROLL_TOP_TOLERANCE_PX) {
+                visible = true
+                anchorIndex = index
+                anchorOffset = offset
+            } else {
+                val movedDown = index > anchorIndex ||
+                    (index == anchorIndex && offset - anchorOffset > SCROLL_HIDE_THRESHOLD_PX)
+                val movedUp = index < anchorIndex ||
+                    (index == anchorIndex && anchorOffset - offset > SCROLL_HIDE_THRESHOLD_PX)
+                if (movedDown) {
+                    visible = false
+                    anchorIndex = index
+                    anchorOffset = offset
+                } else if (movedUp) {
+                    visible = true
+                    anchorIndex = index
+                    anchorOffset = offset
+                }
+            }
+        }
+    }
+    return visible
+}
+
+private fun readActiveScrollPosition(
+    mode: RecoveryMode,
+    viewMode: RecoveryViewMode,
+    explorerViewMode: RecoveryViewMode,
+    hasLoadedMedia: Boolean,
+    mediaGridState: LazyGridState,
+    mediaListState: LazyListState,
+    advancedListState: LazyListState,
+    advancedGridState: LazyGridState
+): Pair<Int, Int> = when {
+    mode == RecoveryMode.ADVANCED && explorerViewMode == RecoveryViewMode.GRID ->
+        advancedGridState.firstVisibleItemIndex to advancedGridState.firstVisibleItemScrollOffset
+
+    mode == RecoveryMode.ADVANCED ->
+        advancedListState.firstVisibleItemIndex to advancedListState.firstVisibleItemScrollOffset
+
+    hasLoadedMedia && viewMode == RecoveryViewMode.GRID ->
+        mediaGridState.firstVisibleItemIndex to mediaGridState.firstVisibleItemScrollOffset
+
+    hasLoadedMedia ->
+        mediaListState.firstVisibleItemIndex to mediaListState.firstVisibleItemScrollOffset
+
+    else -> 0 to 0
 }
 
 @Composable
@@ -137,13 +282,23 @@ private fun RecoveryBodySwitch(
     state: FileRecoveryUiState,
     onAction: (FileRecoveryAction) -> Unit,
     onThumbnailRequested: (String) -> Unit,
+    mediaGridState: LazyGridState,
+    mediaListState: LazyListState,
+    advancedListState: LazyListState,
+    advancedGridState: LazyGridState,
     modifier: Modifier = Modifier
 ) {
     Box(modifier = modifier) {
         when {
             state.isBusyScanning -> Box(modifier = Modifier.fillMaxSize())
 
-            state.mode == RecoveryMode.MEDIA -> MediaModeBody(state, onAction, onThumbnailRequested)
+            state.mode == RecoveryMode.MEDIA -> MediaModeBody(
+                state = state,
+                onAction = onAction,
+                onThumbnailRequested = onThumbnailRequested,
+                mediaGridState = mediaGridState,
+                mediaListState = mediaListState
+            )
 
             state.pairedDevices.isEmpty() && state.deviceId.isBlank() -> CenteredEmptyNotice(
                 message = stringResource(R.string.file_recovery_no_devices_empty),
@@ -151,7 +306,13 @@ private fun RecoveryBodySwitch(
                 onAction = { onAction(FileRecoveryAction.ErrorFix(ErrorFixAction.OpenAddDevice)) }
             )
 
-            else -> RecoveryAdvancedContent(state = state, onAction = onAction)
+            else -> RecoveryAdvancedContent(
+                state = state,
+                onAction = onAction,
+                onThumbnailRequested = onThumbnailRequested,
+                listState = advancedListState,
+                gridState = advancedGridState
+            )
         }
     }
 }
@@ -160,7 +321,9 @@ private fun RecoveryBodySwitch(
 private fun MediaModeBody(
     state: FileRecoveryUiState,
     onAction: (FileRecoveryAction) -> Unit,
-    onThumbnailRequested: (String) -> Unit
+    onThumbnailRequested: (String) -> Unit,
+    mediaGridState: LazyGridState,
+    mediaListState: LazyListState
 ) {
     when {
         state.openAlbumPath != null -> RecoveryAlbumDrilldownContent(
@@ -180,7 +343,9 @@ private fun MediaModeBody(
         else -> RecoveryMediaAlbumsContent(
             state = state,
             onAction = onAction,
-            onThumbnailRequested = onThumbnailRequested
+            onThumbnailRequested = onThumbnailRequested,
+            gridState = mediaGridState,
+            listState = mediaListState
         )
     }
 }
@@ -248,6 +413,44 @@ private fun RecoveryStatusBanner(
                     onAction(FileRecoveryAction.ErrorFix(ErrorFixAction.CopyDiagnostics))
                 }
             )
+        }
+    }
+}
+
+@Composable
+internal fun ExplorerEntryLeadingVisual(
+    isDirectory: Boolean,
+    thumbnail: ThumbnailBytes?,
+    thumbSize: androidx.compose.ui.unit.Dp,
+    iconSize: androidx.compose.ui.unit.Dp
+) {
+    val thumbBitmap = if (!isDirectory) rememberDecodedBitmap(thumbnail) else null
+    if (thumbBitmap != null) {
+        Image(
+            bitmap = thumbBitmap,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.size(thumbSize).clip(MaterialTheme.shapes.small)
+        )
+    } else {
+        Surface(
+            shape = MaterialTheme.shapes.medium,
+            color = if (isDirectory) {
+                MaterialTheme.colorScheme.primaryContainer
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerHigh
+            },
+            contentColor = if (isDirectory) {
+                MaterialTheme.colorScheme.onPrimaryContainer
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            modifier = Modifier.size(thumbSize)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                val iconRes = if (isDirectory) R.drawable.ic_folder else R.drawable.ic_file
+                Icon(painterResource(iconRes), null, Modifier.size(iconSize))
+            }
         }
     }
 }

@@ -1,6 +1,5 @@
 package com.mastersoft.velocast.ui.screens
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -21,7 +20,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.font.FontWeight
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mastersoft.velocast.R
 import com.mastersoft.velocast.designsystem.components.ProgressStepItem
@@ -33,9 +32,6 @@ import com.mastersoft.velocast.ui.navigation.PairingOption
 import com.mastersoft.velocast.ui.viewmodel.ConnectingEvent
 import com.mastersoft.velocast.ui.viewmodel.ConnectingUiState
 import com.mastersoft.velocast.ui.viewmodel.ConnectingViewModel
-
-private val CardBorderWidth = 1.dp
-private const val CARD_BORDER_ALPHA = 0.6f
 
 /** Stateful Connecting destination driven by [ConnectingViewModel] (`S13B`). */
 @Composable
@@ -106,7 +102,8 @@ fun ConnectingContent(
     ) {
         Text(
             text = stringResource(R.string.connecting_title, displayName),
-            style = MaterialTheme.typography.headlineMedium
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.SemiBold
         )
         ConnectingStepsCard(progressSteps = progressSteps)
         state.activeError?.let { model ->
@@ -140,12 +137,7 @@ private fun ConnectingStepsCard(progressSteps: List<ProgressStepItem>) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        border = BorderStroke(
-            width = CardBorderWidth,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = CARD_BORDER_ALPHA)
-        ),
-        shadowElevation = Spacing.xxs
+        color = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         ProgressSteps(
             steps = progressSteps,

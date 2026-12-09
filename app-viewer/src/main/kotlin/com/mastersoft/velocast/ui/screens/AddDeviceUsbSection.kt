@@ -1,6 +1,5 @@
 package com.mastersoft.velocast.ui.screens
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,17 +23,17 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.mastersoft.velocast.R
 import com.mastersoft.velocast.designsystem.components.DeviceStatus
 import com.mastersoft.velocast.designsystem.components.StatusChip
 import com.mastersoft.velocast.designsystem.theme.Spacing
+import com.mastersoft.velocast.designsystem.theme.rememberVeloCastHaptics
 import com.mastersoft.velocast.launcher.adb.AdbUsbAuthStage
 import com.mastersoft.velocast.launcher.adb.AdbUsbState
 
-private val CardBorderWidth = 1.dp
 private val ProgressTrackHeight = 8.dp
-private const val CARD_BORDER_ALPHA = 0.6f
 private const val USB_ILLUSTRATION_ASPECT_RATIO = 16f / 9f
 
 @Composable
@@ -45,12 +44,7 @@ internal fun AddDeviceExpressiveCard(
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        border = BorderStroke(
-            width = CardBorderWidth,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = CARD_BORDER_ALPHA)
-        ),
-        shadowElevation = Spacing.xxs,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
         content = content
     )
 }
@@ -100,7 +94,7 @@ private fun UsbCableIllustration() {
             .clip(MaterialTheme.shapes.large)
             .clearAndSetSemantics {},
         shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerLow
+        color = MaterialTheme.colorScheme.surfaceContainer
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             Image(
@@ -124,7 +118,8 @@ private fun UsbDisconnectedContent(usbState: AdbUsbState.Disconnected) {
     }
     Text(
         text = stringResource(messageRes),
-        style = MaterialTheme.typography.titleMedium
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.SemiBold
     )
 }
 
@@ -142,10 +137,15 @@ private fun UsbCableDetectedContent(
     UsbCableIllustration()
     Text(
         text = stringResource(R.string.add_device_usb_cable_detected, label),
-        style = MaterialTheme.typography.titleMedium
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.SemiBold
     )
+    val haptics = rememberVeloCastHaptics()
     Button(
-        onClick = if (usbState.permissionGranted) onConnectUsb else onRequestPermission,
+        onClick = {
+            haptics.confirm()
+            if (usbState.permissionGranted) onConnectUsb() else onRequestPermission()
+        },
         enabled = !isBusy,
         shape = CircleShape,
         modifier = Modifier
@@ -182,7 +182,8 @@ private fun UsbAuthorisingContent(usbState: AdbUsbState.Authorising) {
     }
     Text(
         text = stringResource(messageRes),
-        style = MaterialTheme.typography.titleMedium
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.SemiBold
     )
 }
 
@@ -198,10 +199,15 @@ private fun UsbReadyContent(
     StatusChip(status = DeviceStatus.Ready)
     Text(
         text = stringResource(R.string.add_device_usb_ready, label),
-        style = MaterialTheme.typography.titleMedium
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.SemiBold
     )
+    val haptics = rememberVeloCastHaptics()
     Button(
-        onClick = onConnectUsb,
+        onClick = {
+            haptics.confirm()
+            onConnectUsb()
+        },
         enabled = !isBusy,
         shape = CircleShape,
         modifier = Modifier

@@ -30,7 +30,9 @@ import androidx.compose.ui.unit.dp
 import com.mastersoft.velocast.R
 import com.mastersoft.velocast.client.LaunchMethod
 import com.mastersoft.velocast.designsystem.theme.Spacing
+import com.mastersoft.velocast.designsystem.theme.rememberVeloCastHaptics
 import com.mastersoft.velocast.ui.error.ErrorFixAction
+import com.mastersoft.velocast.ui.navigation.LocalViewerBottomOverlayPadding
 import com.mastersoft.velocast.ui.viewmodel.FileRecoveryAction
 import com.mastersoft.velocast.ui.viewmodel.FileRecoveryUiState
 
@@ -42,13 +44,22 @@ private val SetupStepRadius = 20.dp
 @Composable
 internal fun RecoverySetupCard(state: FileRecoveryUiState, onAction: (FileRecoveryAction) -> Unit) {
     val hasDevice = state.deviceId.isNotBlank()
+    val bottomOverlayPadding = LocalViewerBottomOverlayPadding.current
     Box(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(Spacing.md),
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(
+                start = Spacing.md,
+                top = Spacing.md,
+                end = Spacing.md,
+                bottom = Spacing.md + bottomOverlayPadding
+            ),
         contentAlignment = Alignment.Center
     ) {
         Surface(
             shape = MaterialTheme.shapes.extraLarge,
-            color = MaterialTheme.colorScheme.surfaceContainerLowest,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
@@ -57,8 +68,12 @@ internal fun RecoverySetupCard(state: FileRecoveryUiState, onAction: (FileRecove
             ) {
                 SetupCardIntro()
                 SetupCardSteps(state = state, hasDevice = hasDevice, onAction = onAction)
+                val haptics = rememberVeloCastHaptics()
                 Button(
-                    onClick = { onAction(FileRecoveryAction.LoadFiles) },
+                    onClick = {
+                        haptics.confirm()
+                        onAction(FileRecoveryAction.LoadFiles)
+                    },
                     enabled = hasDevice,
                     shape = CircleShape,
                     modifier = Modifier.fillMaxWidth().defaultMinSize(
@@ -96,7 +111,7 @@ private fun SetupCardIntro() {
         Text(
             text = stringResource(R.string.file_recovery_setup_title),
             style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.ExtraBold
+            fontWeight = FontWeight.SemiBold
         )
         Text(
             text = stringResource(R.string.file_recovery_setup_subtitle),
@@ -203,7 +218,7 @@ private fun SetupStepRow(
     }
     Surface(
         shape = RoundedCornerShape(SetupStepRadius),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(

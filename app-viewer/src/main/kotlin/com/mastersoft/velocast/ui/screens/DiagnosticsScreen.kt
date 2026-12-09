@@ -9,10 +9,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -23,6 +23,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mastersoft.velocast.R
@@ -106,7 +107,11 @@ fun DiagnosticsContent(
         )
         LatencyStatsCard(stats = state.latencyStats)
         CapabilityReportCard(capabilities = state.capabilities)
-        ElevatedCard(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.extraLarge,
+            color = MaterialTheme.colorScheme.surfaceContainerLow
+        ) {
             ToggleRow(
                 title = stringResource(R.string.diagnostics_redact_ip_title),
                 supportingText = stringResource(R.string.diagnostics_redact_ip_subtitle),
@@ -117,6 +122,7 @@ fun DiagnosticsContent(
         Text(
             text = stringResource(R.string.diagnostics_timeline_title),
             style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
             modifier = Modifier.semantics { heading() }
         )
         DiagnosticsLog(
@@ -133,7 +139,11 @@ private fun LastErrorCard(
     onErrorFix: (ErrorFixAction) -> Unit,
     onCopyDiagnostics: () -> Unit
 ) {
-    ElevatedCard(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.surfaceContainerLow
+    ) {
         Column(
             modifier = Modifier.padding(Spacing.md),
             verticalArrangement = Arrangement.spacedBy(Spacing.sm)
@@ -141,6 +151,7 @@ private fun LastErrorCard(
             Text(
                 text = stringResource(R.string.diagnostics_last_error_title),
                 style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.semantics { heading() }
             )
             if (state.lastError == null) {
@@ -168,7 +179,11 @@ private fun LatencyStatsCard(stats: LatencyStatsUi) {
     } else {
         dash
     }
-    ElevatedCard(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.surfaceContainerLow
+    ) {
         Column(
             modifier = Modifier.padding(Spacing.md),
             verticalArrangement = Arrangement.spacedBy(Spacing.xs)
@@ -176,6 +191,7 @@ private fun LatencyStatsCard(stats: LatencyStatsUi) {
             Text(
                 text = stringResource(R.string.diagnostics_latency_title),
                 style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.semantics { heading() }
             )
             StatRow(
@@ -234,7 +250,11 @@ private fun StatRow(label: String, value: String) {
 
 @Composable
 private fun CapabilityReportCard(capabilities: List<CapabilityReportRowUi>) {
-    ElevatedCard(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.surfaceContainerLow
+    ) {
         Column(
             modifier = Modifier.padding(Spacing.md),
             verticalArrangement = Arrangement.spacedBy(Spacing.xs)
@@ -242,6 +262,7 @@ private fun CapabilityReportCard(capabilities: List<CapabilityReportRowUi>) {
             Text(
                 text = stringResource(R.string.diagnostics_capabilities_title),
                 style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.semantics { heading() }
             )
             if (capabilities.isEmpty()) {

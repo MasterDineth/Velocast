@@ -1,7 +1,17 @@
 package com.mastersoft.velocast.ui.screens
 
 import android.graphics.BitmapFactory
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -17,11 +27,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -30,6 +44,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,6 +52,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -53,6 +69,9 @@ import com.mastersoft.velocast.R
 import com.mastersoft.velocast.designsystem.theme.Spacing
 import com.mastersoft.velocast.designsystem.theme.VeloCastIcons
 import com.mastersoft.velocast.designsystem.theme.VeloCastTheme
+import com.mastersoft.velocast.designsystem.theme.rememberVeloCastHaptics
+import com.mastersoft.velocast.designsystem.theme.scrollBoundaryHaptics
+import com.mastersoft.velocast.ui.navigation.LocalViewerBottomOverlayPadding
 import com.mastersoft.velocast.ui.viewmodel.FileItemTransferStatus
 import com.mastersoft.velocast.ui.viewmodel.FileRecoveryAction
 import com.mastersoft.velocast.ui.viewmodel.FileRecoveryUiState
@@ -67,13 +86,12 @@ import java.text.NumberFormat
 private const val ALBUM_GRID_COLUMNS = 2
 private const val ALBUM_COVER_RATIO = 4f / 3f
 private const val UNSELECTED_BADGE_ALPHA = 0.35f
-private const val CARD_BORDER_ALPHA = 0.6f
+private const val SELECTED_CARD_SCALE = 0.98f
 private const val TONE_BUCKET_COUNT = 4
 
 private val AlbumCardRadius = 20.dp
 private val AlbumListRadius = 20.dp
 private val AlbumCoverRadius = 16.dp
-private val CardBorderWidth = 1.dp
 private val AlbumListThumbSize = 56.dp
 private val CheckBadgeSize = 24.dp
 private val CheckGlyphSize = 14.dp
@@ -87,12 +105,14 @@ internal fun RecoveryMediaAlbumsContent(
     state: FileRecoveryUiState,
     onAction: (FileRecoveryAction) -> Unit,
     onThumbnailRequested: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    gridState: LazyGridState = rememberLazyGridState(),
+    listState: LazyListState = rememberLazyListState()
 ) {
     if (state.viewMode == RecoveryViewMode.GRID) {
-        AlbumsGridView(state, onAction, onThumbnailRequested, modifier)
+        AlbumsGridView(state, onAction, onThumbnailRequested, gridState, modifier)
     } else {
-        AlbumsListView(state, onAction, onThumbnailRequested, modifier)
+        AlbumsListView(state, onAction, onThumbnailRequested, listState, modifier)
     }
 }
 
@@ -101,17 +121,21 @@ private fun AlbumsGridView(
     state: FileRecoveryUiState,
     onAction: (FileRecoveryAction) -> Unit,
     onThumbnailRequested: (String) -> Unit,
+    gridState: LazyGridState,
     modifier: Modifier = Modifier
 ) {
     val allSelected = state.mediaFolders.isNotEmpty() && state.mediaFolders.all { it.isSelected }
+    val bottomOverlayPadding = LocalViewerBottomOverlayPadding.current
+    val haptics = rememberVeloCastHaptics()
     LazyVerticalGrid(
+        state = gridState,
         columns = GridCells.Fixed(ALBUM_GRID_COLUMNS),
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize().scrollBoundaryHaptics(haptics),
         contentPadding = PaddingValues(
             start = Spacing.md,
             end = Spacing.md,
             top = Spacing.xs,
-            bottom = BottomDockClearance
+            bottom = BottomDockClearance + bottomOverlayPadding
         ),
         horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
         verticalArrangement = Arrangement.spacedBy(Spacing.sm)
@@ -144,11 +168,13 @@ private fun AlbumsGridView(
             LaunchedEffect(folder.summary.coverItem.remotePath) {
                 onThumbnailRequested(folder.summary.coverItem.remotePath)
             }
+            val haptics = rememberVeloCastHaptics()
             AlbumGridCard(
                 folder = folder,
                 toneIndex = index,
                 onOpenAlbum = { onAction(FileRecoveryAction.OpenAlbum(folder.summary.remotePath)) },
                 onToggleSelect = {
+                    haptics.tick()
                     onAction(FileRecoveryAction.ToggleFolderSelection(folder.summary.remotePath))
                 }
             )
@@ -161,16 +187,20 @@ private fun AlbumsListView(
     state: FileRecoveryUiState,
     onAction: (FileRecoveryAction) -> Unit,
     onThumbnailRequested: (String) -> Unit,
+    listState: LazyListState,
     modifier: Modifier = Modifier
 ) {
     val allSelected = state.mediaFolders.isNotEmpty() && state.mediaFolders.all { it.isSelected }
+    val bottomOverlayPadding = LocalViewerBottomOverlayPadding.current
+    val haptics = rememberVeloCastHaptics()
     LazyColumn(
-        modifier = modifier.fillMaxSize(),
+        state = listState,
+        modifier = modifier.fillMaxSize().scrollBoundaryHaptics(haptics),
         contentPadding = PaddingValues(
             start = Spacing.md,
             end = Spacing.md,
             top = Spacing.xs,
-            bottom = BottomDockClearance
+            bottom = BottomDockClearance + bottomOverlayPadding
         ),
         verticalArrangement = Arrangement.spacedBy(Spacing.xs)
     ) {
@@ -204,11 +234,13 @@ private fun AlbumsListView(
             LaunchedEffect(folder.summary.coverItem.remotePath) {
                 onThumbnailRequested(folder.summary.coverItem.remotePath)
             }
+            val haptics = rememberVeloCastHaptics()
             AlbumListRow(
                 folder = folder,
                 toneIndex = index,
                 onOpenAlbum = { onAction(FileRecoveryAction.OpenAlbum(folder.summary.remotePath)) },
                 onToggleSelect = {
+                    haptics.tick()
                     onAction(FileRecoveryAction.ToggleFolderSelection(folder.summary.remotePath))
                 }
             )
@@ -223,18 +255,23 @@ private fun AlbumGridCard(
     onOpenAlbum: () -> Unit,
     onToggleSelect: () -> Unit
 ) {
-    val (bgColor, fgColor) = resolveHarmonizedTone(folder.isSelected, toneIndex)
+    val (targetBg, targetFg) = resolveHarmonizedTone(folder.isSelected, toneIndex)
+    val reduceMotion = VeloCastTheme.motion.reduceMotion
+    val animSpec = if (reduceMotion) snap<Color>() else tween(VeloCastTheme.motion.shortDurationMs)
+    val bgColor by animateColorAsState(targetBg, animSpec, label = "albumCardBg")
+    val fgColor by animateColorAsState(targetFg, animSpec, label = "albumCardFg")
+    val scale by animateFloatAsState(
+        targetValue = if (folder.isSelected) SELECTED_CARD_SCALE else 1f,
+        animationSpec = if (reduceMotion) snap() else tween(VeloCastTheme.motion.shortDurationMs),
+        label = "albumCardScale"
+    )
     Surface(
         shape = RoundedCornerShape(AlbumCardRadius),
         color = bgColor,
         contentColor = fgColor,
-        border = if (folder.isSelected) {
-            null
-        } else {
-            BorderStroke(
-                width = CardBorderWidth,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = CARD_BORDER_ALPHA)
-            )
+        modifier = Modifier.graphicsLayer {
+            scaleX = scale
+            scaleY = scale
         }
     ) {
         Column(
@@ -338,13 +375,10 @@ private fun AlbumListRow(
         formatByteSize(folder.summary.totalBytes),
         folder.summary.remotePath.removePrefix("/sdcard/")
     )
-    val borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = CARD_BORDER_ALPHA)
-    val border = if (folder.isSelected) null else BorderStroke(CardBorderWidth, borderColor)
     Surface(
         shape = RoundedCornerShape(AlbumListRadius),
         color = bgColor,
         contentColor = fgColor,
-        border = border,
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
@@ -387,11 +421,18 @@ private fun AlbumListRow(
 
 @Composable
 internal fun SelectionCheckBadge(selected: Boolean, onDarkMedia: Boolean) {
-    val bgColor = when {
+    val reduceMotion = VeloCastTheme.motion.reduceMotion
+    val durationMs = VeloCastTheme.motion.shortDurationMs
+    val targetBg = when {
         selected -> MaterialTheme.colorScheme.primary
         onDarkMedia -> Color.Black.copy(alpha = UNSELECTED_BADGE_ALPHA)
         else -> Color.Transparent
     }
+    val bgColor by animateColorAsState(
+        targetValue = targetBg,
+        animationSpec = if (reduceMotion) snap() else tween(durationMs),
+        label = "checkBadgeBg"
+    )
     val borderMod = when {
         selected -> Modifier
 
@@ -411,7 +452,19 @@ internal fun SelectionCheckBadge(selected: Boolean, onDarkMedia: Boolean) {
             .then(borderMod),
         contentAlignment = Alignment.Center
     ) {
-        if (selected) {
+        AnimatedVisibility(
+            visible = selected,
+            enter = if (reduceMotion) {
+                EnterTransition.None
+            } else {
+                scaleIn(tween(durationMs)) + fadeIn(tween(durationMs))
+            },
+            exit = if (reduceMotion) {
+                ExitTransition.None
+            } else {
+                scaleOut(tween(durationMs)) + fadeOut(tween(durationMs))
+            }
+        ) {
             Icon(
                 painter = painterResource(VeloCastIcons.Check),
                 contentDescription = null,
@@ -529,7 +582,7 @@ internal fun ItemStatusBadge(status: FileItemTransferStatus, modifier: Modifier 
 @Composable
 private fun resolveHarmonizedTone(selected: Boolean, index: Int): Pair<Color, Color> {
     if (!selected) {
-        return MaterialTheme.colorScheme.surfaceContainerLowest to
+        return MaterialTheme.colorScheme.surfaceContainerLow to
             MaterialTheme.colorScheme.onSurface
     }
     return when (index % TONE_BUCKET_COUNT) {

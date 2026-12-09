@@ -136,6 +136,23 @@ class MirrorPreferences(context: Context) {
         get() = prefs.getString("pref_recovery_dest_label", null)
         set(v) = prefs.edit().putString("pref_recovery_dest_label", v).apply()
 
+    var recoveryExplorerViewMode: String?
+        get() = prefs.getString("pref_recovery_explorer_view_mode", null)
+        set(v) = prefs.edit().putString("pref_recovery_explorer_view_mode", v).apply()
+
+    fun readRecoverySortPreference(): Pair<String, Boolean>? {
+        val field = prefs.getString("pref_recovery_sort_field", null) ?: return null
+        val ascending = prefs.getBoolean("pref_recovery_sort_ascending", false)
+        return field to ascending
+    }
+
+    fun saveRecoverySortPreference(fieldName: String, ascending: Boolean) {
+        prefs.edit()
+            .putString("pref_recovery_sort_field", fieldName)
+            .putBoolean("pref_recovery_sort_ascending", ascending)
+            .apply()
+    }
+
     private companion object {
         const val MIN_HUD_OPACITY = 0.2f
         const val MAX_HUD_OPACITY = 1.0f

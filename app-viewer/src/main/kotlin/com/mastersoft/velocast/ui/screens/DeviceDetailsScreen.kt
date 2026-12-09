@@ -14,7 +14,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -27,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mastersoft.velocast.R
 import com.mastersoft.velocast.client.LaunchMethod
@@ -213,9 +213,10 @@ private fun DeviceDetailsDialogs(
 
 @Composable
 private fun DetailsHeaderCard(state: DeviceDetailsUiState, onConnect: () -> Unit) {
-    ElevatedCard(
+    Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Column(
             modifier = Modifier.padding(Spacing.md),
@@ -223,7 +224,8 @@ private fun DetailsHeaderCard(state: DeviceDetailsUiState, onConnect: () -> Unit
         ) {
             Text(
                 text = state.displayName.ifBlank { stringResource(R.string.details_title) },
-                style = MaterialTheme.typography.headlineMedium
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.SemiBold
             )
             Text(
                 text = state.modelName ?: stringResource(R.string.devices_unknown_model),
@@ -259,7 +261,8 @@ private fun OfflineGuidanceBanner() {
         ) {
             Text(
                 text = stringResource(R.string.details_offline_title),
-                style = MaterialTheme.typography.titleMedium
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold
             )
             Text(
                 text = stringResource(R.string.details_offline_body),
@@ -319,9 +322,10 @@ private fun DetailsMetadataCard(state: DeviceDetailsUiState) {
     } ?: stringResource(R.string.details_value_unknown)
     val hostVersionText = state.hostAppVersion ?: stringResource(R.string.details_value_unknown)
 
-    ElevatedCard(
+    Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Column(modifier = Modifier.padding(Spacing.md)) {
             MetadataRow(stringResource(R.string.details_label_method), methodText)

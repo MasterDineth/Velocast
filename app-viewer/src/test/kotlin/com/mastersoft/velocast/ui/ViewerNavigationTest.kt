@@ -2,9 +2,12 @@
 
 package com.mastersoft.velocast.ui
 
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
 import androidx.compose.material3.windowsizeclass.WindowSizeClass
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
@@ -13,6 +16,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.mastersoft.velocast.client.ConnectionLaunchSource
@@ -352,6 +357,69 @@ class ViewerNavigationTest {
     }
 
     @Test
+    fun backPressFromViewerRouteDisconnectsAndReturnsToDevicesRoute() {
+        val store = InMemoryDeviceStore()
+        val device = sampleDevice(id = "dev-back", displayName = "Back Pixel")
+        store.upsert(device)
+        val sessionGateway = FakeViewerSessionGateway()
+        val deps = testDependencies(store = store, sessionGateway = sessionGateway)
+        val compactSize = WindowSizeClass.calculateFromSize(DpSize(412.dp, 915.dp))
+        val secret = SessionSecrets.generate()
+        val auth = HkdfAuthenticator(secret)
+        val endpoint = ServerEndpoint("127.0.0.1", ProtocolV2.DEFAULT_PORT, auth)
+        var backDispatcher: OnBackPressedDispatcher? = null
+
+        try {
+            composeRule.setContent {
+                backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+                VeloCastTheme(reduceMotion = true) {
+                    ViewerNavHost(
+                        windowSizeClass = compactSize,
+                        dependencies = deps,
+                        startDestination = DevicesRoute
+                    )
+                }
+            }
+
+            composeRule.waitForIdle()
+            sessionGateway.mutableCoordinatorState.value = CoordinatorState.Active(
+                device = device,
+                sessionState = SessionState.Connecting(targetId = device.id),
+                launchSource = ConnectionLaunchSource.QUICK_SETTINGS_TILE
+            )
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("Connecting to Back Pixel").assertIsDisplayed()
+
+            sessionGateway.mutableCoordinatorState.value = CoordinatorState.Active(
+                device = device,
+                sessionState = SessionState.Streaming(
+                    endpoint = endpoint,
+                    negotiatedVersion = ProtocolV2.VERSION,
+                    negotiatedFeatures = Features.SECURE_CHANNEL
+                ),
+                launchSource = ConnectionLaunchSource.QUICK_SETTINGS_TILE
+            )
+            composeRule.waitForIdle()
+            composeRule.onNodeWithContentDescription("Toggle mirror controls toolbox")
+                .assertIsDisplayed()
+
+            composeRule.runOnUiThread { backDispatcher?.onBackPressed() }
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithText("Back Pixel").assertIsDisplayed()
+            assertEquals(
+                0,
+                composeRule.onAllNodesWithText("Connecting to Back Pixel")
+                    .fetchSemanticsNodes()
+                    .size
+            )
+        } finally {
+            secret.fill(0)
+            auth.close()
+        }
+    }
+
+    @Test
     fun adbViewerPairingGatewaySavesBareHostWhenPostPairConnectFails() = runTest {
         val store = InMemoryDeviceStore()
         val gateway = AdbViewerPairingGateway(
@@ -383,9 +451,12 @@ class ViewerNavigationTest {
         composeRule.onNodeWithText("Settings").performClick()
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithText("Privacy & licences")
-            .performScrollTo()
-            .performClick()
+        composeRule.onNode(hasScrollAction()).performTouchInput {
+            swipeUp()
+            swipeUp()
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Privacy & licences").performClick()
         composeRule.waitForIdle()
 
         composeRule.onNodeWithText("Privacy guarantees").assertIsDisplayed()

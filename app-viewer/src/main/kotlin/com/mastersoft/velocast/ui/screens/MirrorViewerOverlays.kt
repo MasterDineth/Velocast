@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Button
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -256,9 +255,10 @@ internal fun MirrorReconnectingOverlay(
                 .padding(Spacing.lg),
             contentAlignment = Alignment.Center
         ) {
-            ElevatedCard(
+            Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.large
+                shape = MaterialTheme.shapes.extraLarge,
+                color = MaterialTheme.colorScheme.surfaceContainerLow
             ) {
                 Column(
                     modifier = Modifier.padding(Spacing.lg),
@@ -318,9 +318,10 @@ internal fun MirrorPausedOverlay(onResume: () -> Unit, onDisconnect: () -> Unit)
                 .padding(Spacing.lg),
             contentAlignment = Alignment.Center
         ) {
-            ElevatedCard(
+            Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.large
+                shape = MaterialTheme.shapes.extraLarge,
+                color = MaterialTheme.colorScheme.surfaceContainerLow
             ) {
                 Column(
                     modifier = Modifier.padding(Spacing.lg),

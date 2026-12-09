@@ -1,6 +1,5 @@
 package com.mastersoft.velocast.ui.screens
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,12 +11,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,6 +34,7 @@ import com.mastersoft.velocast.R
 import com.mastersoft.velocast.designsystem.theme.Spacing
 import com.mastersoft.velocast.designsystem.theme.VeloCastIcons
 import com.mastersoft.velocast.designsystem.theme.VeloCastTheme
+import com.mastersoft.velocast.designsystem.theme.rememberVeloCastHaptics
 import com.mastersoft.velocast.ui.components.ViewerErrorPanel
 import com.mastersoft.velocast.ui.error.ErrorFixAction
 import com.mastersoft.velocast.ui.viewmodel.FileRecoveryAction
@@ -52,7 +52,6 @@ private val FileRowIconBoxRadius = 8.dp
 private val FileRowIconSize = 18.dp
 private val StatTileRadius = 16.dp
 private val PercentTextSize = 32.sp
-private val BorderStrokeWidth = 1.dp
 private const val PERCENT_MAX = 100
 private const val BYTES_PER_MB = 1_048_576.0
 
@@ -402,13 +401,17 @@ private fun TransferSheetActions(
     onAction: (FileRecoveryAction) -> Unit
 ) {
     val minHeightMod = Modifier.defaultMinSize(minHeight = Spacing.minTouchTarget)
+    val haptics = rememberVeloCastHaptics()
     Row(
         modifier = Modifier.fillMaxWidth().padding(top = Spacing.xxs),
         horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
     ) {
         if (phase == RecoveryTransferPhase.COMPLETED) {
             Button(
-                onClick = { onAction(FileRecoveryAction.DismissTransferSheet) },
+                onClick = {
+                    haptics.confirm()
+                    onAction(FileRecoveryAction.DismissTransferSheet)
+                },
                 shape = CircleShape,
                 modifier = Modifier.fillMaxWidth().then(minHeightMod)
             ) {
@@ -418,42 +421,65 @@ private fun TransferSheetActions(
                 )
             }
         } else {
-            val pausedOrErr = phase == RecoveryTransferPhase.PAUSED ||
-                phase == RecoveryTransferPhase.ERROR
-            if (pausedOrErr) {
-                Button(
-                    onClick = { onAction(FileRecoveryAction.ResumeRecovery) },
-                    shape = CircleShape,
-                    modifier = Modifier.weight(1f).then(minHeightMod)
-                ) {
-                    Text(
-                        text = stringResource(R.string.file_recovery_action_resume),
-                        fontWeight = FontWeight.Medium
-                    )
-                }
-            } else {
-                FilledTonalButton(
-                    onClick = { onAction(FileRecoveryAction.PauseRecovery) },
-                    shape = CircleShape,
-                    modifier = Modifier.weight(1f).then(minHeightMod)
-                ) {
-                    Text(
-                        text = stringResource(R.string.file_recovery_action_pause),
-                        fontWeight = FontWeight.Medium
-                    )
-                }
-            }
-            OutlinedButton(
-                onClick = { onAction(FileRecoveryAction.CancelRecovery) },
-                shape = CircleShape,
-                border = BorderStroke(BorderStrokeWidth, MaterialTheme.colorScheme.outlineVariant),
-                modifier = minHeightMod
-            ) {
-                Text(
-                    text = stringResource(R.string.action_cancel),
-                    fontWeight = FontWeight.Medium
-                )
-            }
+            TransferActiveOrPausedActions(
+                phase = phase,
+                haptics = haptics,
+                minHeightMod = minHeightMod,
+                onAction = onAction
+            )
         }
+    }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.TransferActiveOrPausedActions(
+    phase: RecoveryTransferPhase,
+    haptics: com.mastersoft.velocast.designsystem.theme.VeloCastHaptics,
+    minHeightMod: Modifier,
+    onAction: (FileRecoveryAction) -> Unit
+) {
+    val pausedOrErr = phase == RecoveryTransferPhase.PAUSED || phase == RecoveryTransferPhase.ERROR
+    if (pausedOrErr) {
+        Button(
+            onClick = {
+                haptics.confirm()
+                onAction(FileRecoveryAction.ResumeRecovery)
+            },
+            shape = CircleShape,
+            modifier = Modifier.weight(1f).then(minHeightMod)
+        ) {
+            Text(
+                text = stringResource(R.string.file_recovery_action_resume),
+                fontWeight = FontWeight.Medium
+            )
+        }
+    } else {
+        FilledTonalButton(
+            onClick = {
+                haptics.tick()
+                onAction(FileRecoveryAction.PauseRecovery)
+            },
+            shape = CircleShape,
+            modifier = Modifier.weight(1f).then(minHeightMod)
+        ) {
+            Text(
+                text = stringResource(R.string.file_recovery_action_pause),
+                fontWeight = FontWeight.Medium
+            )
+        }
+    }
+    FilledTonalButton(
+        onClick = {
+            haptics.reject()
+            onAction(FileRecoveryAction.CancelRecovery)
+        },
+        shape = CircleShape,
+        colors = ButtonDefaults.filledTonalButtonColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = MaterialTheme.colorScheme.onSurface
+        ),
+        modifier = minHeightMod
+    ) {
+        Text(text = stringResource(R.string.action_cancel), fontWeight = FontWeight.Medium)
     }
 }

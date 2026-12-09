@@ -51,6 +51,9 @@ import com.mastersoft.velocast.R
 import com.mastersoft.velocast.designsystem.theme.Spacing
 import com.mastersoft.velocast.designsystem.theme.VeloCastIcons
 import com.mastersoft.velocast.designsystem.theme.VeloCastTheme
+import com.mastersoft.velocast.designsystem.theme.rememberVeloCastHaptics
+import com.mastersoft.velocast.designsystem.theme.scrollBoundaryHaptics
+import com.mastersoft.velocast.ui.navigation.LocalViewerBottomOverlayPadding
 import com.mastersoft.velocast.ui.viewmodel.FileRecoveryAction
 import com.mastersoft.velocast.ui.viewmodel.FileRecoveryUiState
 import com.mastersoft.velocast.ui.viewmodel.RecoverableItemUi
@@ -96,8 +99,10 @@ internal fun RecoveryAlbumDrilldownContent(
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            val haptics = rememberVeloCastHaptics()
             TextButton(
                 onClick = {
+                    haptics.tick()
                     onAction(
                         if (allSelected) {
                             FileRecoveryAction.DiscardPhotoSelection
@@ -227,14 +232,16 @@ private fun DrilldownGrid(
     onThumbnailRequested: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val bottomOverlayPadding = LocalViewerBottomOverlayPadding.current
+    val haptics = rememberVeloCastHaptics()
     LazyVerticalGrid(
         columns = GridCells.Fixed(MEDIA_GRID_COLUMNS),
-        modifier = modifier,
+        modifier = modifier.scrollBoundaryHaptics(haptics),
         contentPadding = PaddingValues(
             start = Spacing.sm,
             end = Spacing.sm,
             top = Spacing.xxs,
-            bottom = BottomDockClearance
+            bottom = BottomDockClearance + bottomOverlayPadding
         ),
         horizontalArrangement = Arrangement.spacedBy(GridSpacing),
         verticalArrangement = Arrangement.spacedBy(GridSpacing)
@@ -246,9 +253,13 @@ private fun DrilldownGrid(
             MediaGridTile(
                 itemUi = itemUi,
                 onToggleSelect = {
+                    haptics.tick()
                     onAction(FileRecoveryAction.TogglePhotoSelection(itemUi.item.remotePath))
                 },
-                onPreview = { onAction(FileRecoveryAction.OpenLightbox(itemUi.item)) }
+                onPreview = {
+                    haptics.longPress()
+                    onAction(FileRecoveryAction.OpenLightbox(itemUi.item))
+                }
             )
         }
     }
@@ -261,13 +272,15 @@ private fun DrilldownList(
     onThumbnailRequested: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val bottomOverlayPadding = LocalViewerBottomOverlayPadding.current
+    val haptics = rememberVeloCastHaptics()
     LazyColumn(
-        modifier = modifier,
+        modifier = modifier.scrollBoundaryHaptics(haptics),
         contentPadding = PaddingValues(
             start = Spacing.md,
             end = Spacing.md,
             top = Spacing.xxs,
-            bottom = BottomDockClearance
+            bottom = BottomDockClearance + bottomOverlayPadding
         ),
         verticalArrangement = Arrangement.spacedBy(Spacing.xs)
     ) {
@@ -278,9 +291,13 @@ private fun DrilldownList(
             MediaListRow(
                 itemUi = itemUi,
                 onToggleSelect = {
+                    haptics.tick()
                     onAction(FileRecoveryAction.TogglePhotoSelection(itemUi.item.remotePath))
                 },
-                onPreview = { onAction(FileRecoveryAction.OpenLightbox(itemUi.item)) }
+                onPreview = {
+                    haptics.longPress()
+                    onAction(FileRecoveryAction.OpenLightbox(itemUi.item))
+                }
             )
         }
     }
@@ -359,7 +376,7 @@ private fun MediaGridPreviewButton(
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(
-                painter = painterResource(R.drawable.ic_search),
+                painter = painterResource(R.drawable.ic_visibility),
                 contentDescription = stringResource(R.string.file_recovery_preview_cd, itemName),
                 modifier = Modifier.size(PreviewIconSize)
             )
@@ -421,7 +438,7 @@ private fun MediaListRow(
             ItemStatusBadge(status = itemUi.transferStatus)
             IconButton(onClick = onPreview) {
                 Icon(
-                    painter = painterResource(R.drawable.ic_search),
+                    painter = painterResource(R.drawable.ic_visibility),
                     contentDescription = stringResource(
                         R.string.file_recovery_preview_cd,
                         item.name

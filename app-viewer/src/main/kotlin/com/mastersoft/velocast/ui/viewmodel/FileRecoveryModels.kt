@@ -83,10 +83,20 @@ data class ExplorerEntryUi(
     val isCalculatingSize: Boolean = false,
     val calculatedSizeBytes: Long? = null,
     val calculatedItemCount: Int? = null,
-    val sizeUnavailable: Boolean = false
+    val sizeUnavailable: Boolean = false,
+    val thumbnail: ThumbnailBytes? = null
 ) {
     val effectiveSizeBytes: Long
         get() = if (entry.isDirectory) calculatedSizeBytes ?: 0L else entry.sizeBytes
+
+    fun mediaItemOrNull(): RecoverableFileItem? = if (entry.isDirectory) {
+        null
+    } else {
+        entry.toRecoverableFileItem().takeIf {
+            it.mediaKind == RecoverableMediaKind.IMAGE ||
+                it.mediaKind == RecoverableMediaKind.VIDEO
+        }
+    }
 }
 
 /** State for an individual Device Data Backup card (Contacts or SMS & Calls). */
@@ -145,6 +155,7 @@ data class FileRecoveryUiState(
     val hasLoadedMedia: Boolean = false,
     val isScanningMedia: Boolean = false,
     val viewMode: RecoveryViewMode = RecoveryViewMode.GRID,
+    val explorerViewMode: RecoveryViewMode = RecoveryViewMode.LIST,
     val sortField: RecoverySortField = RecoverySortField.DATE,
     val sortAscending: Boolean = false,
     val isSortSheetOpen: Boolean = false,
@@ -211,6 +222,7 @@ sealed interface FileRecoveryAction {
     data object LoadFiles : FileRecoveryAction
     data object Refresh : FileRecoveryAction
     data class SetViewMode(val mode: RecoveryViewMode) : FileRecoveryAction
+    data object ToggleExplorerViewMode : FileRecoveryAction
     data object OpenSortSheet : FileRecoveryAction
     data object DismissSortSheet : FileRecoveryAction
     data class SetSortField(val field: RecoverySortField) : FileRecoveryAction
