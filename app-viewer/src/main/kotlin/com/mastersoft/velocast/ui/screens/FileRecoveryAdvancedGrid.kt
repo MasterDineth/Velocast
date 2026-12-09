@@ -1,5 +1,14 @@
 package com.mastersoft.velocast.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -8,6 +17,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,6 +31,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -37,15 +48,20 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mastersoft.velocast.R
 import com.mastersoft.velocast.designsystem.theme.Spacing
+import com.mastersoft.velocast.designsystem.theme.VeloCastHaptics
+import com.mastersoft.velocast.designsystem.theme.VeloCastTheme
 import com.mastersoft.velocast.designsystem.theme.rememberVeloCastHaptics
 import com.mastersoft.velocast.designsystem.theme.scrollBoundaryHaptics
 import com.mastersoft.velocast.ui.navigation.LocalViewerBottomOverlayPadding
+import com.mastersoft.velocast.ui.viewmodel.ExplorerEntry
 import com.mastersoft.velocast.ui.viewmodel.ExplorerEntryUi
 import com.mastersoft.velocast.ui.viewmodel.FileRecoveryAction
 import com.mastersoft.velocast.ui.viewmodel.FileRecoveryUiState
+import com.mastersoft.velocast.ui.viewmodel.RecoverableFileItem
 import com.mastersoft.velocast.ui.viewmodel.formatByteSize
 import java.text.NumberFormat
 
@@ -59,6 +75,7 @@ private val GridPreviewIconSize = 15.dp
 private val ToggleChipSize = 32.dp
 private val ToggleIconSize = 18.dp
 private val BottomDockClearance = 96.dp
+private const val TRAILING_SCALE_FROM = 0.8f
 
 @Composable
 internal fun RecoveryAdvancedGrid(
@@ -72,6 +89,8 @@ internal fun RecoveryAdvancedGrid(
 ) {
     val bottomOverlayPadding = LocalViewerBottomOverlayPadding.current
     val haptics = rememberVeloCastHaptics()
+    val isSelectionMode = state.selectedExplorerPaths.isNotEmpty() ||
+        state.explorerEntries.any { it.isSelected }
     LazyVerticalGrid(
         columns = GridCells.Fixed(EXPLORER_GRID_COLUMNS),
         state = gridState,
@@ -110,6 +129,7 @@ internal fun RecoveryAdvancedGrid(
             items(items = state.explorerEntries, key = { it.entry.remotePath }) { rowUi ->
                 ExplorerGridTile(
                     rowUi = rowUi,
+                    isSelectionMode = isSelectionMode,
                     onAction = onAction,
                     onThumbnailRequested = onThumbnailRequested
                 )
@@ -122,6 +142,7 @@ internal fun RecoveryAdvancedGrid(
 @Composable
 private fun ExplorerGridTile(
     rowUi: ExplorerEntryUi,
+    isSelectionMode: Boolean,
     onAction: (FileRecoveryAction) -> Unit,
     onThumbnailRequested: (String) -> Unit
 ) {
@@ -131,27 +152,24 @@ private fun ExplorerGridTile(
     if (mediaItem != null) {
         LaunchedEffect(entry.remotePath) { onThumbnailRequested(entry.remotePath) }
     }
-    val onLongClickPreview: (() -> Unit)? = mediaItem?.let {
-        {
-            haptics.longPress()
-            onAction(FileRecoveryAction.OpenLightbox(it))
-        }
-    }
     val onTapPreview: (() -> Unit)? = mediaItem?.let {
         {
             haptics.tick()
             onAction(FileRecoveryAction.OpenLightbox(it))
         }
     }
-    val onOpenOrToggle = {
-        if (!entry.isDirectory) haptics.tick()
-        onAction(
-            if (entry.isDirectory) {
-                FileRecoveryAction.OpenExplorerDir(entry.remotePath)
-            } else {
-                FileRecoveryAction.ToggleExplorerSelection(entry.remotePath)
-            }
+    val onTileClick: () -> Unit = {
+        handleExplorerEntryClick(
+            entry = entry,
+            mediaItem = mediaItem,
+            isSelectionMode = isSelectionMode,
+            haptics = haptics,
+            onAction = onAction
         )
+    }
+    val onTileLongClick: () -> Unit = {
+        haptics.tick()
+        onAction(FileRecoveryAction.ToggleExplorerSelection(entry.remotePath))
     }
     val tileBg = if (rowUi.isSelected) {
         MaterialTheme.colorScheme.secondaryContainer
@@ -164,10 +182,11 @@ private fun ExplorerGridTile(
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = Spacing.minTouchTarget)
-            .combinedClickable(onClick = onOpenOrToggle, onLongClick = onLongClickPreview)
+            .combinedClickable(onClick = onTileClick, onLongClick = onTileLongClick)
     ) {
         ExplorerGridTileContent(
             rowUi = rowUi,
+            isSelectionMode = isSelectionMode,
             onToggleSelection = {
                 haptics.tick()
                 onAction(FileRecoveryAction.ToggleExplorerSelection(entry.remotePath))
@@ -180,6 +199,7 @@ private fun ExplorerGridTile(
 @Composable
 private fun ExplorerGridTileContent(
     rowUi: ExplorerEntryUi,
+    isSelectionMode: Boolean,
     onToggleSelection: () -> Unit,
     onPreview: (() -> Unit)?
 ) {
@@ -192,6 +212,7 @@ private fun ExplorerGridTileContent(
         ExplorerGridTileHeader(
             entryName = entry.name,
             isSelected = rowUi.isSelected,
+            isSelectionMode = isSelectionMode,
             onToggleSelection = onToggleSelection,
             onPreview = onPreview
         )
@@ -221,26 +242,31 @@ private fun ExplorerGridTileContent(
 private fun ExplorerGridTileHeader(
     entryName: String,
     isSelected: Boolean,
+    isSelectionMode: Boolean,
     onToggleSelection: () -> Unit,
     onPreview: (() -> Unit)?
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = GridPreviewBtnSize),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            modifier = Modifier
-                .clickable(onClick = onToggleSelection)
-                .semantics {
-                    role = Role.Checkbox
-                    contentDescription = entryName
-                },
-            contentAlignment = Alignment.Center
-        ) {
-            SelectionCheckBadge(selected = isSelected, onDarkMedia = false)
+        if (isSelectionMode) {
+            Box(
+                modifier = Modifier
+                    .clickable(onClick = onToggleSelection)
+                    .semantics {
+                        role = Role.Checkbox
+                        contentDescription = entryName
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                SelectionCheckBadge(selected = isSelected, onDarkMedia = false)
+            }
+        } else {
+            Spacer(modifier = Modifier.size(1.dp))
         }
-        if (onPreview != null) {
+        if (onPreview != null && !isSelectionMode) {
             Surface(
                 onClick = onPreview,
                 shape = CircleShape,
@@ -307,6 +333,104 @@ private fun formatExplorerGridMeta(rowUi: ExplorerEntryUi): String {
         )
 
         else -> stringResource(R.string.file_recovery_explorer_size_unavailable)
+    }
+}
+
+internal fun handleExplorerEntryClick(
+    entry: ExplorerEntry,
+    mediaItem: RecoverableFileItem?,
+    isSelectionMode: Boolean,
+    haptics: VeloCastHaptics,
+    onAction: (FileRecoveryAction) -> Unit
+) {
+    when {
+        isSelectionMode -> {
+            haptics.tick()
+            onAction(FileRecoveryAction.ToggleExplorerSelection(entry.remotePath))
+        }
+
+        entry.isDirectory -> onAction(FileRecoveryAction.OpenExplorerDir(entry.remotePath))
+
+        mediaItem != null -> {
+            haptics.tick()
+            onAction(FileRecoveryAction.OpenLightbox(mediaItem))
+        }
+
+        else -> {
+            haptics.tick()
+            onAction(FileRecoveryAction.ToggleExplorerSelection(entry.remotePath))
+        }
+    }
+}
+
+@Composable
+internal fun ExplorerRowTrailingSlot(
+    entryName: String,
+    isDirectory: Boolean,
+    isSelected: Boolean,
+    isSelectionMode: Boolean,
+    chevronSize: Dp,
+    previewIconSize: Dp,
+    onPreview: (() -> Unit)?
+) {
+    val reduceMotion = VeloCastTheme.motion.reduceMotion
+    val durationMs = VeloCastTheme.motion.shortDurationMs
+    AnimatedContent(
+        targetState = isSelectionMode,
+        transitionSpec = {
+            if (reduceMotion) {
+                EnterTransition.None togetherWith ExitTransition.None
+            } else {
+                val enter = fadeIn(tween(durationMs)) +
+                    scaleIn(tween(durationMs), initialScale = TRAILING_SCALE_FROM)
+                val exit = fadeOut(tween(durationMs)) +
+                    scaleOut(tween(durationMs), targetScale = TRAILING_SCALE_FROM)
+                enter togetherWith exit
+            }
+        },
+        label = "explorerTrailingSlot"
+    ) { selecting ->
+        when {
+            selecting -> Box(
+                modifier = Modifier
+                    .defaultMinSize(Spacing.minTouchTarget, Spacing.minTouchTarget)
+                    .semantics {
+                        role = Role.Checkbox
+                        contentDescription = entryName
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                SelectionCheckBadge(selected = isSelected, onDarkMedia = false)
+            }
+
+            isDirectory -> Box(
+                modifier = Modifier.defaultMinSize(Spacing.minTouchTarget, Spacing.minTouchTarget),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_chevron_right),
+                    null,
+                    Modifier.size(chevronSize),
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            onPreview != null -> {
+                val previewCd = stringResource(R.string.file_recovery_preview_cd, entryName)
+                IconButton(onClick = onPreview) {
+                    Icon(
+                        painterResource(R.drawable.ic_visibility),
+                        previewCd,
+                        Modifier.size(previewIconSize),
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            else -> Box(
+                modifier = Modifier.defaultMinSize(minHeight = Spacing.minTouchTarget)
+            )
+        }
     }
 }
 

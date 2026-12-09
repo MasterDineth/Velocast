@@ -319,6 +319,23 @@ internal fun explorerParentPath(currentPath: String): String? {
     }
 }
 
+internal fun resolveRecoveryBackAction(state: FileRecoveryUiState): FileRecoveryAction? {
+    val hasExplorerSelection = state.mode == RecoveryMode.ADVANCED &&
+        (state.selectedExplorerPaths.isNotEmpty() || state.explorerEntries.any { it.isSelected })
+    return when {
+        state.lightbox != null -> FileRecoveryAction.DismissLightbox
+
+        state.openAlbumPath != null -> FileRecoveryAction.CloseAlbum
+
+        hasExplorerSelection -> FileRecoveryAction.DiscardExplorerSelection
+
+        state.mode == RecoveryMode.ADVANCED && explorerParentPath(state.explorerPath) != null ->
+            FileRecoveryAction.NavigateExplorerUp
+
+        else -> null
+    }
+}
+
 private val SHORT_TIMESTAMP_FORMATTER: DateTimeFormatter =
     DateTimeFormatter.ofPattern("MMM d, HH:mm", Locale.US)
 

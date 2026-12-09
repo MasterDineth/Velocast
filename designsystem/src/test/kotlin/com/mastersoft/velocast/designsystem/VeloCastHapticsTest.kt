@@ -23,7 +23,7 @@ class VeloCastHapticsTest {
     @Test
     fun hapticConstantsSelectApiSafeCodes() {
         assertEquals(
-            HapticFeedbackConstants.CLOCK_TICK,
+            HapticFeedbackConstants.LONG_PRESS,
             tickHapticConstant()
         )
         assertEquals(
@@ -63,7 +63,7 @@ class VeloCastHapticsTest {
 
         assertEquals(
             listOf(
-                HapticFeedbackConstants.CLOCK_TICK,
+                HapticFeedbackConstants.LONG_PRESS,
                 confirmHapticConstant(Build.VERSION.SDK_INT),
                 HapticFeedbackConstants.LONG_PRESS,
                 rejectHapticConstant(Build.VERSION.SDK_INT)

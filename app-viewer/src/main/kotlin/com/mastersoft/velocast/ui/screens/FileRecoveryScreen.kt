@@ -53,7 +53,7 @@ import com.mastersoft.velocast.ui.viewmodel.FileRecoveryViewModel
 import com.mastersoft.velocast.ui.viewmodel.RecoveryMode
 import com.mastersoft.velocast.ui.viewmodel.RecoveryViewMode
 import com.mastersoft.velocast.ui.viewmodel.ThumbnailBytes
-import com.mastersoft.velocast.ui.viewmodel.explorerParentPath
+import com.mastersoft.velocast.ui.viewmodel.resolveRecoveryBackAction
 
 private const val SCROLL_TOP_TOLERANCE_PX = 8
 private const val SCROLL_HIDE_THRESHOLD_PX = 12
@@ -92,15 +92,9 @@ fun FileRecoveryScreen(
         }
     }
 
-    val canNavigateBackInternally = state.lightbox != null ||
-        state.openAlbumPath != null ||
-        (state.mode == RecoveryMode.ADVANCED && explorerParentPath(state.explorerPath) != null)
-    BackHandler(enabled = canNavigateBackInternally) {
-        when {
-            state.lightbox != null -> viewModel.onAction(FileRecoveryAction.DismissLightbox)
-            state.openAlbumPath != null -> viewModel.onAction(FileRecoveryAction.CloseAlbum)
-            else -> viewModel.onAction(FileRecoveryAction.NavigateExplorerUp)
-        }
+    val backAction = resolveRecoveryBackAction(state)
+    BackHandler(enabled = backAction != null) {
+        backAction?.let(viewModel::onAction)
     }
 
     FileRecoveryContent(
