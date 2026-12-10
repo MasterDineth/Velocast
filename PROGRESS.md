@@ -3,7 +3,11 @@
 Update this file whenever you stop. The owner will say "Continue" and you resume from here.
 
 ## Current step
-v2.2.0 (`S18A` File & Photo Recovery + Material 3 Expressive UI) ready to tag on `step/S18a-file-recovery` with `FeatureFlags.FILE_RECOVERY = true`.
+v2.2.1 (`S18A` polish & `:app-host` M3 Expressive redesign) ready to tag on `step/S18a-file-recovery` with `FeatureFlags.FILE_RECOVERY = true`.
+
+## Done (v2.2.1)
+- **Thumbnail Disk Cache Race Fix (`:app-viewer`)**: Serialized `ThumbnailFetchCoordinator.clear()` and `writeDiskEntry()` via `diskMutex` + `cacheGeneration` so async `dir.deleteRecursively()` cannot wipe newly refreshed thumbnails, and stale pre-refresh in-flight writes are dropped; added `FileRecoveryViewModelTest` regression coverage.
+- **Release Docs**: Added `## [2.2.1]` to `CHANGELOG.md` covering `:app-host` M3 Expressive redesign and `:app-viewer` recovery/UI/keep-alive polish; verified `docs/agent-context.md` remains 90 lines (`<= 100`).
 
 ## Done (v2.2.0)
 - `S18A` — File & Photo Recovery + Unified Material 3 Expressive Rescue (`:protocol`, `:launcher-adb`, `:designsystem`, `:app-viewer`):

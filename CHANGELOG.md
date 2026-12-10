@@ -2,6 +2,22 @@
 
 All notable changes to VeloCast and VeloCast Host are documented in this file.
 
+## [2.2.1] — Host Expressive Redesign, Viewer Polish & Recovery Stability
+
+### Added & Improved
+- **VeloCast Host (`:app-host`) Material 3 Expressive Redesign**:
+  - Floating pill navigation bar with GPU-gliding indicator, smooth launcher-style tab slide transitions, and `VeloCastHaptics` / `ScrollBoundaryHaptics` feedback.
+  - Rebuilt Pairing Helper with three `16:9` editorial WebP step illustrations and modernized device-neutral copy across all Host screens.
+- **VeloCast Viewer (`:app-viewer`) File Recovery & Pairing Polish**:
+  - Device-neutral copy refresh, session-scoped thumbnail and directory size caches (with generation-guarded disk cache cleanup), and cross-album selection.
+  - Device Data Backup confirmation and back-navigation guards to prevent accidental cancellation.
+  - Session-scoped Wi-Fi keep-alive heartbeat and stale-socket recovery for unplugged hosts on the Files screen.
+
+### Fixed
+- Lightbox high-res bitmap swap flicker/race when promoting full previews.
+- Pairing Code input sheet keyboard (`imePadding`) inset handling.
+- `ThumbnailFetchCoordinator` async `clear()` vs `writeDiskEntry()` race on explicit Refresh.
+
 ## [2.2.0] — File & Photo Recovery, Material 3 Expressive UI & Polish
 
 ### Added

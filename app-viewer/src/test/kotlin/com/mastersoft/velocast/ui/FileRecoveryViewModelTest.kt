@@ -1098,6 +1098,67 @@ class FileRecoveryExplorerMediaTest {
             runCurrent()
             assertEquals(2, gateway.keepAlivePingCount)
         }
+
+    @Test
+    fun `refresh clears old thumbnails and writes new refreshed thumbnails without disk race`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val cacheDir = Files.createTempDirectory("velocast_thumb_refresh_race").toFile()
+            try {
+                val (vm, gateway, photos) = createThumbnailCacheHarness(
+                    cacheDir = cacheDir,
+                    ioDispatcher = mainDispatcherRule.dispatcher
+                )
+                val (photo1, photo2) = photos
+                gateway.thumbnails[photo2.remotePath] = byteArrayOf(9, 9, 9, 9)
+                advanceUntilIdle()
+                vm.onAction(FileRecoveryAction.LoadFiles)
+                advanceUntilIdle()
+                vm.onAction(FileRecoveryAction.OpenAlbum("/sdcard/DCIM/Camera"))
+
+                // Seed disk cache with old photo1 thumbnail.
+                vm.onThumbnailRequested(photo1.remotePath)
+                advanceUntilIdle()
+                assertEquals(1, cacheDir.listFiles().orEmpty().size)
+
+                // Start an in-flight fetch for photo2 that stalls until after Refresh.
+                val staleGate = CompletableDeferred<Unit>()
+                gateway.beforeFetchThumbnail = { item ->
+                    if (item.remotePath == photo2.remotePath) {
+                        staleGate.await()
+                    }
+                }
+                vm.onThumbnailRequested(photo2.remotePath)
+                runCurrent()
+
+                // Update backend thumbnails and trigger explicit Refresh, then immediately request photo1.
+                gateway.thumbnails[photo1.remotePath] = byteArrayOf(7, 7, 7, 7)
+                gateway.thumbnails[photo2.remotePath] = byteArrayOf(8, 8, 8, 8)
+                vm.onAction(FileRecoveryAction.Refresh)
+                runCurrent()
+                vm.onAction(FileRecoveryAction.OpenAlbum("/sdcard/DCIM/Camera"))
+                vm.onThumbnailRequested(photo1.remotePath)
+
+                // Release the pre-refresh in-flight fetch; it must be dropped.
+                staleGate.complete(Unit)
+                advanceUntilIdle()
+
+                val refreshedPhoto1 = vm.uiState.value.albumItems.first { it.item == photo1 }
+                val stalePhoto2 = vm.uiState.value.albumItems.first { it.item == photo2 }
+                assertEquals(listOf<Byte>(7, 7, 7, 7), refreshedPhoto1.thumbnail?.bytes?.toList())
+                assertNull(stalePhoto2.thumbnail)
+                assertTrue(cacheDir.exists())
+                assertEquals(1, cacheDir.listFiles().orEmpty().size)
+
+                // Subsequent request for photo2 fetches the fresh thumbnail cleanly.
+                gateway.beforeFetchThumbnail = {}
+                vm.onThumbnailRequested(photo2.remotePath)
+                advanceUntilIdle()
+                val refreshedPhoto2 = vm.uiState.value.albumItems.first { it.item == photo2 }
+                assertEquals(listOf<Byte>(8, 8, 8, 8), refreshedPhoto2.thumbnail?.bytes?.toList())
+            } finally {
+                cacheDir.deleteRecursively()
+            }
+        }
 }
 
 private fun createThumbnailCacheHarness(
@@ -1287,6 +1348,7 @@ private class FakeFileRecoveryGateway : FileRecoveryGateway {
     var beforeFullPreview: suspend () -> Unit = {}
     var beforePull: suspend (RecoverableFileItem, (Long, Long) -> Unit) -> Unit = { _, _ -> }
     var beforeMeasureDir: suspend (String) -> Unit = {}
+    var beforeFetchThumbnail: suspend (RecoverableFileItem) -> Unit = {}
     var keepAlivePingCount: Int = 0
 
     override suspend fun scanMediaFolders(deviceId: String): List<MediaFolderSummary> {
@@ -1312,6 +1374,7 @@ private class FakeFileRecoveryGateway : FileRecoveryGateway {
     ): List<RecoverableFileItem> = recursiveFolderItems[remoteDir].orEmpty()
 
     override suspend fun fetchThumbnail(deviceId: String, item: RecoverableFileItem): ByteArray? {
+        beforeFetchThumbnail(item)
         thumbFetchCounts[item.remotePath] = (thumbFetchCounts[item.remotePath] ?: 0) + 1
         return thumbnails[item.remotePath]
     }
