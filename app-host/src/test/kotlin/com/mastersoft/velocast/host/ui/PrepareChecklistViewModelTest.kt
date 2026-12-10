@@ -73,7 +73,7 @@ class PrepareChecklistViewModelTest {
             SettingReadResult.Found(0)
         statusGateway.reader.writeSecureSettingsGranted = false
         val devIntent = Intent("android.settings.APPLICATION_DEVELOPMENT_SETTINGS")
-        statusGateway.setGuideIntent(GuideTarget.DEVELOPER_OPTIONS, devIntent)
+        statusGateway.setGuideIntent(GuideTarget.WIRELESS_DEBUGGING, devIntent)
 
         val vm = PrepareChecklistViewModel(statusGateway)
         val wifiRow = vm.uiState.value.items.first { it.id == ChecklistItemId.WIRELESS_DEBUGGING }

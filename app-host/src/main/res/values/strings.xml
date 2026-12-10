@@ -197,7 +197,7 @@
     <!-- Pairing helper step 1 title -->
     <string name="pairing_step1_title">Open Wireless debugging</string>
     <!-- Pairing helper step 1 body -->
-    <string name="pairing_step1_body">Tap the button below, turn on Wireless debugging, and tap it to see pairing options.</string>
+    <string name="pairing_step1_body">Turn on Wireless debugging in Developer options, then tap it to view pairing options.</string>
     <!-- Pairing helper step 2 title -->
     <string name="pairing_step2_title">Share the 6-digit code or scan</string>
     <!-- Pairing helper step 2 body -->
@@ -209,9 +209,9 @@
     <!-- Pairing helper primary button opening Developer options / Wireless debugging -->
     <string name="pairing_open_wireless_debugging">Open Wireless debugging</string>
     <!-- Pairing helper live status chip while waiting for viewer -->
-    <string name="pairing_waiting_status">Waiting for your viewer to pair…</string>
+    <string name="pairing_waiting_status">Waiting for viewer…</string>
     <!-- Pairing helper status when pairing is already complete -->
-    <string name="pairing_completed_status">Viewer paired successfully.</string>
+    <string name="pairing_completed_status">Viewer paired</string>
     <!-- Pairing helper Wi-Fi warning when Wi-Fi is disconnected -->
     <string name="pairing_wifi_missing">Wi-Fi is disconnected. Join the same Wi-Fi network as your viewer first.</string>
     <!-- Pairing helper fallback action to continue manually -->

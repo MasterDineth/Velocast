@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -54,10 +55,9 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.mastersoft.velocast.designsystem.components.DeviceStatus
-import com.mastersoft.velocast.designsystem.components.StatusChip
 import com.mastersoft.velocast.designsystem.components.StepIndicator
 import com.mastersoft.velocast.designsystem.theme.Spacing
 import com.mastersoft.velocast.designsystem.theme.VeloCastIcons
@@ -74,6 +74,9 @@ private val PairingMaxWidth = 600.dp
 private val BackButtonSurfaceSize = 40.dp
 private val BackIconSize = 20.dp
 private val StepBadgeSize = 32.dp
+private val WaitingSpinnerSize = 16.dp
+private val WaitingSpinnerStrokeWidth = 2.dp
+private val PairedIconSize = 18.dp
 private val IllustrationCornerRadius = 24.dp
 private const val ILLUSTRATION_ASPECT_RATIO = 16f / 9f
 
@@ -197,6 +200,11 @@ fun PairingHelperContent(
             )
             PairingBottomDock(
                 isPaired = state.isPaired,
+                isLastStep = pagerState.currentPage == PairingSteps.lastIndex,
+                onNextStep = {
+                    val nextPage = (pagerState.currentPage + 1).coerceAtMost(PairingSteps.lastIndex)
+                    scope.launch { pagerState.animateScrollToPage(nextPage) }
+                },
                 onOpenWirelessDebugging = onOpenWirelessDebugging,
                 onDone = onDone
             )
@@ -419,12 +427,15 @@ private fun PairingWifiWarning() {
 @Composable
 private fun PairingBottomDock(
     isPaired: Boolean,
+    isLastStep: Boolean,
+    onNextStep: () -> Unit,
     onOpenWirelessDebugging: () -> Unit,
     onDone: () -> Unit
 ) {
     val haptics = rememberVeloCastHaptics()
     Column(
         modifier = Modifier.fillMaxWidth().padding(bottom = Spacing.xs),
+        horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(Spacing.sm)
     ) {
         AnimatedContent(
@@ -434,17 +445,31 @@ private fun PairingBottomDock(
         ) { paired ->
             PairingStatusBanner(isPaired = paired)
         }
-        Button(
-            onClick = {
-                haptics.tick()
-                onOpenWirelessDebugging()
-            },
-            shape = CircleShape,
-            modifier = Modifier
-                .fillMaxWidth()
-                .defaultMinSize(minHeight = Spacing.minTouchTarget)
-        ) {
-            Text(text = stringResource(R.string.pairing_open_wireless_debugging))
+        AnimatedContent(
+            targetState = isLastStep,
+            transitionSpec = { fadeIn() togetherWith fadeOut() },
+            label = "pairingPrimaryAction"
+        ) { onLastStep ->
+            Button(
+                onClick = {
+                    haptics.tick()
+                    if (onLastStep) onOpenWirelessDebugging() else onNextStep()
+                },
+                shape = CircleShape,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = Spacing.minTouchTarget)
+            ) {
+                Text(
+                    text = stringResource(
+                        if (onLastStep) {
+                            R.string.pairing_open_wireless_debugging
+                        } else {
+                            R.string.first_run_next
+                        }
+                    )
+                )
+            }
         }
         if (isPaired) {
             FilledTonalButton(
@@ -472,20 +497,27 @@ private fun PairingStatusBanner(isPaired: Boolean) {
         } else {
             MaterialTheme.colorScheme.surfaceContainerHigh
         },
-        modifier = Modifier
-            .fillMaxWidth()
-            .semantics { liveRegion = LiveRegionMode.Polite }
+        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = Spacing.md, vertical = Spacing.sm),
-            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+            modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            StatusChip(
-                status = if (isPaired) DeviceStatus.Ready else DeviceStatus.Connecting
-            )
+            if (isPaired) {
+                Icon(
+                    painter = painterResource(VeloCastIcons.CheckCircle),
+                    contentDescription = null,
+                    tint = VeloCastTheme.colors.onSuccessContainer,
+                    modifier = Modifier.size(PairedIconSize)
+                )
+            } else {
+                CircularProgressIndicator(
+                    strokeWidth = WaitingSpinnerStrokeWidth,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(WaitingSpinnerSize)
+                )
+            }
             Text(
                 text = stringResource(
                     if (isPaired) {
@@ -494,14 +526,14 @@ private fun PairingStatusBanner(isPaired: Boolean) {
                         R.string.pairing_waiting_status
                     }
                 ),
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium,
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 color = if (isPaired) {
                     VeloCastTheme.colors.onSuccessContainer
                 } else {
                     MaterialTheme.colorScheme.onSurface
-                },
-                modifier = Modifier.weight(1f)
+                }
             )
         }
     }

@@ -101,7 +101,7 @@ private object ChecklistItemFactory {
             settingKey = ChecklistEngine.SETTING_ADB_ENABLED,
             desiredValue = ENABLED_FLAG,
             predicate = { it == ENABLED_FLAG },
-            guideTarget = GuideTarget.DEVELOPER_OPTIONS,
+            guideTarget = GuideTarget.USB_DEBUGGING,
             needsUserReason = "Enable USB debugging in Developer options."
         ),
         buildGlobalIntItem(
@@ -113,7 +113,7 @@ private object ChecklistItemFactory {
             settingKey = ChecklistEngine.SETTING_ADB_WIFI_ENABLED,
             desiredValue = ENABLED_FLAG,
             predicate = { it == ENABLED_FLAG },
-            guideTarget = GuideTarget.DEVELOPER_OPTIONS,
+            guideTarget = GuideTarget.WIRELESS_DEBUGGING,
             needsUserReason = "Enable Wireless debugging in Developer options."
         )
     )
@@ -131,7 +131,7 @@ private object ChecklistItemFactory {
             settingKey = ChecklistEngine.SETTING_ADB_ALLOWED_CONNECTION_TIME,
             desiredValue = DISABLED_AUTH_TIMEOUT,
             predicate = { it == DISABLED_AUTH_TIMEOUT },
-            guideTarget = GuideTarget.DEVELOPER_OPTIONS,
+            guideTarget = GuideTarget.ADB_AUTH_TIMEOUT,
             needsUserReason = "Turn on 'Disable adb authorization timeout' in Developer options."
         ),
         buildGlobalIntItem(
@@ -143,7 +143,7 @@ private object ChecklistItemFactory {
             settingKey = ChecklistEngine.SETTING_STAY_ON_WHILE_PLUGGED_IN,
             desiredValue = ChecklistEngine.STAY_AWAKE_ALL_PLUGGED_TYPES,
             predicate = { it != DISABLED_FLAG },
-            guideTarget = GuideTarget.DEVELOPER_OPTIONS,
+            guideTarget = GuideTarget.STAY_AWAKE,
             needsUserReason = "Turn on 'Stay awake' while charging in Developer options."
         )
     )
