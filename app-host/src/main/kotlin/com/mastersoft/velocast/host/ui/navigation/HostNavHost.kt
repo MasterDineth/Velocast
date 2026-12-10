@@ -1,21 +1,19 @@
 package com.mastersoft.velocast.host.ui.navigation
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.material3.Scaffold
+import android.os.SystemClock
+import androidx.activity.compose.BackHandler
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.windowsizeclass.WindowSizeClass
-import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
@@ -23,6 +21,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import com.mastersoft.velocast.designsystem.theme.VeloCastTheme
+import com.mastersoft.velocast.designsystem.theme.rememberVeloCastHaptics
 import com.mastersoft.velocast.host.R
 import com.mastersoft.velocast.host.ui.screens.AdvancedScreen
 import com.mastersoft.velocast.host.ui.screens.FirstRunScreen
@@ -35,6 +35,7 @@ import com.mastersoft.velocast.host.ui.viewmodel.FirstRunViewModel
 import com.mastersoft.velocast.host.ui.viewmodel.PairingHelperViewModel
 import com.mastersoft.velocast.host.ui.viewmodel.PrepareChecklistViewModel
 import com.mastersoft.velocast.host.ui.viewmodel.StatusHomeViewModel
+import kotlinx.coroutines.launch
 
 /** Top-level Compose Navigation graph and adaptive WindowSizeClass shell for `:app-host`. */
 @Composable
@@ -45,11 +46,35 @@ fun HostNavHost(
     modifier: Modifier = Modifier,
     pendingTarget: HostLaunchTarget? = null,
     onTargetConsumed: () -> Unit = {},
-    navController: NavHostController = rememberNavController()
+    navController: NavHostController = rememberNavController(),
+    nowMs: () -> Long = SystemClock::elapsedRealtime,
+    onExitApp: (() -> Unit)? = null
 ) {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val destination = backStackEntry?.destination
     val isTopLevel = destination.isHostTopLevelDestination()
+    val hideTopBar = destination == null ||
+        destination.hasRoute<FirstRunRoute>() ||
+        destination.hasRoute<PairingHelperRoute>()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val exitHint = stringResource(R.string.host_back_again_to_exit)
+    val context = LocalContext.current
+    val haptics = rememberVeloCastHaptics()
+    val rootBackGuard = remember(nowMs) { HostDoubleBackGuard(nowMs = nowMs) }
+
+    val isAtRootTopLevel = isTopLevel && navController.previousBackStackEntry == null
+    BackHandler(enabled = isAtRootTopLevel) {
+        if (rootBackGuard.onBackPressed()) {
+            onExitApp?.invoke() ?: context.findHostActivity()?.finish()
+        } else {
+            haptics.tick()
+            scope.launch {
+                snackbarHostState.currentSnackbarData?.dismiss()
+                snackbarHostState.showSnackbar(message = exitHint, withDismissAction = true)
+            }
+        }
+    }
 
     LaunchedEffect(pendingTarget) {
         if (pendingTarget != null) {
@@ -60,39 +85,22 @@ fun HostNavHost(
         }
     }
 
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        contentWindowInsets = WindowInsets.safeDrawing,
-        bottomBar = {
-            if (isTopLevel && windowSizeClass.widthSizeClass == WindowWidthSizeClass.Compact) {
-                HostBottomBar(destination) { tab ->
-                    navigateHostTopLevel(navController, tab.route)
-                }
-            }
-        }
-    ) { innerPadding ->
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-        ) {
-            if (isTopLevel && windowSizeClass.widthSizeClass != WindowWidthSizeClass.Compact) {
-                HostNavigationRail(destination) { tab ->
-                    navigateHostTopLevel(navController, tab.route)
-                }
-            }
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-            ) {
-                HostNavGraph(
-                    navController = navController,
-                    startDestination = startDestination,
-                    dependencies = dependencies
-                )
-            }
-        }
+    HostAdaptiveScaffold(
+        destination = destination,
+        widthSizeClass = windowSizeClass.widthSizeClass,
+        isTopLevel = isTopLevel,
+        hideTopBar = hideTopBar,
+        snackbarHostState = snackbarHostState,
+        onNavigateBack = { navController.popBackStack() },
+        onSelectTab = { tab -> navigateHostTopLevel(navController, tab.route) },
+        modifier = modifier
+    ) {
+        HostNavGraph(
+            navController = navController,
+            startDestination = startDestination,
+            dependencies = dependencies,
+            snackbarHostState = snackbarHostState
+        )
     }
 }
 
@@ -100,18 +108,24 @@ fun HostNavHost(
 private fun HostNavGraph(
     navController: NavHostController,
     startDestination: Any,
-    dependencies: HostAppDependencies
+    dependencies: HostAppDependencies,
+    snackbarHostState: SnackbarHostState
 ) {
+    val reduceMotion = VeloCastTheme.motion.reduceMotion
     NavHost(
         navController = navController,
-        startDestination = startDestination
+        startDestination = startDestination,
+        enterTransition = { hostEnterTransition(reduceMotion) },
+        exitTransition = { hostExitTransition(reduceMotion) },
+        popEnterTransition = { hostPopEnterTransition(reduceMotion) },
+        popExitTransition = { hostPopExitTransition(reduceMotion) }
     ) {
         addFirstRunDestination(navController, dependencies)
-        addPrepareDestination(navController, dependencies)
-        addPairingDestination(navController, dependencies)
-        addStatusDestination(navController, dependencies)
-        addAdvancedDestination(navController, dependencies)
-        addPrivacyAndLicencesDestination(navController, dependencies)
+        addPrepareDestination(navController, dependencies, snackbarHostState)
+        addPairingDestination(navController, dependencies, snackbarHostState)
+        addStatusDestination(navController, dependencies, snackbarHostState)
+        addAdvancedDestination(navController, dependencies, snackbarHostState)
+        addPrivacyAndLicencesDestination(dependencies)
     }
 }
 
@@ -137,7 +151,8 @@ private fun NavGraphBuilder.addFirstRunDestination(
 
 private fun NavGraphBuilder.addPrepareDestination(
     navController: NavHostController,
-    dependencies: HostAppDependencies
+    dependencies: HostAppDependencies,
+    snackbarHostState: SnackbarHostState
 ) {
     composable<PrepareRoute> { entry ->
         val route = entry.toRoute<PrepareRoute>()
@@ -157,14 +172,16 @@ private fun NavGraphBuilder.addPrepareDestination(
                 navController.navigate(PairingHelperRoute) { launchSingleTop = true }
             },
             onNavigateToAdvanced = { navigateHostTopLevel(navController, AdvancedRoute) },
-            onNavigateToStatus = { navigateHostTopLevel(navController, StatusRoute) }
+            onNavigateToStatus = { navigateHostTopLevel(navController, StatusRoute) },
+            snackbarHostState = snackbarHostState
         )
     }
 }
 
 private fun NavGraphBuilder.addPairingDestination(
     navController: NavHostController,
-    dependencies: HostAppDependencies
+    dependencies: HostAppDependencies,
+    snackbarHostState: SnackbarHostState
 ) {
     composable<PairingHelperRoute> {
         val vm: PairingHelperViewModel = viewModel(
@@ -180,14 +197,16 @@ private fun NavGraphBuilder.addPairingDestination(
             viewModel = vm,
             onLaunchSettings = dependencies.launchIntent,
             onBack = { navController.popBackStack() },
-            onPairingCompleted = { navController.popBackStack() }
+            onPairingCompleted = { navController.popBackStack() },
+            snackbarHostState = snackbarHostState
         )
     }
 }
 
 private fun NavGraphBuilder.addStatusDestination(
     navController: NavHostController,
-    dependencies: HostAppDependencies
+    dependencies: HostAppDependencies,
+    snackbarHostState: SnackbarHostState
 ) {
     composable<StatusRoute> {
         val vm: StatusHomeViewModel = viewModel(
@@ -203,14 +222,16 @@ private fun NavGraphBuilder.addStatusDestination(
                     launchSingleTop = true
                 }
             },
-            onNavigateToAdvanced = { navigateHostTopLevel(navController, AdvancedRoute) }
+            onNavigateToAdvanced = { navigateHostTopLevel(navController, AdvancedRoute) },
+            snackbarHostState = snackbarHostState
         )
     }
 }
 
 private fun NavGraphBuilder.addAdvancedDestination(
     navController: NavHostController,
-    dependencies: HostAppDependencies
+    dependencies: HostAppDependencies,
+    snackbarHostState: SnackbarHostState
 ) {
     composable<AdvancedRoute> {
         val vm: AdvancedViewModel = viewModel(
@@ -241,19 +262,14 @@ private fun NavGraphBuilder.addAdvancedDestination(
                 navController.navigate(HostPrivacyAndLicencesRoute) {
                     launchSingleTop = true
                 }
-            }
+            },
+            snackbarHostState = snackbarHostState
         )
     }
 }
 
-private fun NavGraphBuilder.addPrivacyAndLicencesDestination(
-    navController: NavHostController,
-    dependencies: HostAppDependencies
-) {
+private fun NavGraphBuilder.addPrivacyAndLicencesDestination(dependencies: HostAppDependencies) {
     composable<HostPrivacyAndLicencesRoute> {
-        HostPrivacyAndLicencesScreen(
-            appVersion = dependencies.appVersion,
-            onBack = { navController.popBackStack() }
-        )
+        HostPrivacyAndLicencesScreen(appVersion = dependencies.appVersion)
     }
 }

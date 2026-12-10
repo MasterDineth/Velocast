@@ -2,11 +2,14 @@ package com.mastersoft.velocast.host
 
 import android.content.Intent
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.mastersoft.velocast.host.checklist.BatterySnapshot
@@ -24,6 +27,7 @@ import com.mastersoft.velocast.host.status.HostTestOverrides
 import com.mastersoft.velocast.host.status.InMemoryHostStatusStore
 import com.mastersoft.velocast.host.status.ServerProcessState
 import com.mastersoft.velocast.host.status.ServerStatusClient
+import com.mastersoft.velocast.host.ui.screens.ADVANCED_LIST_TAG
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TestWatcher
@@ -102,9 +106,9 @@ class HostSmokeInstrumentedTest {
         composeRule.onNodeWithText("View status").performClick()
 
         composeRule.waitUntil(timeoutMillis = WAIT_TIMEOUT_MS) {
-            hasNodeWithText("Ready for rescue")
+            hasNodeWithText("Ready to connect")
         }
-        composeRule.onNodeWithText("Ready for rescue").assertIsDisplayed()
+        composeRule.onNodeWithText("Ready to connect").assertIsDisplayed()
         composeRule.onNodeWithText("192.168.1.42:27183").assertIsDisplayed()
 
         composeRule.onNodeWithText("Advanced launch & viewers")
@@ -116,9 +120,9 @@ class HostSmokeInstrumentedTest {
         composeRule.onNodeWithText("Shizuku (Optional)").assertIsDisplayed()
         composeRule.onNodeWithText("Root (Optional · Advanced)").assertIsDisplayed()
 
-        composeRule.onNodeWithText("Reset")
-            .performScrollTo()
-            .performClick()
+        composeRule.onNodeWithTag(ADVANCED_LIST_TAG)
+            .performScrollToNode(hasText("Reset"))
+        composeRule.onNodeWithText("Reset").performClick()
         composeRule.onNodeWithText("Reset all VeloCast setup?").assertIsDisplayed()
         composeRule.onNodeWithText("Cancel").performClick()
     }

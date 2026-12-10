@@ -4,20 +4,19 @@ import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -27,9 +26,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mastersoft.velocast.designsystem.components.ChoiceOption
@@ -37,7 +37,10 @@ import com.mastersoft.velocast.designsystem.components.ChoiceRow
 import com.mastersoft.velocast.designsystem.components.DiagnosticLogEntry
 import com.mastersoft.velocast.designsystem.components.DiagnosticsLog
 import com.mastersoft.velocast.designsystem.theme.Spacing
+import com.mastersoft.velocast.designsystem.theme.rememberVeloCastHaptics
+import com.mastersoft.velocast.designsystem.theme.scrollBoundaryHaptics
 import com.mastersoft.velocast.host.R
+import com.mastersoft.velocast.host.ui.navigation.LocalHostBottomOverlayPadding
 import com.mastersoft.velocast.host.ui.viewmodel.AdvancedDialog
 import com.mastersoft.velocast.host.ui.viewmodel.AdvancedEvent
 import com.mastersoft.velocast.host.ui.viewmodel.AdvancedLaunchChoice
@@ -47,6 +50,8 @@ import com.mastersoft.velocast.host.ui.viewmodel.DiagnosticsAction
 import com.mastersoft.velocast.launcher.shizuku.ShizukuGuidance
 
 private val AdvancedMaxWidth = 640.dp
+private const val DEVICE_ID_PREVIEW_CHARS = 8
+internal const val ADVANCED_LIST_TAG = "host_advanced_list"
 
 /** Stateful Advanced destination collecting [AdvancedViewModel]. */
 @Composable
@@ -58,11 +63,11 @@ fun AdvancedScreen(
     onShareDiagnostics: (String) -> Unit,
     onResetCompleted: () -> Unit,
     modifier: Modifier = Modifier,
-    appVersion: String = "2.1.0",
-    onOpenPrivacyAndLicences: () -> Unit = {}
+    appVersion: String = "2.2.0",
+    onOpenPrivacyAndLicences: () -> Unit = {},
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() }
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val snackbarHostState = remember { SnackbarHostState() }
     val resources = LocalResources.current
 
     LaunchedEffect(viewModel) {
@@ -121,6 +126,7 @@ fun AdvancedScreen(
 
 /** Stateless Advanced UI for launch methods (ADB, Shizuku, Root), Revoke, Logs, and Reset. */
 @Composable
+@Suppress("UnusedParameter")
 fun AdvancedContent(
     state: AdvancedUiState,
     snackbarHostState: SnackbarHostState,
@@ -135,32 +141,22 @@ fun AdvancedContent(
     onDiagnosticsAction: (DiagnosticsAction) -> Unit,
     onOpenUrl: (String) -> Boolean,
     modifier: Modifier = Modifier,
-    appVersion: String = "2.1.0",
+    appVersion: String = "2.2.0",
     onOpenPrivacyAndLicences: () -> Unit = {}
 ) {
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
-    ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
-            contentAlignment = Alignment.TopCenter
-        ) {
-            AdvancedBodyColumn(
-                state = state,
-                onSelectMethod = onSelectMethod,
-                onShizukuAction = onShizukuAction,
-                onCheckRoot = onCheckRoot,
-                onToggleRootServer = onToggleRootServer,
-                onToggleRootAutoStart = onToggleRootAutoStart,
-                onDialogVisible = onDialogVisible,
-                onDiagnosticsAction = onDiagnosticsAction,
-                appVersion = appVersion,
-                onOpenPrivacyAndLicences = onOpenPrivacyAndLicences
-            )
-        }
+    Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        AdvancedSectionsList(
+            state = state,
+            onSelectMethod = onSelectMethod,
+            onShizukuAction = onShizukuAction,
+            onCheckRoot = onCheckRoot,
+            onToggleRootServer = onToggleRootServer,
+            onToggleRootAutoStart = onToggleRootAutoStart,
+            onDialogVisible = onDialogVisible,
+            onDiagnosticsAction = onDiagnosticsAction,
+            appVersion = appVersion,
+            onOpenPrivacyAndLicences = onOpenPrivacyAndLicences
+        )
     }
 
     AdvancedConfirmationDialogs(
@@ -182,7 +178,7 @@ fun AdvancedContent(
 }
 
 @Composable
-private fun AdvancedBodyColumn(
+private fun AdvancedSectionsList(
     state: AdvancedUiState,
     onSelectMethod: (AdvancedLaunchChoice) -> Unit,
     onShizukuAction: () -> Unit,
@@ -194,59 +190,52 @@ private fun AdvancedBodyColumn(
     appVersion: String,
     onOpenPrivacyAndLicences: () -> Unit
 ) {
-    Column(
+    val bottomOverlayPadding = LocalHostBottomOverlayPadding.current
+    val haptics = rememberVeloCastHaptics()
+    LazyColumn(
         modifier = Modifier
             .widthIn(max = AdvancedMaxWidth)
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(Spacing.md),
+            .testTag(ADVANCED_LIST_TAG)
+            .scrollBoundaryHaptics(haptics),
+        contentPadding = PaddingValues(
+            start = Spacing.md,
+            end = Spacing.md,
+            top = Spacing.md,
+            bottom = Spacing.xxl + bottomOverlayPadding
+        ),
         verticalArrangement = Arrangement.spacedBy(Spacing.md)
     ) {
-        Text(
-            text = stringResource(R.string.advanced_title),
-            style = MaterialTheme.typography.headlineSmall,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.semantics { heading() }
-        )
-        LaunchMethodCard(
-            selected = state.selectedChoice,
-            onSelect = onSelectMethod
-        )
+        item(key = "launch_method") { LaunchMethodCard(state.selectedChoice, onSelectMethod) }
         if (state.selectedChoice == AdvancedLaunchChoice.SHIZUKU) {
-            ShizukuDetailsCard(
-                state = state,
-                onAction = onShizukuAction,
-                onShowGuide = { onDialogVisible(AdvancedDialog.SHIZUKU_GUIDE, true) }
-            )
+            item(key = "shizuku") {
+                ShizukuDetailsCard(state, onShizukuAction) {
+                    onDialogVisible(AdvancedDialog.SHIZUKU_GUIDE, true)
+                }
+            }
         }
         if (state.selectedChoice == AdvancedLaunchChoice.ROOT) {
-            RootDetailsCard(
-                state = state,
-                onCheckRoot = onCheckRoot,
-                onToggleRootServer = onToggleRootServer,
-                onToggleRootAutoStart = onToggleRootAutoStart
+            item(key = "root") {
+                RootDetailsCard(state, onCheckRoot, onToggleRootServer, onToggleRootAutoStart)
+            }
+        }
+        item(key = "paired_viewers") {
+            PairedViewersCard(state.hasPairedViewer, state.deviceId, state.isBusy) {
+                onDialogVisible(AdvancedDialog.REVOKE, true)
+            }
+        }
+        item(key = "diagnostics") {
+            DiagnosticsCard(
+                entries = state.logEntries,
+                onCopy = { onDiagnosticsAction(DiagnosticsAction.Copy(it)) },
+                onShare = { onDiagnosticsAction(DiagnosticsAction.Share(it)) },
+                onClear = { onDiagnosticsAction(DiagnosticsAction.Clear) }
             )
         }
-        PairedViewersCard(
-            hasPairedViewer = state.hasPairedViewer,
-            deviceId = state.deviceId,
-            isBusy = state.isBusy,
-            onRequestRevoke = { onDialogVisible(AdvancedDialog.REVOKE, true) }
-        )
-        DiagnosticsCard(
-            entries = state.logEntries,
-            onCopy = { onDiagnosticsAction(DiagnosticsAction.Copy(it)) },
-            onShare = { onDiagnosticsAction(DiagnosticsAction.Share(it)) },
-            onClear = { onDiagnosticsAction(DiagnosticsAction.Clear) }
-        )
-        ResetSetupCard(
-            isBusy = state.isBusy,
-            onRequestReset = { onDialogVisible(AdvancedDialog.RESET, true) }
-        )
-        AboutAndLicencesCard(
-            appVersion = appVersion,
-            onOpenPrivacyAndLicences = onOpenPrivacyAndLicences
-        )
+        item(key = "reset") {
+            ResetSetupCard(state.isBusy) { onDialogVisible(AdvancedDialog.RESET, true) }
+        }
+        item(key = "about") { AboutAndLicencesCard(appVersion, onOpenPrivacyAndLicences) }
     }
 }
 
@@ -255,6 +244,7 @@ private fun LaunchMethodCard(
     selected: AdvancedLaunchChoice,
     onSelect: (AdvancedLaunchChoice) -> Unit
 ) {
+    val haptics = rememberVeloCastHaptics()
     val options = listOf(
         ChoiceOption(
             value = AdvancedLaunchChoice.ADB,
@@ -272,9 +262,10 @@ private fun LaunchMethodCard(
             supportingText = stringResource(R.string.advanced_method_root_desc)
         )
     )
-    ElevatedCard(
+    Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Column(
             modifier = Modifier
@@ -287,7 +278,10 @@ private fun LaunchMethodCard(
                 supportingText = stringResource(R.string.advanced_launch_method_desc),
                 options = options,
                 selectedValue = selected,
-                onSelect = onSelect
+                onSelect = {
+                    haptics.tick()
+                    onSelect(it)
+                }
             )
             if (selected != AdvancedLaunchChoice.ROOT) {
                 Box(modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs)) {
@@ -305,9 +299,11 @@ private fun DiagnosticsCard(
     onShare: (List<DiagnosticLogEntry>) -> Unit,
     onClear: () -> Unit
 ) {
-    ElevatedCard(
+    val haptics = rememberVeloCastHaptics()
+    Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Column(
             modifier = Modifier
@@ -317,15 +313,26 @@ private fun DiagnosticsCard(
         ) {
             Text(
                 text = stringResource(R.string.advanced_diagnostics_title),
-                style = MaterialTheme.typography.titleMedium
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold
             )
             DiagnosticsLog(
                 entries = entries,
-                onCopy = onCopy,
-                onShare = onShare
+                onCopy = {
+                    haptics.confirm()
+                    onCopy(it)
+                },
+                onShare = {
+                    haptics.tick()
+                    onShare(it)
+                }
             )
             TextButton(
-                onClick = onClear,
+                onClick = {
+                    haptics.tick()
+                    onClear()
+                },
+                shape = CircleShape,
                 modifier = Modifier.defaultMinSize(minHeight = Spacing.minTouchTarget)
             ) {
                 Text(text = stringResource(R.string.advanced_clear_logs))
@@ -336,9 +343,11 @@ private fun DiagnosticsCard(
 
 @Composable
 private fun ResetSetupCard(isBusy: Boolean, onRequestReset: () -> Unit) {
-    ElevatedCard(
+    val haptics = rememberVeloCastHaptics()
+    Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Column(
             modifier = Modifier
@@ -348,18 +357,24 @@ private fun ResetSetupCard(isBusy: Boolean, onRequestReset: () -> Unit) {
         ) {
             Text(
                 text = stringResource(R.string.advanced_reset_title),
-                style = MaterialTheme.typography.titleMedium
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold
             )
             Text(
                 text = stringResource(R.string.advanced_reset_desc),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            OutlinedButton(
-                onClick = onRequestReset,
+            FilledTonalButton(
+                onClick = {
+                    haptics.tick()
+                    onRequestReset()
+                },
                 enabled = !isBusy,
-                colors = ButtonDefaults.outlinedButtonColors(
-                    contentColor = MaterialTheme.colorScheme.error
+                shape = CircleShape,
+                colors = ButtonDefaults.filledTonalButtonColors(
+                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                    contentColor = MaterialTheme.colorScheme.onErrorContainer
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -373,9 +388,11 @@ private fun ResetSetupCard(isBusy: Boolean, onRequestReset: () -> Unit) {
 
 @Composable
 private fun AboutAndLicencesCard(appVersion: String, onOpenPrivacyAndLicences: () -> Unit) {
-    ElevatedCard(
+    val haptics = rememberVeloCastHaptics()
+    Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Column(
             modifier = Modifier
@@ -385,19 +402,25 @@ private fun AboutAndLicencesCard(appVersion: String, onOpenPrivacyAndLicences: (
         ) {
             Text(
                 text = stringResource(R.string.host_about_section_title),
-                style = MaterialTheme.typography.titleMedium
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold
             )
             Text(
                 text = stringResource(R.string.host_about_version, appVersion),
-                style = MaterialTheme.typography.bodyLarge
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium
             )
             Text(
                 text = stringResource(R.string.host_about_licence_summary),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            OutlinedButton(
-                onClick = onOpenPrivacyAndLicences,
+            FilledTonalButton(
+                onClick = {
+                    haptics.tick()
+                    onOpenPrivacyAndLicences()
+                },
+                shape = CircleShape,
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = Spacing.minTouchTarget)
@@ -405,5 +428,23 @@ private fun AboutAndLicencesCard(appVersion: String, onOpenPrivacyAndLicences: (
                 Text(text = stringResource(R.string.host_about_open_privacy_licences))
             }
         }
+    }
+}
+
+@Composable
+internal fun DeviceIdPill(deviceId: String) {
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+    ) {
+        Text(
+            text = stringResource(
+                R.string.advanced_device_id,
+                deviceId.take(DEVICE_ID_PREVIEW_CHARS)
+            ),
+            style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
+            modifier = Modifier.padding(horizontal = Spacing.sm, vertical = Spacing.xs)
+        )
     }
 }
