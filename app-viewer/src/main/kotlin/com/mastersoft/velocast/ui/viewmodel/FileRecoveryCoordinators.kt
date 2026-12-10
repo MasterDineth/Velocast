@@ -10,8 +10,11 @@ import java.io.IOException
 import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -22,6 +25,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 
 internal data class CancelCleanupRequest(
     val destinationTreeUri: String,
@@ -675,9 +679,11 @@ private fun computeEtaSeconds(remainingBytes: Long, speedBps: Long): Long? =
 internal class ThumbnailFetchCoordinator(
     private val deviceIdProvider: () -> String,
     private val gateway: FileRecoveryGateway,
-    private val isTransferActive: () -> Boolean,
+    private val isForegroundBusy: () -> Boolean,
     private val onThumbnailReady: (String, ByteArray) -> Unit,
-    private val cacheDir: File? = null
+    private val cacheDir: File? = null,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val cleanupScope: CoroutineScope = CoroutineScope(SupervisorJob() + ioDispatcher)
 ) {
     private val semaphore = Semaphore(MAX_CONCURRENT_THUMBS)
     private val lock = Any()
@@ -695,16 +701,13 @@ internal class ThumbnailFetchCoordinator(
 
     fun get(deviceId: String, remotePath: String): ThumbnailBytes? {
         if (deviceId.isBlank()) return null
-        val key = deviceId to remotePath
-        val fromMemory = synchronized(lock) { memoryCache[key] }
-        return fromMemory ?: loadFromDisk(key)
+        return synchronized(lock) { memoryCache[deviceId to remotePath] }
     }
 
-    private fun loadFromDisk(key: Pair<String, String>): ThumbnailBytes? {
-        val diskFile = synchronized(lock) { diskIndex[key] }
-        val bytes = diskFile?.let { file ->
-            runCatching { if (file.isFile) file.readBytes() else null }.getOrNull()
-        }?.takeIf { it.isNotEmpty() }
+    private fun loadFromDisk(key: Pair<String, String>, diskFile: File): ThumbnailBytes? {
+        val bytes = runCatching { if (diskFile.isFile) diskFile.readBytes() else null }
+            .getOrNull()
+            ?.takeIf { it.isNotEmpty() }
         val wrapped = bytes?.let(::ThumbnailBytes)
         if (wrapped != null) {
             synchronized(lock) { putMemoryLocked(key, wrapped) }
@@ -715,21 +718,30 @@ internal class ThumbnailFetchCoordinator(
     suspend fun request(item: RecoverableFileItem) {
         val targetDeviceId = deviceIdProvider()
         if (targetDeviceId.isBlank()) return
+        val key = targetDeviceId to item.remotePath
         val cached = get(targetDeviceId, item.remotePath)
         if (cached != null) {
             onThumbnailReady(item.remotePath, cached.bytes)
-        } else {
+            return
+        }
+        val diskFile = synchronized(lock) { diskIndex[key] }
+        val fromDisk = diskFile?.let { file ->
+            withContext(ioDispatcher) { loadFromDisk(key, file) }
+        }
+        if (fromDisk != null && targetDeviceId == deviceIdProvider()) {
+            onThumbnailReady(item.remotePath, fromDisk.bytes)
+        } else if (fromDisk == null) {
             fetchUncached(targetDeviceId, item)
         }
     }
 
     private suspend fun fetchUncached(targetDeviceId: String, item: RecoverableFileItem) {
         val key = targetDeviceId to item.remotePath
-        val shouldFetch = !isTransferActive() && synchronized(lock) { inFlight.add(key) }
+        val shouldFetch = !isForegroundBusy() && synchronized(lock) { inFlight.add(key) }
         if (!shouldFetch) return
         try {
             semaphore.withPermit {
-                if (!isTransferActive() && targetDeviceId == deviceIdProvider()) {
+                if (!isForegroundBusy() && targetDeviceId == deviceIdProvider()) {
                     val bytes = runCatching {
                         gateway.fetchThumbnail(targetDeviceId, item)
                     }.getOrNull()
@@ -752,10 +764,14 @@ internal class ThumbnailFetchCoordinator(
             memoryCache.clear()
             diskIndex.clear()
         }
-        cacheDir?.let { dir -> runCatching { dir.deleteRecursively() } }
+        cacheDir?.let { dir ->
+            cleanupScope.launch(ioDispatcher) {
+                runCatching { dir.deleteRecursively() }
+            }
+        }
     }
 
-    private fun put(key: Pair<String, String>, value: ThumbnailBytes) {
+    private suspend fun put(key: Pair<String, String>, value: ThumbnailBytes) {
         var evicted: Pair<Pair<String, String>, ThumbnailBytes>? = null
         synchronized(lock) {
             evicted = putMemoryLocked(key, value)
@@ -763,7 +779,9 @@ internal class ThumbnailFetchCoordinator(
         val dir = cacheDir ?: return
         val targetKey = evicted?.first ?: key
         val targetBytes = evicted?.second ?: value
-        writeDiskEntry(dir, targetKey, targetBytes.bytes)
+        withContext(ioDispatcher) {
+            writeDiskEntry(dir, targetKey, targetBytes.bytes)
+        }
     }
 
     private fun putMemoryLocked(
