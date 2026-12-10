@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,12 +13,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -34,13 +33,14 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mastersoft.velocast.designsystem.components.StepIndicator
 import com.mastersoft.velocast.designsystem.theme.Spacing
 import com.mastersoft.velocast.designsystem.theme.VeloCastIcons
-import com.mastersoft.velocast.designsystem.theme.VeloCastTheme
+import com.mastersoft.velocast.designsystem.theme.rememberVeloCastHaptics
 import com.mastersoft.velocast.host.R
 import com.mastersoft.velocast.host.ui.viewmodel.FirstRunEvent
 import com.mastersoft.velocast.host.ui.viewmodel.FirstRunUiState
@@ -99,7 +99,7 @@ fun FirstRunScreen(
     )
 }
 
-/** Stateless First run UI rendered across 3 skippable cards and a prominent Prepare warning. */
+/** Stateless First run UI rendered across 3 skippable tonal cards and a calm Prepare callout. */
 @Composable
 fun FirstRunContent(
     state: FirstRunUiState,
@@ -113,6 +113,7 @@ fun FirstRunContent(
         initialPage = state.currentPage,
         pageCount = { state.totalPages }
     )
+    val haptics = rememberVeloCastHaptics()
     FirstRunPagerSync(
         pagerState = pagerState,
         currentPage = state.currentPage,
@@ -134,42 +135,66 @@ fun FirstRunContent(
             FirstRunHeaderRow(
                 currentPage = state.currentPage,
                 totalPages = state.totalPages,
-                onSkip = onSkip
+                onSkip = {
+                    haptics.tick()
+                    onSkip()
+                }
             )
             Text(
                 text = stringResource(R.string.first_run_title),
                 style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.semantics { heading() }
             )
-            FirstRunWarningBanner()
+            FirstRunCalloutBanner()
             HorizontalPager(
                 state = pagerState,
+                pageSpacing = Spacing.md,
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
             ) { page ->
                 FirstRunCard(card = FirstRunCards[page])
             }
-            Button(
-                onClick = if (state.isLastPage) onStart else onNext,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = Spacing.minTouchTarget)
-            ) {
-                Text(
-                    text = stringResource(
-                        if (state.isLastPage) R.string.first_run_start else R.string.first_run_next
-                    )
-                )
-            }
+            FirstRunPrimaryButton(
+                isLastPage = state.isLastPage,
+                onNext = onNext,
+                onStart = onStart
+            )
         }
     }
 }
 
 @Composable
+private fun FirstRunPrimaryButton(isLastPage: Boolean, onNext: () -> Unit, onStart: () -> Unit) {
+    val haptics = rememberVeloCastHaptics()
+    Button(
+        onClick = {
+            if (isLastPage) {
+                haptics.confirm()
+                onStart()
+            } else {
+                haptics.tick()
+                onNext()
+            }
+        },
+        shape = CircleShape,
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = Spacing.minTouchTarget)
+    ) {
+        Text(
+            text = stringResource(
+                if (isLastPage) R.string.first_run_start else R.string.first_run_next
+            )
+        )
+    }
+}
+
+@Composable
 private fun FirstRunPagerSync(
-    pagerState: androidx.compose.foundation.pager.PagerState,
+    pagerState: PagerState,
     currentPage: Int,
     onPageChanged: (Int) -> Unit
 ) {
@@ -198,6 +223,7 @@ private fun FirstRunHeaderRow(currentPage: Int, totalPages: Int, onSkip: () -> U
         )
         TextButton(
             onClick = onSkip,
+            shape = CircleShape,
             modifier = Modifier.defaultMinSize(minHeight = Spacing.minTouchTarget)
         ) {
             Text(text = stringResource(R.string.first_run_skip))
@@ -206,12 +232,12 @@ private fun FirstRunHeaderRow(currentPage: Int, totalPages: Int, onSkip: () -> U
 }
 
 @Composable
-private fun FirstRunWarningBanner() {
+private fun FirstRunCalloutBanner() {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
-        color = VeloCastTheme.colors.warningContainer,
-        contentColor = VeloCastTheme.colors.onWarningContainer
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
     ) {
         Row(
             modifier = Modifier.padding(Spacing.md),
@@ -219,7 +245,7 @@ private fun FirstRunWarningBanner() {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
-                painter = painterResource(VeloCastIcons.Warning),
+                painter = painterResource(VeloCastIcons.Info),
                 contentDescription = null,
                 modifier = Modifier.size(Spacing.lg)
             )
@@ -237,15 +263,16 @@ private fun FirstRunCard(card: FirstRunCardData) {
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.Center
     ) {
-        ElevatedCard(
+        Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.large
+            shape = MaterialTheme.shapes.extraLarge,
+            color = MaterialTheme.colorScheme.surfaceContainerLow
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(Spacing.lg),
+                    .padding(Spacing.xl),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(Spacing.md)
             ) {
@@ -266,6 +293,7 @@ private fun FirstRunCard(card: FirstRunCardData) {
                 Text(
                     text = stringResource(card.titleRes),
                     style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.Center
                 )

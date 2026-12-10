@@ -214,15 +214,15 @@ class ChecklistItemsTest {
         val result = engine.fixItem(ChecklistItemId.WIRELESS_DEBUGGING)
         assertTrue(result is FixResult.NeedsUserAction)
         assertTrue(reader.writeIntCalls.isEmpty())
-        assertEquals(listOf(GuideTarget.DEVELOPER_OPTIONS), guideFactory.requestedTargets)
+        assertEquals(listOf(GuideTarget.WIRELESS_DEBUGGING), guideFactory.requestedTargets)
 
         guideFactory.requestedTargets.clear()
         val expectedTargets = mapOf(
             ChecklistItemId.DEV_OPTIONS_ENABLED to GuideTarget.DEVICE_INFO,
-            ChecklistItemId.USB_DEBUGGING to GuideTarget.DEVELOPER_OPTIONS,
-            ChecklistItemId.WIRELESS_DEBUGGING to GuideTarget.DEVELOPER_OPTIONS,
-            ChecklistItemId.NO_AUTH_TIMEOUT to GuideTarget.DEVELOPER_OPTIONS,
-            ChecklistItemId.STAY_AWAKE_WHILE_CHARGING to GuideTarget.DEVELOPER_OPTIONS,
+            ChecklistItemId.USB_DEBUGGING to GuideTarget.USB_DEBUGGING,
+            ChecklistItemId.WIRELESS_DEBUGGING to GuideTarget.WIRELESS_DEBUGGING,
+            ChecklistItemId.NO_AUTH_TIMEOUT to GuideTarget.ADB_AUTH_TIMEOUT,
+            ChecklistItemId.STAY_AWAKE_WHILE_CHARGING to GuideTarget.STAY_AWAKE,
             ChecklistItemId.BATTERY_OPTIMISATION_OFF to GuideTarget.BATTERY_OPTIMISATION,
             ChecklistItemId.NOTIFICATIONS_ALLOWED to GuideTarget.APP_NOTIFICATIONS,
             ChecklistItemId.SECURE_SETTINGS_GRANTED to GuideTarget.NONE,

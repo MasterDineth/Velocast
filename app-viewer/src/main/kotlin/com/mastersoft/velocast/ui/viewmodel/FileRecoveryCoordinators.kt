@@ -10,8 +10,11 @@ import java.io.IOException
 import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -20,8 +23,11 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 
 internal data class CancelCleanupRequest(
     val destinationTreeUri: String,
@@ -675,11 +681,16 @@ private fun computeEtaSeconds(remainingBytes: Long, speedBps: Long): Long? =
 internal class ThumbnailFetchCoordinator(
     private val deviceIdProvider: () -> String,
     private val gateway: FileRecoveryGateway,
-    private val isTransferActive: () -> Boolean,
+    private val isForegroundBusy: () -> Boolean,
     private val onThumbnailReady: (String, ByteArray) -> Unit,
-    private val cacheDir: File? = null
+    private val cacheDir: File? = null,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val cleanupScope: CoroutineScope = CoroutineScope(SupervisorJob() + ioDispatcher)
 ) {
     private val semaphore = Semaphore(MAX_CONCURRENT_THUMBS)
+    private val diskMutex = Mutex()
+    private val cacheGeneration = AtomicLong(0L)
+    private var completedDiskWipeGen = 0L
     private val lock = Any()
     private val inFlight = HashSet<Pair<String, String>>()
     private val memoryCache = LinkedHashMap<Pair<String, String>, ThumbnailBytes>(
@@ -695,19 +706,24 @@ internal class ThumbnailFetchCoordinator(
 
     fun get(deviceId: String, remotePath: String): ThumbnailBytes? {
         if (deviceId.isBlank()) return null
-        val key = deviceId to remotePath
-        val fromMemory = synchronized(lock) { memoryCache[key] }
-        return fromMemory ?: loadFromDisk(key)
+        return synchronized(lock) { memoryCache[deviceId to remotePath] }
     }
 
-    private fun loadFromDisk(key: Pair<String, String>): ThumbnailBytes? {
-        val diskFile = synchronized(lock) { diskIndex[key] }
-        val bytes = diskFile?.let { file ->
-            runCatching { if (file.isFile) file.readBytes() else null }.getOrNull()
-        }?.takeIf { it.isNotEmpty() }
+    private fun loadFromDisk(
+        key: Pair<String, String>,
+        diskFile: File,
+        expectedGen: Long
+    ): ThumbnailBytes? {
+        val bytes = runCatching { if (diskFile.isFile) diskFile.readBytes() else null }
+            .getOrNull()
+            ?.takeIf { it.isNotEmpty() }
         val wrapped = bytes?.let(::ThumbnailBytes)
         if (wrapped != null) {
-            synchronized(lock) { putMemoryLocked(key, wrapped) }
+            synchronized(lock) {
+                if (cacheGeneration.get() == expectedGen) {
+                    putMemoryLocked(key, wrapped)
+                }
+            }
         }
         return wrapped
     }
@@ -715,55 +731,105 @@ internal class ThumbnailFetchCoordinator(
     suspend fun request(item: RecoverableFileItem) {
         val targetDeviceId = deviceIdProvider()
         if (targetDeviceId.isBlank()) return
+        val key = targetDeviceId to item.remotePath
         val cached = get(targetDeviceId, item.remotePath)
         if (cached != null) {
             onThumbnailReady(item.remotePath, cached.bytes)
-        } else {
+            return
+        }
+        val reqGen = cacheGeneration.get()
+        val diskFile = synchronized(lock) { diskIndex[key] }
+        val fromDisk = diskFile?.let { file ->
+            withContext(ioDispatcher) { loadFromDisk(key, file, reqGen) }
+        }
+        if (fromDisk != null && targetDeviceId == deviceIdProvider() &&
+            cacheGeneration.get() == reqGen
+        ) {
+            onThumbnailReady(item.remotePath, fromDisk.bytes)
+        } else if (fromDisk == null) {
             fetchUncached(targetDeviceId, item)
         }
     }
 
     private suspend fun fetchUncached(targetDeviceId: String, item: RecoverableFileItem) {
         val key = targetDeviceId to item.remotePath
-        val shouldFetch = !isTransferActive() && synchronized(lock) { inFlight.add(key) }
+        val fetchGen = cacheGeneration.get()
+        val shouldFetch = !isForegroundBusy() && synchronized(lock) {
+            cacheGeneration.get() == fetchGen && inFlight.add(key)
+        }
         if (!shouldFetch) return
         try {
             semaphore.withPermit {
-                if (!isTransferActive() && targetDeviceId == deviceIdProvider()) {
+                if (!isForegroundBusy() &&
+                    targetDeviceId == deviceIdProvider() &&
+                    cacheGeneration.get() == fetchGen
+                ) {
                     val bytes = runCatching {
                         gateway.fetchThumbnail(targetDeviceId, item)
-                    }.getOrNull()
-                    if (bytes != null && bytes.isNotEmpty() &&
-                        targetDeviceId == deviceIdProvider()
+                    }.getOrNull()?.takeIf { it.isNotEmpty() }
+                    if (bytes != null &&
+                        targetDeviceId == deviceIdProvider() &&
+                        cacheGeneration.get() == fetchGen
                     ) {
-                        put(key, ThumbnailBytes(bytes))
-                        onThumbnailReady(item.remotePath, bytes)
+                        val committed = put(key, ThumbnailBytes(bytes), fetchGen)
+                        if (committed) {
+                            onThumbnailReady(item.remotePath, bytes)
+                        }
                     }
                 }
             }
         } finally {
-            synchronized(lock) { inFlight.remove(key) }
+            synchronized(lock) {
+                if (cacheGeneration.get() == fetchGen) {
+                    inFlight.remove(key)
+                }
+            }
         }
     }
 
     fun clear() {
+        val clearedGen = cacheGeneration.incrementAndGet()
         synchronized(lock) {
             inFlight.clear()
             memoryCache.clear()
             diskIndex.clear()
         }
-        cacheDir?.let { dir -> runCatching { dir.deleteRecursively() } }
+        cacheDir?.let { dir ->
+            cleanupScope.launch(ioDispatcher) {
+                diskMutex.withLock {
+                    if (completedDiskWipeGen < clearedGen) {
+                        runCatching { dir.deleteRecursively() }
+                        completedDiskWipeGen = clearedGen
+                    }
+                }
+            }
+        }
     }
 
-    private fun put(key: Pair<String, String>, value: ThumbnailBytes) {
+    private suspend fun put(
+        key: Pair<String, String>,
+        value: ThumbnailBytes,
+        expectedGen: Long
+    ): Boolean {
         var evicted: Pair<Pair<String, String>, ThumbnailBytes>? = null
-        synchronized(lock) {
-            evicted = putMemoryLocked(key, value)
+        val accepted = synchronized(lock) {
+            if (cacheGeneration.get() != expectedGen) {
+                false
+            } else {
+                evicted = putMemoryLocked(key, value)
+                true
+            }
         }
-        val dir = cacheDir ?: return
-        val targetKey = evicted?.first ?: key
-        val targetBytes = evicted?.second ?: value
-        writeDiskEntry(dir, targetKey, targetBytes.bytes)
+        if (!accepted) return false
+        val dir = cacheDir
+        if (dir != null) {
+            val targetKey = evicted?.first ?: key
+            val targetBytes = evicted?.second ?: value
+            withContext(ioDispatcher) {
+                writeDiskEntry(dir, targetKey, targetBytes.bytes, expectedGen)
+            }
+        }
+        return cacheGeneration.get() == expectedGen
     }
 
     private fun putMemoryLocked(
@@ -781,23 +847,43 @@ internal class ThumbnailFetchCoordinator(
         }
     }
 
-    private fun writeDiskEntry(dir: File, key: Pair<String, String>, bytes: ByteArray) {
-        val file = runCatching {
-            if (!dir.exists()) dir.mkdirs()
-            val outFile = File(dir, "${hashKey(key)}.bin")
-            outFile.writeBytes(bytes)
-            outFile
-        }.getOrNull() ?: return
-        var fileToDelete: File? = null
-        synchronized(lock) {
-            diskIndex[key] = file
-            if (diskIndex.size > MAX_DISK_THUMBS) {
-                val eldest = diskIndex.entries.iterator().next()
-                fileToDelete = eldest.value
-                diskIndex.remove(eldest.key)
+    private suspend fun writeDiskEntry(
+        dir: File,
+        key: Pair<String, String>,
+        bytes: ByteArray,
+        expectedGen: Long
+    ) {
+        diskMutex.withLock {
+            val currentGen = cacheGeneration.get()
+            if (currentGen == expectedGen) {
+                if (completedDiskWipeGen < currentGen) {
+                    runCatching { dir.deleteRecursively() }
+                    completedDiskWipeGen = currentGen
+                }
+                val file = runCatching {
+                    if (!dir.exists()) dir.mkdirs()
+                    val outFile = File(dir, "${hashKey(key)}.bin")
+                    outFile.writeBytes(bytes)
+                    outFile
+                }.getOrNull()
+                if (file != null) {
+                    var fileToDelete: File? = null
+                    synchronized(lock) {
+                        if (cacheGeneration.get() != expectedGen) {
+                            fileToDelete = file
+                        } else {
+                            diskIndex[key] = file
+                            if (diskIndex.size > MAX_DISK_THUMBS) {
+                                val eldest = diskIndex.entries.iterator().next()
+                                fileToDelete = eldest.value
+                                diskIndex.remove(eldest.key)
+                            }
+                        }
+                    }
+                    fileToDelete?.let { runCatching { it.delete() } }
+                }
             }
         }
-        fileToDelete?.let { runCatching { it.delete() } }
     }
 
     private fun hashKey(key: Pair<String, String>): String {

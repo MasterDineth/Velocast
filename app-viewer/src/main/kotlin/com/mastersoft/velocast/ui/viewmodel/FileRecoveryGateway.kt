@@ -11,6 +11,7 @@ import com.mastersoft.velocast.client.DeviceStore
 import com.mastersoft.velocast.client.LaunchMethod
 import com.mastersoft.velocast.launcher.adb.AdbClient
 import com.mastersoft.velocast.launcher.adb.AdbClientException
+import com.mastersoft.velocast.launcher.adb.AdbConnectedDevice
 import com.mastersoft.velocast.launcher.adb.AdbDirectoryUsage
 import com.mastersoft.velocast.launcher.adb.AdbFailure
 import com.mastersoft.velocast.launcher.adb.AdbSyncEntry
@@ -148,6 +149,8 @@ interface FileRecoveryGateway {
 
     suspend fun deletePartialFile(item: RecoverableFileItem, destinationTreeUri: String) = Unit
 
+    suspend fun sendKeepAlivePing(deviceId: String): Boolean = false
+
     fun readSavedDestination(): Pair<String, String>?
 
     fun saveDestination(treeUri: String, displayName: String)
@@ -181,85 +184,68 @@ class AdbFileRecoveryGateway(
 
     override suspend fun scanMediaFolders(deviceId: String): List<MediaFolderSummary> =
         withContext(ioDispatcher) {
-            val client = AdbDeviceConnector.ensureConnected(
-                connectMutex,
-                deviceStore,
-                adbClientProvider,
-                deviceId
-            )
-            val entries = client.sync.listRecursive(
-                rootDirs = MEDIA_DISCOVERY_ROOTS,
-                maxDepth = MEDIA_SCAN_MAX_DEPTH,
-                maxEntries = MEDIA_SCAN_MAX_ENTRIES,
-                skipHiddenDirs = true
-            )
-            groupMediaFolders(entries, MEDIA_DISCOVERY_ROOTS)
+            withStaleWifiRetry(deviceId) { client ->
+                val entries = client.sync.listRecursive(
+                    rootDirs = MEDIA_DISCOVERY_ROOTS,
+                    maxDepth = MEDIA_SCAN_MAX_DEPTH,
+                    maxEntries = MEDIA_SCAN_MAX_ENTRIES,
+                    skipHiddenDirs = true
+                )
+                groupMediaFolders(entries, MEDIA_DISCOVERY_ROOTS)
+            }
         }
 
     override suspend fun listDirectory(deviceId: String, remoteDir: String): List<ExplorerEntry> =
         withContext(ioDispatcher) {
-            val client = AdbDeviceConnector.ensureConnected(
-                connectMutex,
-                deviceStore,
-                adbClientProvider,
-                deviceId
-            )
-            client.sync.list(remoteDir)
-                .filter { it.isDirectory || it.isRegularFile }
-                .map { entry ->
-                    ExplorerEntry(
-                        name = entry.name,
-                        remotePath = entry.remotePath,
-                        isDirectory = entry.isDirectory,
-                        sizeBytes = entry.sizeBytes,
-                        modifiedEpochSeconds = entry.modifiedEpochSeconds
-                    )
-                }
+            withStaleWifiRetry(deviceId) { client ->
+                client.sync.list(remoteDir)
+                    .filter { it.isDirectory || it.isRegularFile }
+                    .map { entry ->
+                        ExplorerEntry(
+                            name = entry.name,
+                            remotePath = entry.remotePath,
+                            isDirectory = entry.isDirectory,
+                            sizeBytes = entry.sizeBytes,
+                            modifiedEpochSeconds = entry.modifiedEpochSeconds
+                        )
+                    }
+            }
         }
 
     override suspend fun measureDirectory(deviceId: String, remoteDir: String): AdbDirectoryUsage =
         withContext(ioDispatcher) {
-            val client = AdbDeviceConnector.ensureConnected(
-                connectMutex,
-                deviceStore,
-                adbClientProvider,
-                deviceId
-            )
-            client.sync.measureDirectory(remoteDir)
+            withStaleWifiRetry(deviceId) { client ->
+                client.sync.measureDirectory(remoteDir)
+            }
         }
 
     override suspend fun listFolderFilesRecursive(
         deviceId: String,
         remoteDir: String
     ): List<RecoverableFileItem> = withContext(ioDispatcher) {
-        val client = AdbDeviceConnector.ensureConnected(
-            connectMutex,
-            deviceStore,
-            adbClientProvider,
-            deviceId
-        )
-        val entries = client.sync.listRecursive(
-            rootDirs = listOf(remoteDir),
-            maxDepth = RECURSIVE_COPY_MAX_DEPTH,
-            maxEntries = RECURSIVE_COPY_MAX_ENTRIES,
-            skipHiddenDirs = true
-        )
-        val roots = listOf(remoteDir)
-        entries.filter { it.isRegularFile }.map { it.toRecoverableItem(roots) }
+        withStaleWifiRetry(deviceId) { client ->
+            val entries = client.sync.listRecursive(
+                rootDirs = listOf(remoteDir),
+                maxDepth = RECURSIVE_COPY_MAX_DEPTH,
+                maxEntries = RECURSIVE_COPY_MAX_ENTRIES,
+                skipHiddenDirs = true
+            )
+            val roots = listOf(remoteDir)
+            entries.filter { it.isRegularFile }.map { it.toRecoverableItem(roots) }
+        }
     }
 
     override suspend fun fetchThumbnail(deviceId: String, item: RecoverableFileItem): ByteArray? =
         withContext(ioDispatcher) {
+            val client = AdbDeviceConnector.ensureConnected(
+                connectMutex,
+                deviceStore,
+                adbClientProvider,
+                deviceId
+            )
             RecoveryThumbnailCodec.fetchPreviewBytes(
                 cacheDir = context.cacheDir,
-                ensureConnected = {
-                    AdbDeviceConnector.ensureConnected(
-                        connectMutex,
-                        deviceStore,
-                        adbClientProvider,
-                        deviceId
-                    )
-                },
+                client = client,
                 item = item,
                 maxSourceBytes = MAX_THUMB_SOURCE_BYTES,
                 targetPx = THUMB_TARGET_PX,
@@ -269,21 +255,17 @@ class AdbFileRecoveryGateway(
 
     override suspend fun fetchFullPreview(deviceId: String, item: RecoverableFileItem): ByteArray? =
         withContext(ioDispatcher) {
-            RecoveryThumbnailCodec.fetchPreviewBytes(
-                cacheDir = context.cacheDir,
-                ensureConnected = {
-                    AdbDeviceConnector.ensureConnected(
-                        connectMutex,
-                        deviceStore,
-                        adbClientProvider,
-                        deviceId
-                    )
-                },
-                item = item,
-                maxSourceBytes = MAX_PREVIEW_SOURCE_BYTES,
-                targetPx = PREVIEW_TARGET_PX,
-                quality = PREVIEW_JPEG_QUALITY
-            )
+            withStaleWifiRetry(deviceId) { client ->
+                RecoveryThumbnailCodec.fetchPreviewBytes(
+                    cacheDir = context.cacheDir,
+                    client = client,
+                    item = item,
+                    maxSourceBytes = MAX_PREVIEW_SOURCE_BYTES,
+                    targetPx = PREVIEW_TARGET_PX,
+                    quality = PREVIEW_JPEG_QUALITY,
+                    rethrowTransportErrors = true
+                )
+            }
         }
 
     override suspend fun pullFile(
@@ -341,6 +323,61 @@ class AdbFileRecoveryGateway(
         }
     }
 
+    override suspend fun sendKeepAlivePing(deviceId: String): Boolean = withContext(ioDispatcher) {
+        val client = adbClientProvider()
+        val current = client.connectedDevice
+        val device = deviceStore.get(deviceId)
+        val isConnectedWifi = current != null &&
+            current.transportKind == AdbTransportKind.WIFI &&
+            device != null &&
+            AdbDeviceConnector.matchesDevice(current, device)
+        if (!isConnectedWifi) {
+            false
+        } else {
+            try {
+                client.shell(KEEP_ALIVE_SHELL_CMD).exitCode == 0
+            } catch (_: AdbClientException) {
+                false
+            } catch (_: IOException) {
+                false
+            }
+        }
+    }
+
+    private suspend fun <T> withStaleWifiRetry(
+        deviceId: String,
+        block: suspend (AdbClient) -> T
+    ): T {
+        val (client, wasAlreadyConnectedWifi) = AdbDeviceConnector.ensureConnectedWithInfo(
+            connectMutex,
+            deviceStore,
+            adbClientProvider,
+            deviceId
+        )
+        return try {
+            block(client)
+        } catch (e: IOException) {
+            if (!wasAlreadyConnectedWifi) throw e
+            retryAfterWifiReconnect(deviceId, block)
+        } catch (e: AdbClientException) {
+            if (!wasAlreadyConnectedWifi) throw e
+            retryAfterWifiReconnect(deviceId, block)
+        }
+    }
+
+    private suspend fun <T> retryAfterWifiReconnect(
+        deviceId: String,
+        block: suspend (AdbClient) -> T
+    ): T {
+        val freshClient = AdbDeviceConnector.forceReconnectWifi(
+            connectMutex,
+            deviceStore,
+            adbClientProvider,
+            deviceId
+        )
+        return block(freshClient)
+    }
+
     override fun readSavedDestination(): Pair<String, String>? {
         val uri = prefs.recoveryDestinationTreeUri?.takeIf(String::isNotBlank) ?: return null
         val label = prefs.recoveryDestinationLabel?.takeIf(String::isNotBlank) ?: "Selected folder"
@@ -381,6 +418,7 @@ class AdbFileRecoveryGateway(
         const val PREVIEW_TARGET_PX = 1280
         const val THUMB_JPEG_QUALITY = 80
         const val PREVIEW_JPEG_QUALITY = 88
+        const val KEEP_ALIVE_SHELL_CMD = "true"
     }
 }
 
@@ -491,18 +529,45 @@ private object AdbDeviceConnector {
         deviceStore: DeviceStore,
         adbClientProvider: () -> AdbClient,
         deviceId: String
-    ): AdbClient = mutex.withLock {
+    ): AdbClient = ensureConnectedWithInfo(mutex, deviceStore, adbClientProvider, deviceId).first
+
+    suspend fun ensureConnectedWithInfo(
+        mutex: Mutex,
+        deviceStore: DeviceStore,
+        adbClientProvider: () -> AdbClient,
+        deviceId: String
+    ): Pair<AdbClient, Boolean> = mutex.withLock {
         val device = deviceStore.get(deviceId)
             ?: throw AdbClientException(AdbFailure.NotPaired("Saved device not found"))
         val client = adbClientProvider()
         val current = client.connectedDevice
-        val alreadyMatches = current != null &&
-            matchesDevice(current.transportKind, current.host, current.usbSerialNumber, device)
+        val alreadyMatches = current != null && matchesDevice(current, device)
         if (!alreadyMatches) {
             connectForDevice(client, device)
         }
+        client to (alreadyMatches && current.transportKind == AdbTransportKind.WIFI)
+    }
+
+    suspend fun forceReconnectWifi(
+        mutex: Mutex,
+        deviceStore: DeviceStore,
+        adbClientProvider: () -> AdbClient,
+        deviceId: String
+    ): AdbClient = mutex.withLock {
+        val device = deviceStore.get(deviceId)
+            ?: throw AdbClientException(AdbFailure.NotPaired("Saved device not found"))
+        val client = adbClientProvider()
+        runCatching { client.disconnect() }
+        connectForDevice(client, device)
         client
     }
+
+    fun matchesDevice(connected: AdbConnectedDevice, device: Device): Boolean = matchesDevice(
+        transportKind = connected.transportKind,
+        connectedHost = connected.host,
+        connectedUsbSerial = connected.usbSerialNumber,
+        device = device
+    )
 
     private suspend fun connectForDevice(client: AdbClient, device: Device) {
         val (host, port) = parseHostPort(device.lastAddress)
@@ -565,19 +630,19 @@ private object AdbDeviceConnector {
 private object RecoveryThumbnailCodec {
     suspend fun fetchPreviewBytes(
         cacheDir: File,
-        ensureConnected: suspend () -> AdbClient,
+        client: AdbClient,
         item: RecoverableFileItem,
         maxSourceBytes: Long,
         targetPx: Int,
-        quality: Int
+        quality: Int,
+        rethrowTransportErrors: Boolean = false
     ): ByteArray? {
         val isMedia = item.mediaKind == RecoverableMediaKind.IMAGE ||
             item.mediaKind == RecoverableMediaKind.VIDEO
         return if (item.sizeBytes !in 1L..maxSourceBytes || !isMedia) {
             null
         } else {
-            val client = ensureConnected()
-            withTempMediaFile(cacheDir, client, item) { tempFile ->
+            withTempMediaFile(cacheDir, client, item, rethrowTransportErrors) { tempFile ->
                 when (item.mediaKind) {
                     RecoverableMediaKind.IMAGE ->
                         decodeSampledImageFile(tempFile, targetPx, quality)
@@ -595,6 +660,7 @@ private object RecoveryThumbnailCodec {
         cacheDir: File,
         client: AdbClient,
         item: RecoverableFileItem,
+        rethrowTransportErrors: Boolean,
         decode: (File) -> ByteArray?
     ): ByteArray? {
         val thumbDir = File(cacheDir, "recovery_thumbs").apply { mkdirs() }
@@ -608,10 +674,10 @@ private object RecoveryThumbnailCodec {
                 )
             }
             decode(tempFile)
-        } catch (_: AdbClientException) {
-            null
-        } catch (_: IOException) {
-            null
+        } catch (e: AdbClientException) {
+            if (rethrowTransportErrors) throw e else null
+        } catch (e: IOException) {
+            if (rethrowTransportErrors) throw e else null
         } catch (_: RuntimeException) {
             null
         } finally {

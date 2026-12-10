@@ -12,15 +12,19 @@ import com.mastersoft.velocast.ui.navigation.PairingOption
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
@@ -34,7 +38,9 @@ class FileRecoveryViewModel(
     private val recordDiagnosticEvent: (String, String, LogLevel) -> Unit = { _, _, _ -> },
     nowMs: () -> Long = System::currentTimeMillis,
     notifier: RecoveryTransferNotifier = NoOpRecoveryTransferNotifier,
-    thumbnailCacheDir: File? = null
+    thumbnailCacheDir: File? = null,
+    private val keepAliveIntervalMs: Long = KEEP_ALIVE_INTERVAL_MS,
+    ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) : ViewModel() {
     internal sealed interface PendingDestinationAction {
         data object StartBatchCopy : PendingDestinationAction
@@ -67,13 +73,18 @@ class FileRecoveryViewModel(
     private val thumbCoordinator = ThumbnailFetchCoordinator(
         deviceIdProvider = { mutableState.value.deviceId },
         gateway = gateway,
-        isTransferActive = {
-            mutableState.value.transferPhase == RecoveryTransferPhase.TRANSFERRING
+        isForegroundBusy = {
+            val s = mutableState.value
+            s.transferPhase == RecoveryTransferPhase.TRANSFERRING ||
+                s.isScanningMedia ||
+                s.isLoadingExplorer ||
+                s.lightbox?.isLoading == true
         },
         onThumbnailReady = { path, bytes ->
             RecoveryMediaReducer.applyThumbnail(mutableState, path, bytes)
         },
-        cacheDir = thumbnailCacheDir
+        cacheDir = thumbnailCacheDir,
+        ioDispatcher = ioDispatcher
     )
     private val transferCoordinator = RecoveryTransferCoordinator(
         scope = viewModelScope,
@@ -95,6 +106,7 @@ class FileRecoveryViewModel(
     )
 
     private var pendingDestAction: PendingDestinationAction? = null
+    private var keepAliveJob: Job? = null
 
     init {
         RecoveryMediaReducer.syncDevices(mutableState, deviceStore.list(), deviceId)
@@ -102,6 +114,23 @@ class FileRecoveryViewModel(
             deviceStore.devices.collect { devices ->
                 RecoveryMediaReducer.syncDevices(mutableState, devices, deviceId)
             }
+        }
+    }
+
+    fun setScreenActive(active: Boolean) {
+        keepAliveJob?.cancel()
+        keepAliveJob = if (active) {
+            viewModelScope.launch {
+                while (isActive) {
+                    delay(keepAliveIntervalMs)
+                    val targetDeviceId = mutableState.value.deviceId
+                    if (targetDeviceId.isNotBlank()) {
+                        runCatching { gateway.sendKeepAlivePing(targetDeviceId) }
+                    }
+                }
+            }
+        } else {
+            null
         }
     }
 
@@ -208,7 +237,10 @@ class FileRecoveryViewModel(
 
             FileRecoveryAction.CancelRecovery -> transferCoordinator.stopTransfer(cancel = true)
 
-            FileRecoveryAction.ResumeRecovery -> launchTransfer(resumeOnly = true)
+            FileRecoveryAction.ResumeRecovery -> {
+                opsRunner.lastFailedOp = LastScanKind.TRANSFER
+                transferCoordinator.launch(resumeOnly = true)
+            }
 
             is FileRecoveryAction.ErrorFix -> handleErrorFix(action.action)
 
@@ -262,26 +294,24 @@ class FileRecoveryViewModel(
 
     private fun runDestinationAction(action: PendingDestinationAction) {
         when (action) {
-            PendingDestinationAction.StartBatchCopy -> launchTransfer(resumeOnly = false)
+            PendingDestinationAction.StartBatchCopy -> {
+                opsRunner.lastFailedOp = LastScanKind.TRANSFER
+                transferCoordinator.launch(resumeOnly = false)
+            }
 
             is PendingDestinationAction.SaveSingleFile -> {
                 mutableState.update { it.copy(lightbox = null) }
-                launchTransfer(resumeOnly = false, explicitSingleItem = action.item)
+                opsRunner.lastFailedOp = LastScanKind.TRANSFER
+                transferCoordinator.launch(resumeOnly = false, explicitSingleItem = action.item)
             }
 
             is PendingDestinationAction.Backup -> opsRunner.runDeviceBackup(action.kind)
         }
     }
 
-    private fun launchTransfer(
-        resumeOnly: Boolean,
-        explicitSingleItem: RecoverableFileItem? = null
-    ) {
-        opsRunner.lastFailedOp = LastScanKind.TRANSFER
-        transferCoordinator.launch(resumeOnly, explicitSingleItem)
-    }
-
     override fun onCleared() {
+        keepAliveJob?.cancel()
+        keepAliveJob = null
         opsRunner.cancelAll(clearCaches = true)
         thumbCoordinator.clear()
         transferCoordinator.onCleared()
@@ -318,6 +348,10 @@ class FileRecoveryViewModel(
 
             else -> Unit
         }
+    }
+
+    private companion object {
+        const val KEEP_ALIVE_INTERVAL_MS = 8_000L
     }
 }
 
@@ -366,7 +400,6 @@ private class RecoveryOperationsRunner(
         val targetDeviceId = mutableState.value.deviceId
         if (targetDeviceId.isBlank()) return
         scanJob?.cancel()
-        thumbCoordinator.clear()
         RecoveryMediaReducer.beginMediaScan(mutableState)
         scanJob = scope.launch {
             try {

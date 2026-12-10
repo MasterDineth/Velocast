@@ -153,5 +153,5 @@ class AndroidHostPairingGateway(
     }
 
     override fun wirelessDebuggingIntent(): Intent? =
-        guideFactory.createIntent(GuideTarget.DEVELOPER_OPTIONS)
+        guideFactory.createIntent(GuideTarget.WIRELESS_DEBUGGING)
 }

@@ -1,29 +1,41 @@
 package com.mastersoft.velocast.host.ui.screens
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.ElevatedCard
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import com.mastersoft.velocast.designsystem.components.ToggleRow
 import com.mastersoft.velocast.designsystem.theme.Spacing
 import com.mastersoft.velocast.designsystem.theme.VeloCastIcons
+import com.mastersoft.velocast.designsystem.theme.rememberVeloCastHaptics
 import com.mastersoft.velocast.host.R
 import com.mastersoft.velocast.host.ui.viewmodel.StatusHomeUiState
 import java.text.DateFormat
 import java.util.Date
+
+private val CopyButtonSurfaceSize = 40.dp
+private val CopyIconSize = 18.dp
+private const val DIVIDER_ALPHA = 0.4f
 
 @Composable
 internal fun StatusConnectionDetailsCard(state: StatusHomeUiState, onCopyAddress: () -> Unit) {
@@ -33,10 +45,12 @@ internal fun StatusConnectionDetailsCard(state: StatusHomeUiState, onCopyAddress
         DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(epoch))
     } ?: stringResource(R.string.status_last_session_none)
     val batteryText = formatBatterySummary(state.batteryPercent, state.isCharging)
+    val dividerColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = DIVIDER_ALPHA)
 
-    ElevatedCard(
+    Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Column(
             modifier = Modifier
@@ -47,24 +61,25 @@ internal fun StatusConnectionDetailsCard(state: StatusHomeUiState, onCopyAddress
             Text(
                 text = stringResource(R.string.status_connection_card_title),
                 style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface
             )
             StatusAddressRow(
                 addressText = addressText,
-                canCopy = state.address != null,
+                hasAddress = state.address != null,
                 onCopyAddress = onCopyAddress
             )
-            HorizontalDivider()
+            HorizontalDivider(color = dividerColor)
             StatusDetailRow(
                 label = stringResource(R.string.status_label_method),
                 value = stringResource(state.methodLabelRes)
             )
-            HorizontalDivider()
+            HorizontalDivider(color = dividerColor)
             StatusDetailRow(
                 label = stringResource(R.string.status_label_last_session),
                 value = lastSessionText
             )
-            HorizontalDivider()
+            HorizontalDivider(color = dividerColor)
             StatusDetailRow(
                 label = stringResource(R.string.status_label_battery),
                 value = batteryText
@@ -89,13 +104,17 @@ private fun formatBatterySummary(batteryPercent: Int?, isCharging: Boolean): Str
     }
 
 @Composable
-private fun StatusAddressRow(addressText: String, canCopy: Boolean, onCopyAddress: () -> Unit) {
+private fun StatusAddressRow(addressText: String, hasAddress: Boolean, onCopyAddress: () -> Unit) {
+    val haptics = rememberVeloCastHaptics()
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
     ) {
-        Column(modifier = Modifier.weight(1f)) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(Spacing.xxs)
+        ) {
             Text(
                 text = stringResource(R.string.status_label_address),
                 style = MaterialTheme.typography.labelMedium,
@@ -103,19 +122,35 @@ private fun StatusAddressRow(addressText: String, canCopy: Boolean, onCopyAddres
             )
             Text(
                 text = addressText,
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.bodyLarge.copy(
+                    fontFamily = if (hasAddress) FontFamily.Monospace else FontFamily.Default
+                ),
+                fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurface
             )
         }
-        if (canCopy) {
+        if (hasAddress) {
             IconButton(
-                onClick = onCopyAddress,
+                onClick = {
+                    haptics.confirm()
+                    onCopyAddress()
+                },
                 modifier = Modifier.size(Spacing.minTouchTarget)
             ) {
-                Icon(
-                    painter = painterResource(VeloCastIcons.Copy),
-                    contentDescription = stringResource(R.string.status_copy_address)
-                )
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(CopyButtonSurfaceSize)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            painter = painterResource(VeloCastIcons.Copy),
+                            contentDescription = stringResource(R.string.status_copy_address),
+                            modifier = Modifier.size(CopyIconSize)
+                        )
+                    }
+                }
             }
         }
     }
@@ -142,16 +177,22 @@ internal fun StatusStandbyCard(
     startAfterRebootEnabled: Boolean,
     keepAwakeEnabled: Boolean,
     onToggleStartAfterReboot: (Boolean) -> Unit,
-    onToggleKeepAwake: (Boolean) -> Unit
+    onToggleKeepAwake: (Boolean) -> Unit,
+    onOpenAdvanced: () -> Unit
 ) {
-    ElevatedCard(
+    val haptics = rememberVeloCastHaptics()
+    val dividerColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = DIVIDER_ALPHA)
+
+    Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Column(modifier = Modifier.fillMaxWidth().padding(vertical = Spacing.xs)) {
             Text(
                 text = stringResource(R.string.status_toggles_header),
                 style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm)
             )
@@ -159,15 +200,59 @@ internal fun StatusStandbyCard(
                 title = stringResource(R.string.status_toggle_start_after_reboot),
                 supportingText = stringResource(R.string.status_toggle_start_after_reboot_desc),
                 checked = startAfterRebootEnabled,
-                onCheckedChange = onToggleStartAfterReboot
+                onCheckedChange = {
+                    haptics.tick()
+                    onToggleStartAfterReboot(it)
+                }
             )
-            HorizontalDivider()
+            HorizontalDivider(
+                color = dividerColor,
+                modifier = Modifier.padding(horizontal = Spacing.md)
+            )
             ToggleRow(
                 title = stringResource(R.string.status_toggle_keep_awake),
                 supportingText = stringResource(R.string.status_toggle_keep_awake_desc),
                 checked = keepAwakeEnabled,
-                onCheckedChange = onToggleKeepAwake
+                onCheckedChange = {
+                    haptics.tick()
+                    onToggleKeepAwake(it)
+                }
             )
+            HorizontalDivider(
+                color = dividerColor,
+                modifier = Modifier.padding(horizontal = Spacing.md)
+            )
+            StatusAdvancedLinkRow(onOpenAdvanced = onOpenAdvanced)
         }
+    }
+}
+
+@Composable
+private fun StatusAdvancedLinkRow(onOpenAdvanced: () -> Unit) {
+    val haptics = rememberVeloCastHaptics()
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = Spacing.minTouchTarget)
+            .clickable {
+                haptics.tick()
+                onOpenAdvanced()
+            }
+            .padding(horizontal = Spacing.md, vertical = Spacing.md),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(
+            text = stringResource(R.string.status_open_advanced),
+            style = MaterialTheme.typography.bodyLarge,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.primary
+        )
+        Icon(
+            painter = painterResource(VeloCastIcons.Optional),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(CopyIconSize)
+        )
     }
 }

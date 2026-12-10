@@ -522,7 +522,10 @@ internal fun rememberDecodedBitmap(thumbnail: ThumbnailBytes?): ImageBitmap? {
     if (thumbnail == null || thumbnail.bytes.isEmpty()) return null
     val cached = remember(thumbnail) { decodedThumbnailCache.get(thumbnail) }
     val decoded by produceState<ImageBitmap?>(initialValue = cached, key1 = thumbnail) {
-        if (value == null) {
+        val hit = decodedThumbnailCache.get(thumbnail)
+        if (hit != null) {
+            value = hit
+        } else {
             val bitmap = withContext(Dispatchers.Default) {
                 runCatching {
                     BitmapFactory.decodeByteArray(thumbnail.bytes, 0, thumbnail.bytes.size)

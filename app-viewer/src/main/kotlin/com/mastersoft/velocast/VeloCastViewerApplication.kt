@@ -76,6 +76,10 @@ class VeloCastViewerApplication : Application() {
         activeLauncherAdbClient?.takeIf { it.connectedDevice != null } ?: adbClient
     }
 
+    fun setFileRecoveryWifiActive(active: Boolean) {
+        wifiLowLatencyLock.setFileRecoveryActive(active)
+    }
+
     val diagnosticsTracker: ViewerDiagnosticsTracker by lazy {
         ViewerDiagnosticsTracker(
             scope = appScope,

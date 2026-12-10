@@ -1,22 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Application launcher name for the old-phone companion app -->
+    <!-- Application launcher name for the host companion app -->
     <string name="app_name">VeloCast Host</string>
 
-    <!-- Checklist item title: Developer options enabled on the old phone -->
+    <!-- Checklist item title: Developer options enabled on this device -->
     <string name="checklist_dev_options_title">Developer options</string>
     <!-- Checklist item reason: explains why Developer options is needed -->
-    <string name="checklist_dev_options_reason">Developer options must be on so debugging settings are available on this old phone.</string>
+    <string name="checklist_dev_options_reason">Developer options must be on so debugging settings are available on this device.</string>
 
-    <!-- Checklist item title: USB debugging enabled on the old phone -->
+    <!-- Checklist item title: USB debugging enabled on this device -->
     <string name="checklist_usb_debugging_title">USB debugging</string>
     <!-- Checklist item reason: explains why USB debugging is needed -->
     <string name="checklist_usb_debugging_reason">USB debugging lets the viewer connect over a cable after a reboot.</string>
 
-    <!-- Checklist item title: Wireless debugging enabled on the old phone -->
+    <!-- Checklist item title: Wireless debugging enabled on this device -->
     <string name="checklist_wireless_debugging_title">Wireless debugging</string>
     <!-- Checklist item reason: explains why Wireless debugging is needed -->
-    <string name="checklist_wireless_debugging_reason">Wireless debugging lets the viewer connect over Wi-Fi without touching this old phone.</string>
+    <string name="checklist_wireless_debugging_reason">Wireless debugging lets the viewer connect over Wi-Fi without touching this device.</string>
 
     <!-- Checklist item title: Authorisation expiry disabled -->
     <string name="checklist_no_auth_timeout_title">Keep viewer authorisation</string>
@@ -26,7 +26,7 @@
     <!-- Checklist item title: Stay awake while charging enabled -->
     <string name="checklist_stay_awake_title">Stay awake while charging</string>
     <!-- Checklist item reason: explains why stay-awake while plugged in is needed -->
-    <string name="checklist_stay_awake_reason">Keeping the old phone awake while plugged in helps it stay reachable for rescue.</string>
+    <string name="checklist_stay_awake_reason">Keeping this device awake while plugged in helps it stay reachable for instant connection.</string>
 
     <!-- Checklist item title: Battery optimisation exempted -->
     <string name="checklist_battery_opt_title">Unrestricted battery</string>
@@ -41,34 +41,34 @@
     <!-- Checklist item title: WRITE_SECURE_SETTINGS permission granted -->
     <string name="checklist_secure_settings_title">Automatic setting repair</string>
     <!-- Checklist item reason: explains why automatic setting repair is needed -->
-    <string name="checklist_secure_settings_reason">This permission lets the old phone turn wireless debugging back on after a restart.</string>
+    <string name="checklist_secure_settings_reason">This permission lets this device turn wireless debugging back on after a restart.</string>
 
     <!-- Checklist item title: Boot receiver component enabled and ready -->
     <string name="checklist_boot_receiver_title">Start after restart</string>
     <!-- Checklist item reason: explains why boot recovery readiness is needed -->
-    <string name="checklist_boot_receiver_reason">Boot recovery restores wireless debugging automatically once the old phone restarts.</string>
+    <string name="checklist_boot_receiver_reason">Boot recovery restores wireless debugging automatically once this device restarts.</string>
 
-    <!-- Checklist item title: Wi-Fi connected on the old phone -->
+    <!-- Checklist item title: Wi-Fi connected on this device -->
     <string name="checklist_wifi_connected_title">Wi-Fi connected</string>
     <!-- Checklist item reason: explains why Wi-Fi connectivity is needed -->
-    <string name="checklist_wifi_connected_reason">The old phone needs a Wi-Fi connection so the viewer can reach it wirelessly.</string>
+    <string name="checklist_wifi_connected_reason">This device needs a Wi-Fi connection so the viewer can reach it wirelessly.</string>
 
-    <!-- Checklist item title: Charging state of the old phone -->
+    <!-- Checklist item title: Charging state of this device -->
     <string name="checklist_charging_state_title">Plugged into power</string>
-    <!-- Checklist item reason: explains why keeping the old phone on charge is recommended -->
-    <string name="checklist_charging_state_reason">Keeping this old phone plugged in prevents the battery from draining during long standby.</string>
+    <!-- Checklist item reason: explains why keeping this device on charge is recommended -->
+    <string name="checklist_charging_state_reason">Keeping this device plugged in prevents the battery from draining during long standby.</string>
 
     <!-- Checklist item title: Optional background launcher available -->
     <string name="checklist_optional_launcher_title">Optional background launcher</string>
     <!-- Checklist item reason: explains optional background launcher support without technical terms -->
-    <string name="checklist_optional_launcher_reason">An optional background launcher in Advanced lets this old phone start mirroring after a restart.</string>
+    <string name="checklist_optional_launcher_reason">An optional background launcher in Advanced lets this device start mirroring after a restart.</string>
 
     <!-- Notification channel name for checklist regression alerts -->
     <string name="notif_channel_regression_name">Readiness alerts</string>
     <!-- Notification channel description for checklist regression alerts -->
-    <string name="notif_channel_regression_description">High-priority alerts when a required rescue setting switches off on the old phone.</string>
+    <string name="notif_channel_regression_description">High-priority alerts when a required connection setting switches off on this device.</string>
     <!-- Notification title when one or more checklist items regress -->
-    <string name="notif_regression_title">Old phone needs attention</string>
+    <string name="notif_regression_title">Device needs attention</string>
     <!-- Notification body when one checklist item regresses; %1$s is item title, %2$s is reason -->
     <string name="notif_regression_single_body">%1$s switched off. %2$s</string>
     <!-- Notification body when multiple checklist items regress; %1$d is count, %2$s is first item title -->
@@ -77,25 +77,25 @@
     <string name="notif_regression_action_fix">Fix now</string>
 
     <!-- Notification channel name for persistent keep-alive foreground service -->
-    <string name="notif_channel_keepalive_name">Old phone keep-alive</string>
+    <string name="notif_channel_keepalive_name">Device keep-alive</string>
     <!-- Notification channel description for persistent keep-alive foreground service -->
-    <string name="notif_channel_keepalive_description">Keeps this old phone reachable over Wi-Fi while charging or mirroring.</string>
+    <string name="notif_channel_keepalive_description">Keeps this device reachable over Wi-Fi while charging or mirroring.</string>
     <!-- Keep-alive notification title while a viewer session is actively streaming -->
     <string name="keepalive_title_streaming">Mirroring to viewer</string>
     <!-- Keep-alive notification body while a viewer session is actively streaming -->
-    <string name="keepalive_body_streaming">Holding low-latency Wi-Fi and wake lock for the active rescue session.</string>
-    <!-- Keep-alive notification title while plugged in and ready for rescue -->
-    <string name="keepalive_title_charging_ready">Old phone ready on charge</string>
-    <!-- Keep-alive notification body while plugged in and ready for rescue -->
+    <string name="keepalive_body_streaming">Holding low-latency Wi-Fi and wake lock for the active mirror session.</string>
+    <!-- Keep-alive notification title while plugged in and ready to connect -->
+    <string name="keepalive_title_charging_ready">Ready while charging</string>
+    <!-- Keep-alive notification body while plugged in and ready to connect -->
     <string name="keepalive_body_charging_ready">Holding low-latency Wi-Fi while charging so the viewer can connect anytime.</string>
     <!-- Keep-alive notification title when unplugged and idle -->
-    <string name="keepalive_title_idle">Old phone standing by</string>
+    <string name="keepalive_title_idle">Standing by</string>
     <!-- Keep-alive notification body when unplugged and idle -->
     <string name="keepalive_body_idle">Unplugged and idle; Wi-Fi and wake locks are released to save battery.</string>
     <!-- Keep-alive notification title when a required checklist item needs attention -->
-    <string name="keepalive_title_attention">Old phone needs attention</string>
+    <string name="keepalive_title_attention">Device needs attention</string>
     <!-- Keep-alive notification body when a required checklist item needs attention -->
-    <string name="keepalive_body_attention">Open Prepare on this old phone to fix the setting that switched off.</string>
+    <string name="keepalive_body_attention">Open Prepare on this device to fix the setting that switched off.</string>
     <!-- Keep-alive notification action button opening Status screen -->
     <string name="keepalive_action_open_status">Open status</string>
     <!-- Keep-alive notification action button opening Prepare screen when attention is needed -->
@@ -109,15 +109,17 @@
     <string name="host_nav_tab_prepare">Prepare</string>
     <!-- Bottom navigation tab label for Advanced screen -->
     <string name="host_nav_tab_advanced">Advanced</string>
+    <!-- Double-back exit confirmation snackbar message -->
+    <string name="host_back_again_to_exit">Press back again to exit</string>
 
     <!-- First run top title -->
-    <string name="first_run_title">Prepare this old phone</string>
-    <!-- First run prominent warning banner reminding user to finish Prepare before screen damage -->
-    <string name="first_run_warning">Finish Prepare while the screen still works so your viewer can rescue this old phone later.</string>
+    <string name="first_run_title">Prepare this device</string>
+    <!-- First run tonal callout reminding user to complete one-time setup -->
+    <string name="first_run_warning">Complete this one-time setup so your viewer can connect and mirror this device anytime.</string>
     <!-- First run card 1 title -->
-    <string name="first_run_card1_title">Turn on rescue settings once</string>
+    <string name="first_run_card1_title">Turn on host settings once</string>
     <!-- First run card 1 body -->
-    <string name="first_run_card1_body">Prepare checks each system toggle on this old phone and guides you straight to the right page.</string>
+    <string name="first_run_card1_body">Prepare checks each system toggle on this device and guides you straight to the right page.</string>
     <!-- First run card 2 title -->
     <string name="first_run_card2_title">Pair your viewer</string>
     <!-- First run card 2 body -->
@@ -125,7 +127,7 @@
     <!-- First run card 3 title -->
     <string name="first_run_card3_title">Stay reachable</string>
     <!-- First run card 3 body -->
-    <string name="first_run_card3_body">Keep this old phone plugged in to stay ready and get an alert if a setting ever turns off.</string>
+    <string name="first_run_card3_body">Keep this device plugged in to stay ready and get an alert if a setting ever turns off.</string>
     <!-- First run button to advance to next card -->
     <string name="first_run_next">Next</string>
     <!-- First run button to skip intro and open Prepare -->
@@ -134,13 +136,13 @@
     <string name="first_run_start">Start</string>
 
     <!-- Prepare checklist hub screen title -->
-    <string name="prepare_title">Prepare this old phone</string>
+    <string name="prepare_title">Prepare this device</string>
     <!-- Prepare checklist hub subtitle -->
-    <string name="prepare_subtitle">Complete every required item while the screen still works.</string>
+    <string name="prepare_subtitle">Complete every required item so your viewer can connect seamlessly.</string>
     <!-- Prepare checklist progress label; %1$d is done count, %2$d is total required count -->
     <string name="prepare_progress_summary">%1$d of %2$d required items ready</string>
     <!-- Prepare checklist completion banner when all required items are ready -->
-    <string name="prepare_all_ready_banner">All required settings are ready for rescue.</string>
+    <string name="prepare_all_ready_banner">All required settings are ready to connect.</string>
     <!-- Prepare checklist primary button fixing the next incomplete required item -->
     <string name="prepare_fix_next_button">Fix next item</string>
     <!-- Prepare checklist primary button when all required items are done -->
@@ -158,7 +160,7 @@
     <!-- Prepare checklist feedback when an automatic fix succeeds -->
     <string name="prepare_fix_applied">Setting updated and verified.</string>
     <!-- Prepare checklist feedback when settings app could not be opened -->
-    <string name="prepare_settings_unavailable">Could not open Settings on this old phone. Open Settings manually.</string>
+    <string name="prepare_settings_unavailable">Could not open Settings on this device. Open Settings manually.</string>
     <!-- Prepare checklist fix instructions for Developer options -->
     <string name="prepare_fix_dev_options">Open About phone and tap Build number 7 times to turn on Developer options.</string>
     <!-- Prepare checklist fix instructions for USB debugging -->
@@ -172,7 +174,7 @@
     <!-- Prepare checklist fix instructions for Battery optimisation -->
     <string name="prepare_fix_battery_opt">Set battery usage for VeloCast to Unrestricted in Settings.</string>
     <!-- Prepare checklist fix instructions for Notifications -->
-    <string name="prepare_fix_notifications">Turn on notifications so this old phone can alert you if a setting turns off.</string>
+    <string name="prepare_fix_notifications">Turn on notifications so this device can alert you if a setting turns off.</string>
     <!-- Prepare checklist fix instructions for automatic setting repair -->
     <string name="prepare_fix_secure_settings">Connect your viewer once during pairing so Prepare can enable automatic repair.</string>
     <!-- Prepare checklist fix instructions for Start after restart -->
@@ -180,18 +182,22 @@
     <!-- Prepare checklist fix instructions for Wi-Fi connected -->
     <string name="prepare_fix_wifi">Join the same Wi-Fi network as your viewer.</string>
     <!-- Prepare checklist fix instructions for Charging state -->
-    <string name="prepare_fix_charging">Plug this old phone into a charger for reliable standby.</string>
+    <string name="prepare_fix_charging">Plug this device into a charger for reliable standby.</string>
     <!-- Prepare checklist fix instructions for Optional background launcher -->
     <string name="prepare_fix_optional_launcher">Open Advanced to choose an optional background start method.</string>
 
     <!-- Pairing helper screen title -->
     <string name="pairing_title">Pair your viewer</string>
     <!-- Pairing helper subtitle -->
-    <string name="pairing_subtitle">Follow these steps on this old phone while your viewer is ready nearby.</string>
+    <string name="pairing_subtitle">Follow these steps on this device while your viewer is ready nearby.</string>
+    <!-- Pairing helper top step pill; %1$d is current step, %2$d is total steps -->
+    <string name="pairing_step_badge">Step %1$d of %2$d</string>
+    <!-- Pairing helper previous step button -->
+    <string name="pairing_step_previous">Back</string>
     <!-- Pairing helper step 1 title -->
     <string name="pairing_step1_title">Open Wireless debugging</string>
     <!-- Pairing helper step 1 body -->
-    <string name="pairing_step1_body">Tap the button below, turn on Wireless debugging, and tap it to see pairing options.</string>
+    <string name="pairing_step1_body">Turn on Wireless debugging in Developer options, then tap it to view pairing options.</string>
     <!-- Pairing helper step 2 title -->
     <string name="pairing_step2_title">Share the 6-digit code or scan</string>
     <!-- Pairing helper step 2 body -->
@@ -203,20 +209,20 @@
     <!-- Pairing helper primary button opening Developer options / Wireless debugging -->
     <string name="pairing_open_wireless_debugging">Open Wireless debugging</string>
     <!-- Pairing helper live status chip while waiting for viewer -->
-    <string name="pairing_waiting_status">Waiting for your viewer to pair…</string>
+    <string name="pairing_waiting_status">Waiting for viewer…</string>
     <!-- Pairing helper status when pairing is already complete -->
-    <string name="pairing_completed_status">Viewer paired successfully.</string>
+    <string name="pairing_completed_status">Viewer paired</string>
     <!-- Pairing helper Wi-Fi warning when Wi-Fi is disconnected -->
     <string name="pairing_wifi_missing">Wi-Fi is disconnected. Join the same Wi-Fi network as your viewer first.</string>
     <!-- Pairing helper fallback action to continue manually -->
     <string name="pairing_done_button">Back to Prepare</string>
 
     <!-- Status home screen title -->
-    <string name="status_title">Rescue status</string>
-    <!-- Status home card title when old phone is ready -->
-    <string name="status_ready_title">Ready for rescue</string>
-    <!-- Status home card body when old phone is ready -->
-    <string name="status_ready_body">Your viewer can connect and mirror this old phone when needed.</string>
+    <string name="status_title">Connection status</string>
+    <!-- Status home card title when host device is ready -->
+    <string name="status_ready_title">Ready to connect</string>
+    <!-- Status home card body when host device is ready -->
+    <string name="status_ready_body">Your viewer can connect and mirror this device anytime.</string>
     <!-- Status home card title when a viewer is currently streaming -->
     <string name="status_streaming_title">Mirroring to viewer</string>
     <!-- Status home card body when a viewer is currently streaming -->
@@ -224,17 +230,17 @@
     <!-- Status home card title when one or more items need attention -->
     <string name="status_attention_title">Needs attention</string>
     <!-- Status home card body when items need attention -->
-    <string name="status_attention_body">One or more rescue settings switched off. Fix them while the screen works.</string>
+    <string name="status_attention_body">One or more required settings switched off. Review Prepare to restore readiness.</string>
     <!-- Status home card title before first evaluation completes -->
-    <string name="status_unknown_title">Checking rescue settings</string>
+    <string name="status_unknown_title">Checking connection settings</string>
     <!-- Status home card body before first evaluation completes -->
     <string name="status_unknown_body">Review Prepare to confirm every setting is ready.</string>
     <!-- Status home button on Needs attention card -->
     <string name="status_fix_button">Fix</string>
     <!-- Status home button to open Prepare checklist -->
-    <string name="status_open_prepare">Review Prepare</string>
+    <string name="status_open_prepare">Review setup</string>
     <!-- Status home button to refresh checks -->
-    <string name="status_refresh_button">Refresh status</string>
+    <string name="status_refresh_button">Refresh</string>
     <!-- Status home connection details card title -->
     <string name="status_connection_card_title">Connection details</string>
     <!-- Status home address row label -->
@@ -270,11 +276,11 @@
     <!-- Status home toggle title for starting after reboot -->
     <string name="status_toggle_start_after_reboot">Start after reboot</string>
     <!-- Status home toggle supporting text for starting after reboot -->
-    <string name="status_toggle_start_after_reboot_desc">Restore reachability automatically once this old phone restarts.</string>
+    <string name="status_toggle_start_after_reboot_desc">Restore reachability automatically once this device restarts.</string>
     <!-- Status home toggle title for keeping screen awake while charging -->
     <string name="status_toggle_keep_awake">Keep awake while charging</string>
     <!-- Status home toggle supporting text for keep awake -->
-    <string name="status_toggle_keep_awake_desc">Keep the screen awake on charge so rescue connections respond faster.</string>
+    <string name="status_toggle_keep_awake_desc">Keep the screen awake on charge so mirror connections respond faster.</string>
     <!-- Status home feedback when reboot recovery state updates -->
     <string name="status_reboot_updated">Updated start after reboot.</string>
     <!-- Status home row opening Advanced settings -->
@@ -285,7 +291,7 @@
     <!-- Advanced launch method section title -->
     <string name="advanced_launch_method_title">Launch method</string>
     <!-- Advanced launch method section supporting description -->
-    <string name="advanced_launch_method_desc">Choose how the mirror service starts on this old phone.</string>
+    <string name="advanced_launch_method_desc">Choose how the mirror service starts on this device.</string>
     <!-- Advanced radio option title for ADB -->
     <string name="advanced_method_adb_title">ADB (Default)</string>
     <!-- Advanced radio option supporting text for ADB -->
@@ -336,7 +342,7 @@
     <!-- Dialog title for in-app Shizuku guidance -->
     <string name="shizuku_guide_dialog_title">Shizuku &amp; Start-on-Boot Guide</string>
     <!-- Dialog body explaining Shizuku setup, community start-on-boot forks, Wi-Fi/unlock limits, and ADB independence -->
-    <string name="shizuku_guide_dialog_body">1. Standard Shizuku: install Shizuku, enable Wireless debugging, and tap Start in Shizuku. On non-rooted phones standard Shizuku stops on reboot.\n\n2. Start-on-boot forks: community Shizuku forks can auto-start after reboot once Wi-Fi connects (and after first screen unlock if a PIN or pattern is set). VeloCast waits for the Shizuku binder with back-off after boot and starts mirroring automatically.\n\n3. ADB always works: missing or stopped Shizuku never blocks ADB over Wi-Fi or USB OTG from the viewer.</string>
+    <string name="shizuku_guide_dialog_body">1. Standard Shizuku: install Shizuku, enable Wireless debugging, and tap Start in Shizuku. On non-rooted devices standard Shizuku stops on reboot.\n\n2. Start-on-boot forks: community Shizuku forks can auto-start after reboot once Wi-Fi connects (and after first screen unlock if a PIN or pattern is set). VeloCast waits for the Shizuku binder with back-off after boot and starts mirroring automatically.\n\n3. ADB always works: missing or stopped Shizuku never blocks ADB over Wi-Fi or USB OTG from the viewer.</string>
     <!-- Dialog positive button opening the official Shizuku setup guide -->
     <string name="shizuku_guide_open_setup">Setup guide</string>
     <!-- Dialog neutral button opening the Shizuku download page -->
@@ -386,13 +392,13 @@
     <!-- Paired viewers status when no viewer is paired yet -->
     <string name="advanced_paired_none">No viewer paired yet.</string>
     <!-- Paired viewers device identifier line; %1$s is truncated device ID -->
-    <string name="advanced_device_id">Old phone ID: %1$s</string>
+    <string name="advanced_device_id">Device ID: %1$s</string>
     <!-- Button revoking stored viewer pairing trust -->
     <string name="advanced_revoke_button">Revoke</string>
     <!-- Revoke confirmation dialog title -->
     <string name="advanced_revoke_dialog_title">Revoke paired viewer access?</string>
     <!-- Revoke confirmation dialog warning -->
-    <string name="advanced_revoke_dialog_body">This deletes the stored pairing secret on this old phone. Your viewer will not be able to connect again until you pair while the screen works.</string>
+    <string name="advanced_revoke_dialog_body">This deletes the stored pairing secret on this device. Your viewer will not be able to connect again until you pair again.</string>
     <!-- Revoke confirmation dialog confirm verb -->
     <string name="advanced_revoke_confirm">Revoke access</string>
     <!-- Feedback shown after revoking paired viewer secret -->
@@ -403,14 +409,14 @@
     <!-- Advanced diagnostics clear logs button -->
     <string name="advanced_clear_logs">Clear logs</string>
     <!-- Advanced diagnostics clipboard label -->
-    <string name="advanced_diagnostics_clip_label">VeloCast Old Phone Diagnostics</string>
+    <string name="advanced_diagnostics_clip_label">VeloCast Host Diagnostics</string>
     <!-- Feedback shown after copying redacted diagnostics -->
     <string name="advanced_diagnostics_copied">Redacted diagnostics copied.</string>
     <!-- Feedback shown after clearing logs -->
     <string name="advanced_logs_cleared">Logs cleared.</string>
 
     <!-- Advanced reset section title -->
-    <string name="advanced_reset_title">Reset this old phone setup</string>
+    <string name="advanced_reset_title">Reset device setup</string>
     <!-- Advanced reset card description -->
     <string name="advanced_reset_desc">Removes stored pairing keys, resets preferences, and stops background keep-alive.</string>
     <!-- Advanced reset button -->
@@ -431,7 +437,7 @@
     <!-- Host version label; %1$s is the app version name -->
     <string name="host_about_version">VeloCast Host %1$s</string>
     <!-- Host licence summary -->
-    <string name="host_about_licence_summary">Licensed under Apache-2.0. Rescue-first companion preparing and maintaining old-phone debugging readiness.</string>
+    <string name="host_about_licence_summary">Licensed under Apache-2.0. Host companion app for preparing and maintaining device mirroring readiness.</string>
     <!-- Button in Advanced opening the Privacy and Licences screen -->
     <string name="host_about_open_privacy_licences">Privacy &amp; licences</string>
     <!-- Title of Host Privacy and Licences screen -->

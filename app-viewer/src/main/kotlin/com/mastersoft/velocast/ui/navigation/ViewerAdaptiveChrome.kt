@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -164,7 +165,12 @@ internal fun ViewerAdaptiveScaffold(
         ) { innerPadding ->
             val bodyPadding =
                 resolveBodyPadding(innerPadding, hasFloatingBottomBar, layoutDirection)
-            Row(modifier = Modifier.fillMaxSize().padding(bodyPadding)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(bodyPadding)
+                    .consumeWindowInsets(bodyPadding)
+            ) {
                 if (isTopLevel && widthSizeClass != WindowWidthSizeClass.Compact) {
                     ViewerNavigationRail(destination, fileRecoveryEnabled, onSelectTab)
                 }

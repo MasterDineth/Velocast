@@ -1,9 +1,14 @@
 package com.mastersoft.velocast.host.ui.screens
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -11,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.mastersoft.velocast.designsystem.theme.Spacing
+import com.mastersoft.velocast.designsystem.theme.rememberVeloCastHaptics
 import com.mastersoft.velocast.host.R
 import com.mastersoft.velocast.host.ui.viewmodel.AdvancedUiState
 
@@ -60,25 +66,41 @@ private fun DestructiveConfirmDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit
 ) {
+    val haptics = rememberVeloCastHaptics()
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(text = stringResource(titleRes)) },
         text = { Text(text = stringResource(bodyRes)) },
         confirmButton = {
-            TextButton(
-                onClick = onConfirm,
-                modifier = Modifier.defaultMinSize(minHeight = Spacing.minTouchTarget)
-            ) {
-                Text(
-                    text = stringResource(confirmRes),
-                    color = MaterialTheme.colorScheme.error
+            Button(
+                onClick = {
+                    haptics.reject()
+                    onConfirm()
+                },
+                shape = CircleShape,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                    contentColor = MaterialTheme.colorScheme.onErrorContainer
+                ),
+                modifier = Modifier.defaultMinSize(
+                    minWidth = Spacing.minTouchTarget,
+                    minHeight = Spacing.minTouchTarget
                 )
+            ) {
+                Text(text = stringResource(confirmRes))
             }
         },
         dismissButton = {
             TextButton(
-                onClick = onDismiss,
-                modifier = Modifier.defaultMinSize(minHeight = Spacing.minTouchTarget)
+                onClick = {
+                    haptics.tick()
+                    onDismiss()
+                },
+                shape = CircleShape,
+                modifier = Modifier.defaultMinSize(
+                    minWidth = Spacing.minTouchTarget,
+                    minHeight = Spacing.minTouchTarget
+                )
             ) {
                 Text(text = stringResource(R.string.dialog_cancel))
             }
@@ -92,21 +114,43 @@ private fun ShizukuGuideDialog(
     onOpenSetup: () -> Unit,
     onOpenDownload: () -> Unit
 ) {
+    val haptics = rememberVeloCastHaptics()
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(text = stringResource(R.string.shizuku_guide_dialog_title)) },
         text = { Text(text = stringResource(R.string.shizuku_guide_dialog_body)) },
         confirmButton = {
-            TextButton(onClick = onOpenSetup) {
+            FilledTonalButton(
+                onClick = {
+                    haptics.tick()
+                    onOpenSetup()
+                },
+                shape = CircleShape,
+                modifier = Modifier.defaultMinSize(minHeight = Spacing.minTouchTarget)
+            ) {
                 Text(text = stringResource(R.string.shizuku_guide_open_setup))
             }
         },
         dismissButton = {
-            Row {
-                TextButton(onClick = onOpenDownload) {
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                TextButton(
+                    onClick = {
+                        haptics.tick()
+                        onOpenDownload()
+                    },
+                    shape = CircleShape,
+                    modifier = Modifier.defaultMinSize(minHeight = Spacing.minTouchTarget)
+                ) {
                     Text(text = stringResource(R.string.shizuku_guide_open_download))
                 }
-                TextButton(onClick = onDismiss) {
+                TextButton(
+                    onClick = {
+                        haptics.tick()
+                        onDismiss()
+                    },
+                    shape = CircleShape,
+                    modifier = Modifier.defaultMinSize(minHeight = Spacing.minTouchTarget)
+                ) {
                     Text(text = stringResource(R.string.shizuku_guide_close))
                 }
             }

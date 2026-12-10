@@ -40,10 +40,12 @@ import com.mastersoft.velocast.ui.viewmodel.groupMediaFolders
 import java.io.IOException
 import java.nio.file.Files
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -770,7 +772,10 @@ class FileRecoveryExplorerMediaTest {
         runTest(mainDispatcherRule.dispatcher) {
             val cacheDir = Files.createTempDirectory("velocast_thumb_test").toFile()
             try {
-                val (vm, gateway, photos) = createThumbnailCacheHarness(cacheDir)
+                val (vm, gateway, photos) = createThumbnailCacheHarness(
+                    cacheDir = cacheDir,
+                    ioDispatcher = mainDispatcherRule.dispatcher
+                )
                 val (photo1, photo2) = photos
                 advanceUntilIdle()
                 vm.onAction(FileRecoveryAction.LoadFiles)
@@ -962,10 +967,203 @@ class FileRecoveryExplorerMediaTest {
         now += 500L
         assertFalse(guard.onBackPressed())
     }
+
+    @Test
+    fun `retry scanMediaFolders preserves thumbnail cache while explicit refresh clears it`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val cacheDir = Files.createTempDirectory("velocast_retry_scan_test").toFile()
+            try {
+                val (vm, gateway, photos) = createThumbnailCacheHarness(
+                    cacheDir = cacheDir,
+                    ioDispatcher = mainDispatcherRule.dispatcher
+                )
+                val (photo1, _) = photos
+                advanceUntilIdle()
+                vm.onAction(FileRecoveryAction.LoadFiles)
+                advanceUntilIdle()
+                vm.onThumbnailRequested(photo1.remotePath)
+                advanceUntilIdle()
+                assertEquals(1, gateway.thumbFetchCounts[photo1.remotePath])
+                assertNotNull(vm.uiState.value.mediaFolders.first().coverThumbnail)
+
+                // Re-running LoadFiles (e.g., retry scan) must NOT wipe cached thumbnails.
+                vm.onAction(FileRecoveryAction.LoadFiles)
+                advanceUntilIdle()
+                assertNotNull(vm.uiState.value.mediaFolders.first().coverThumbnail)
+                vm.onThumbnailRequested(photo1.remotePath)
+                advanceUntilIdle()
+                assertEquals(1, gateway.thumbFetchCounts[photo1.remotePath])
+            } finally {
+                cacheDir.deleteRecursively()
+            }
+        }
+
+    @Test
+    fun `thumbnail coordinator pauses during active lightbox preview and media scan`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val store = InMemoryDeviceStore().apply { upsert(sampleDevice(id = "dev-1")) }
+            val photo1 = sampleMediaItem("/sdcard/DCIM/Camera/IMG_1.jpg", 1_000L)
+            val photo2 = sampleMediaItem("/sdcard/DCIM/Camera/IMG_2.jpg", 2_000L)
+            val previewGate = CompletableDeferred<Unit>()
+            val scanGate = CompletableDeferred<Unit>()
+            val gateway = FakeFileRecoveryGateway().apply {
+                mediaFolders = listOf(
+                    MediaFolderSummary(
+                        name = "Camera",
+                        remotePath = "/sdcard/DCIM/Camera",
+                        itemCount = 2,
+                        totalBytes = 3_000L,
+                        latestModifiedEpochSeconds = 1_700_000_000L,
+                        coverItem = photo1,
+                        items = listOf(photo1, photo2)
+                    )
+                )
+                thumbnails[photo1.remotePath] = byteArrayOf(1, 2, 3)
+                thumbnails[photo2.remotePath] = byteArrayOf(4, 5, 6)
+                fullPreviews[photo1.remotePath] = byteArrayOf(9, 8, 7)
+                beforeFullPreview = { previewGate.await() }
+            }
+            val vm = FileRecoveryViewModel(
+                deviceId = "dev-1",
+                deviceStore = store,
+                gateway = gateway,
+                ioDispatcher = mainDispatcherRule.dispatcher
+            )
+            advanceUntilIdle()
+            vm.onAction(FileRecoveryAction.LoadFiles)
+            advanceUntilIdle()
+            vm.onAction(FileRecoveryAction.OpenAlbum("/sdcard/DCIM/Camera"))
+
+            // While Lightbox full preview is loading, background thumbnail fetches must be paused.
+            vm.onAction(FileRecoveryAction.OpenLightbox(photo1))
+            runCurrent()
+            assertTrue(vm.uiState.value.lightbox?.isLoading == true)
+            vm.onThumbnailRequested(photo2.remotePath)
+            runCurrent()
+            assertEquals(null, gateway.thumbFetchCounts[photo2.remotePath])
+
+            // Complete Lightbox preview -> background thumbnails resume on next request.
+            previewGate.complete(Unit)
+            advanceUntilIdle()
+            assertFalse(vm.uiState.value.lightbox?.isLoading ?: true)
+            vm.onAction(FileRecoveryAction.DismissLightbox)
+
+            // While a media scan is active, background thumbnail fetches must also be paused.
+            gateway.beforeScan = { scanGate.await() }
+            vm.onAction(FileRecoveryAction.LoadFiles)
+            runCurrent()
+            assertTrue(vm.uiState.value.isScanningMedia)
+            vm.onThumbnailRequested(photo2.remotePath)
+            runCurrent()
+            assertEquals(null, gateway.thumbFetchCounts[photo2.remotePath])
+
+            scanGate.complete(Unit)
+            advanceUntilIdle()
+            vm.onAction(FileRecoveryAction.OpenAlbum("/sdcard/DCIM/Camera"))
+            vm.onThumbnailRequested(photo2.remotePath)
+            advanceUntilIdle()
+            assertEquals(1, gateway.thumbFetchCounts[photo2.remotePath])
+        }
+
+    @Test
+    fun `session-scoped keep-alive pings only while Files screen is active`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val store = InMemoryDeviceStore().apply { upsert(sampleDevice(id = "dev-1")) }
+            val gateway = FakeFileRecoveryGateway()
+            val vm = FileRecoveryViewModel(
+                deviceId = "dev-1",
+                deviceStore = store,
+                gateway = gateway,
+                keepAliveIntervalMs = 8_000L,
+                ioDispatcher = mainDispatcherRule.dispatcher
+            )
+            runCurrent()
+
+            advanceTimeBy(16_500L)
+            runCurrent()
+            assertEquals(0, gateway.keepAlivePingCount)
+
+            vm.setScreenActive(true)
+            advanceTimeBy(8_000L)
+            runCurrent()
+            assertEquals(1, gateway.keepAlivePingCount)
+
+            advanceTimeBy(8_000L)
+            runCurrent()
+            assertEquals(2, gateway.keepAlivePingCount)
+
+            // Leaving Files cancels the heartbeat immediately.
+            vm.setScreenActive(false)
+            advanceTimeBy(24_000L)
+            runCurrent()
+            assertEquals(2, gateway.keepAlivePingCount)
+        }
+
+    @Test
+    fun `refresh clears old thumbnails and writes new refreshed thumbnails without disk race`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val cacheDir = Files.createTempDirectory("velocast_thumb_refresh_race").toFile()
+            try {
+                val (vm, gateway, photos) = createThumbnailCacheHarness(
+                    cacheDir = cacheDir,
+                    ioDispatcher = mainDispatcherRule.dispatcher
+                )
+                val (photo1, photo2) = photos
+                gateway.thumbnails[photo2.remotePath] = byteArrayOf(9, 9, 9, 9)
+                advanceUntilIdle()
+                vm.onAction(FileRecoveryAction.LoadFiles)
+                advanceUntilIdle()
+                vm.onAction(FileRecoveryAction.OpenAlbum("/sdcard/DCIM/Camera"))
+
+                // Seed disk cache with old photo1 thumbnail.
+                vm.onThumbnailRequested(photo1.remotePath)
+                advanceUntilIdle()
+                assertEquals(1, cacheDir.listFiles().orEmpty().size)
+
+                // Start an in-flight fetch for photo2 that stalls until after Refresh.
+                val staleGate = CompletableDeferred<Unit>()
+                gateway.beforeFetchThumbnail = { item ->
+                    if (item.remotePath == photo2.remotePath) {
+                        staleGate.await()
+                    }
+                }
+                vm.onThumbnailRequested(photo2.remotePath)
+                runCurrent()
+
+                // Update backend thumbnails and trigger explicit Refresh, then immediately request photo1.
+                gateway.thumbnails[photo1.remotePath] = byteArrayOf(7, 7, 7, 7)
+                gateway.thumbnails[photo2.remotePath] = byteArrayOf(8, 8, 8, 8)
+                vm.onAction(FileRecoveryAction.Refresh)
+                runCurrent()
+                vm.onAction(FileRecoveryAction.OpenAlbum("/sdcard/DCIM/Camera"))
+                vm.onThumbnailRequested(photo1.remotePath)
+
+                // Release the pre-refresh in-flight fetch; it must be dropped.
+                staleGate.complete(Unit)
+                advanceUntilIdle()
+
+                val refreshedPhoto1 = vm.uiState.value.albumItems.first { it.item == photo1 }
+                val stalePhoto2 = vm.uiState.value.albumItems.first { it.item == photo2 }
+                assertEquals(listOf<Byte>(7, 7, 7, 7), refreshedPhoto1.thumbnail?.bytes?.toList())
+                assertNull(stalePhoto2.thumbnail)
+                assertTrue(cacheDir.exists())
+                assertEquals(1, cacheDir.listFiles().orEmpty().size)
+
+                // Subsequent request for photo2 fetches the fresh thumbnail cleanly.
+                gateway.beforeFetchThumbnail = {}
+                vm.onThumbnailRequested(photo2.remotePath)
+                advanceUntilIdle()
+                val refreshedPhoto2 = vm.uiState.value.albumItems.first { it.item == photo2 }
+                assertEquals(listOf<Byte>(8, 8, 8, 8), refreshedPhoto2.thumbnail?.bytes?.toList())
+            } finally {
+                cacheDir.deleteRecursively()
+            }
+        }
 }
 
 private fun createThumbnailCacheHarness(
-    cacheDir: java.io.File
+    cacheDir: java.io.File,
+    ioDispatcher: CoroutineDispatcher = kotlinx.coroutines.Dispatchers.IO
 ): Triple<
     FileRecoveryViewModel,
     FakeFileRecoveryGateway,
@@ -991,7 +1189,13 @@ private fun createThumbnailCacheHarness(
         )
         thumbnails[photo1.remotePath] = byteArrayOf(1, 2, 3, 4)
     }
-    val vm = FileRecoveryViewModel("dev-1", store, gateway, thumbnailCacheDir = cacheDir)
+    val vm = FileRecoveryViewModel(
+        deviceId = "dev-1",
+        deviceStore = store,
+        gateway = gateway,
+        thumbnailCacheDir = cacheDir,
+        ioDispatcher = ioDispatcher
+    )
     return Triple(vm, gateway, photo1 to photo2)
 }
 
@@ -1140,10 +1344,15 @@ private class FakeFileRecoveryGateway : FileRecoveryGateway {
     var savedSortPreference: Pair<RecoverySortField, Boolean>? = null
     var savedExplorerViewMode: RecoveryViewMode? = null
     var scanFailure: Throwable? = null
+    var beforeScan: suspend () -> Unit = {}
+    var beforeFullPreview: suspend () -> Unit = {}
     var beforePull: suspend (RecoverableFileItem, (Long, Long) -> Unit) -> Unit = { _, _ -> }
     var beforeMeasureDir: suspend (String) -> Unit = {}
+    var beforeFetchThumbnail: suspend (RecoverableFileItem) -> Unit = {}
+    var keepAlivePingCount: Int = 0
 
     override suspend fun scanMediaFolders(deviceId: String): List<MediaFolderSummary> {
+        beforeScan()
         scanFailure?.let { throw it }
         return foldersByDevice[deviceId] ?: mediaFolders
     }
@@ -1165,12 +1374,15 @@ private class FakeFileRecoveryGateway : FileRecoveryGateway {
     ): List<RecoverableFileItem> = recursiveFolderItems[remoteDir].orEmpty()
 
     override suspend fun fetchThumbnail(deviceId: String, item: RecoverableFileItem): ByteArray? {
+        beforeFetchThumbnail(item)
         thumbFetchCounts[item.remotePath] = (thumbFetchCounts[item.remotePath] ?: 0) + 1
         return thumbnails[item.remotePath]
     }
 
-    override suspend fun fetchFullPreview(deviceId: String, item: RecoverableFileItem): ByteArray? =
-        fullPreviews[item.remotePath]
+    override suspend fun fetchFullPreview(deviceId: String, item: RecoverableFileItem): ByteArray? {
+        beforeFullPreview()
+        return fullPreviews[item.remotePath]
+    }
 
     override suspend fun pullFile(
         deviceId: String,
@@ -1221,6 +1433,11 @@ private class FakeFileRecoveryGateway : FileRecoveryGateway {
 
     override suspend fun deletePartialFile(item: RecoverableFileItem, destinationTreeUri: String) {
         deletedPartials += item.remotePath
+    }
+
+    override suspend fun sendKeepAlivePing(deviceId: String): Boolean {
+        keepAlivePingCount += 1
+        return true
     }
 }
 

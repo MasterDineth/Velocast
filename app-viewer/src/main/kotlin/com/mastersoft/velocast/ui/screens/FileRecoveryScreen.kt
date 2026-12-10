@@ -23,6 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,6 +39,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mastersoft.velocast.R
+import com.mastersoft.velocast.VeloCastViewerApplication
 import com.mastersoft.velocast.designsystem.components.EmptyState
 import com.mastersoft.velocast.designsystem.theme.Spacing
 import com.mastersoft.velocast.designsystem.theme.rememberVeloCastHaptics
@@ -69,6 +71,15 @@ fun FileRecoveryScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    DisposableEffect(context, viewModel) {
+        val app = context.applicationContext as? VeloCastViewerApplication
+        app?.setFileRecoveryWifiActive(true)
+        viewModel.setScreenActive(true)
+        onDispose {
+            viewModel.setScreenActive(false)
+            app?.setFileRecoveryWifiActive(false)
+        }
+    }
     val folderPickerLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocumentTree()
     ) { uri ->
@@ -105,12 +116,7 @@ fun FileRecoveryScreen(
         }
     }
 
-    FileRecoveryContent(
-        state = state,
-        onAction = viewModel::onAction,
-        onThumbnailRequested = viewModel::onThumbnailRequested,
-        modifier = modifier
-    )
+    FileRecoveryContent(state, viewModel::onAction, viewModel::onThumbnailRequested, modifier)
 
     val discardAction = pendingDiscardAction
     if (discardAction != null && state.activeSelectionCount > 0) {

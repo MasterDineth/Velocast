@@ -17,13 +17,18 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
 import com.mastersoft.velocast.designsystem.theme.VeloCastTheme
+import com.mastersoft.velocast.ui.screens.GalleryLightboxOverlay
 import com.mastersoft.velocast.ui.screens.RescueGuideContent
 import com.mastersoft.velocast.ui.screens.SettingsContent
 import com.mastersoft.velocast.ui.screens.rememberDecodedBitmap
+import com.mastersoft.velocast.ui.viewmodel.LightboxPreviewUi
+import com.mastersoft.velocast.ui.viewmodel.RecoverableFileItem
+import com.mastersoft.velocast.ui.viewmodel.RecoverableMediaKind
 import com.mastersoft.velocast.ui.viewmodel.RescueGuideUiState
 import com.mastersoft.velocast.ui.viewmodel.SettingsUiState
 import com.mastersoft.velocast.ui.viewmodel.ThumbnailBytes
 import java.io.ByteArrayOutputStream
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -124,4 +129,67 @@ class ViewerLazyAndThumbnailTest {
         composeRule.waitForIdle()
         assertSame(firstResult, secondInitialResult)
     }
+
+    @Test
+    fun lightboxPreviewBytesReplacesLowResFallbackBitmap() {
+        val lowResPng = encodeSolidPng(width = 2, height = 2)
+        val highResPng = encodeSolidPng(width = 16, height = 16)
+        val item = RecoverableFileItem(
+            remotePath = "/sdcard/DCIM/Camera/IMG_HIGHRES.jpg",
+            name = "IMG_HIGHRES.jpg",
+            parentFolder = "Camera",
+            relativePath = "DCIM/Camera/IMG_HIGHRES.jpg",
+            sizeBytes = 4_096L,
+            modifiedEpochSeconds = 1_700_000_000L,
+            mediaKind = RecoverableMediaKind.IMAGE
+        )
+        val lightboxState = mutableStateOf(
+            LightboxPreviewUi(
+                item = item,
+                fallbackThumbnail = ThumbnailBytes(lowResPng),
+                previewBytes = null,
+                isLoading = false
+            )
+        )
+        var observedBitmap: ImageBitmap? = null
+
+        composeRule.setContent {
+            val current = lightboxState.value
+            observedBitmap = rememberDecodedBitmap(
+                current.previewBytes ?: current.fallbackThumbnail
+            )
+            VeloCastTheme(darkTheme = false, reduceMotion = true) {
+                GalleryLightboxOverlay(
+                    lightbox = current,
+                    isSelected = false,
+                    onToggleSelect = {},
+                    onAction = {}
+                )
+            }
+        }
+
+        composeRule.waitUntil(timeoutMillis = 3_000) {
+            observedBitmap?.width == 2 && observedBitmap?.height == 2
+        }
+        assertEquals(2, observedBitmap?.width)
+        assertEquals(2, observedBitmap?.height)
+
+        lightboxState.value = lightboxState.value.copy(
+            previewBytes = ThumbnailBytes(highResPng)
+        )
+        composeRule.waitForIdle()
+
+        composeRule.waitUntil(timeoutMillis = 3_000) {
+            observedBitmap?.width == 16 && observedBitmap?.height == 16
+        }
+        assertEquals(16, observedBitmap?.width)
+        assertEquals(16, observedBitmap?.height)
+    }
+
+    private fun encodeSolidPng(width: Int, height: Int): ByteArray =
+        ByteArrayOutputStream().use { out ->
+            Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                .compress(Bitmap.CompressFormat.PNG, 100, out)
+            out.toByteArray()
+        }
 }
