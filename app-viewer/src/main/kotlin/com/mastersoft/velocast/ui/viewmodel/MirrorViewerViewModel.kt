@@ -8,6 +8,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mastersoft.velocast.HudBitrateUnit
 import com.mastersoft.velocast.R
+import com.mastersoft.velocast.client.AudioPlaybackStatus
 import com.mastersoft.velocast.client.CoordinatorState
 import com.mastersoft.velocast.client.DeviceStore
 import com.mastersoft.velocast.client.SessionMetricsSnapshot
@@ -72,9 +73,16 @@ data class MirrorViewerUiState(
     val toolboxOffset: IntOffset = IntOffset.Zero,
     val isKeyboardSheetOpen: Boolean = false,
     val keyboardDraft: String = "",
+    val audioStatus: AudioPlaybackStatus = AudioPlaybackStatus.Disabled,
+    val isAudioMuted: Boolean = false,
     val nonFatalError: ViewerErrorUiModel? = null,
     val fatalError: ViewerErrorUiModel? = null
 ) {
+    val isAudioAvailable: Boolean
+        get() = audioStatus == AudioPlaybackStatus.Waiting ||
+            audioStatus == AudioPlaybackStatus.Playing ||
+            audioStatus == AudioPlaybackStatus.Muted
+
     private companion object {
         const val DEFAULT_HUD_OPACITY = 0.85f
     }
@@ -252,6 +260,11 @@ class MirrorViewerViewModel(
                 eventChannel.trySend(
                     MirrorViewerEvent.RequestScreenshotCapture(stateMapper.latestVideoSize)
                 )
+            }
+
+            ToolboxAction.AudioMute -> {
+                mirrorGateway.onToggleAudioMute()
+                mutableState.update { it.copy(isAudioMuted = !it.isAudioMuted) }
             }
         }
     }
@@ -465,6 +478,7 @@ private class MirrorViewerStateMapper(
         val hudConfig = input.hudConfig
         val isNowStreaming = streaming != null
         val hudMetrics = resolveHudMetrics(current, input.metrics, streaming, hudConfig.enabled)
+        val (audioStatus, isAudioMuted) = resolveAudioState(streaming, current)
         return current.copy(
             deviceName = deviceName,
             streamWidth = latestVideoSize?.streamWidth ?: current.streamWidth,
@@ -488,9 +502,20 @@ private class MirrorViewerStateMapper(
             hudLatencyMs = hudMetrics.latencyMs,
             hudBitrateMbps = hudMetrics.bitrateMbps,
             hudFps = hudMetrics.fps,
+            audioStatus = audioStatus,
+            isAudioMuted = isAudioMuted,
             nonFatalError = streaming?.nonFatalError?.let { ViewerErrorMapper.map(it) },
             fatalError = failed?.error?.let { ViewerErrorMapper.map(it) }
         )
+    }
+
+    private fun resolveAudioState(
+        streaming: SessionState.Streaming?,
+        current: MirrorViewerUiState
+    ): Pair<AudioPlaybackStatus, Boolean> = if (streaming != null) {
+        streaming.audioStatus to streaming.isAudioMuted
+    } else {
+        AudioPlaybackStatus.Disabled to current.isAudioMuted
     }
 
     private fun resolveHudMetrics(

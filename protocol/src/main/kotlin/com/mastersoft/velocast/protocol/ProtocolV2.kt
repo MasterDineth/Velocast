@@ -35,6 +35,16 @@ object ProtocolV2 {
     /** Maximum payload of any server to client frame (4 MiB). */
     const val MAX_PAYLOAD = 4 * 1024 * 1024
 
+    /** Maximum payload of a single AUDIO frame (16 KiB). */
+    const val MAX_AUDIO_PAYLOAD = 16 * 1024
+
+    /** Default Opus audio forwarding parameters (`S18B`). */
+    const val AUDIO_SAMPLE_RATE_HZ = 48_000
+    const val AUDIO_CHANNEL_COUNT = 2
+    const val AUDIO_BITRATE_BPS = 128_000
+    const val AUDIO_CONFIG_FIXED_SIZE = 4 + 1
+    const val AUDIO_CONFIG_MIN_SIZE = AUDIO_CONFIG_FIXED_SIZE + 1
+
     /** Maximum payload that follows a client to server control packet (256 KiB). */
     const val MAX_CONTROL_PAYLOAD = 256 * 1024
 

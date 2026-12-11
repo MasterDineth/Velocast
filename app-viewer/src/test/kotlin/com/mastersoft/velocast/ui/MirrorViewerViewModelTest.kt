@@ -4,6 +4,7 @@ package com.mastersoft.velocast.ui
 
 import androidx.compose.ui.unit.IntOffset
 import com.mastersoft.velocast.HudBitrateUnit
+import com.mastersoft.velocast.client.AudioPlaybackStatus
 import com.mastersoft.velocast.client.ConnectionLaunchSource
 import com.mastersoft.velocast.client.CoordinatorState
 import com.mastersoft.velocast.client.InMemoryDeviceStore
@@ -343,6 +344,50 @@ class MirrorViewerViewModelTest {
                 assertEquals(58, vm.uiState.value.hudFps)
                 assertEquals(12.0f, vm.uiState.value.hudBitrateMbps, 0.01f)
                 assertEquals(15, vm.uiState.value.hudLatencyMs)
+            } finally {
+                secret.fill(0)
+                auth.close()
+            }
+        }
+
+    @Test
+    fun `toolbox AudioMute toggles mute state and reflects streaming audio availability`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val device = sampleDevice(id = "dev-1")
+            val store = InMemoryDeviceStore().apply { upsert(device) }
+            val mirrorGateway = FakeViewerMirrorGateway()
+            val secret = SessionSecrets.generate()
+            val auth = HkdfAuthenticator(secret)
+            val endpoint = ServerEndpoint("127.0.0.1", ProtocolV2.DEFAULT_PORT, auth)
+
+            try {
+                mirrorGateway.sessionGateway.mutableCoordinatorState.value =
+                    CoordinatorState.Active(
+                        device = device,
+                        sessionState = SessionState.Streaming(
+                            endpoint = endpoint,
+                            negotiatedVersion = ProtocolV2.VERSION,
+                            negotiatedFeatures = Features.SECURE_CHANNEL or Features.AUDIO_OPUS,
+                            audioStatus = AudioPlaybackStatus.Playing,
+                            isAudioMuted = false
+                        ),
+                        launchSource = ConnectionLaunchSource.USER_SELECTION
+                    )
+                val vm = MirrorViewerViewModel(device.id, store, mirrorGateway)
+                runCurrent()
+
+                assertTrue(vm.uiState.value.isAudioAvailable)
+                assertFalse(vm.uiState.value.isAudioMuted)
+
+                vm.onToolboxAction(ToolboxAction.AudioMute)
+                runCurrent()
+                assertEquals(1, mirrorGateway.audioMuteToggleCount)
+                assertTrue(vm.uiState.value.isAudioMuted)
+
+                vm.onToolboxAction(ToolboxAction.AudioMute)
+                runCurrent()
+                assertEquals(2, mirrorGateway.audioMuteToggleCount)
+                assertFalse(vm.uiState.value.isAudioMuted)
             } finally {
                 secret.fill(0)
                 auth.close()

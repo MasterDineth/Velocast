@@ -145,7 +145,9 @@ class VeloCastViewerApplication : Application() {
             scope = appScope,
             config = SessionConfig(
                 reconnect = reconnectConfig,
-                wantedFeatures = SessionConfig.defaultWantedFeatures(),
+                wantedFeatures = SessionConfig.defaultWantedFeatures(
+                    audioForwardingEnabled = FeatureFlags.isAudioForwardingEnabled(prefs)
+                ),
                 initialStreamConfig = prefs.qualityPreset.toStreamConfig(),
                 targetId = device.id
             ),

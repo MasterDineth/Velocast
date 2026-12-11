@@ -3,7 +3,12 @@
 Update this file whenever you stop. The owner will say "Continue" and you resume from here.
 
 ## Current step
-v2.2.1 (`S18A` polish & `:app-host` M3 Expressive redesign) ready to tag on `step/S18a-file-recovery` with `FeatureFlags.FILE_RECOVERY = true`.
+`S18B` Opus Audio Forwarding implemented on `step/S18b-audio-forwarding` behind `FeatureFlags.AUDIO_FORWARDING` (default `false`).
+
+## Done (S18B)
+- **Protocol (`:protocol`)**: Added `Features.AUDIO_OPUS` (`1 shl 6`), `MessageType.AUDIO` (`0x17`, `SESSION_ONLY`, max 16 KiB) with microsecond `ptsUs`/`captureUs` and `FrameFlags.CONFIG`/`RESET` rules, `AudioConfig` (validated sample rate/channels/CSD + RFC 7845 `buildOpusHead`), `AudioProtocolTest`, golden vector (`audio-opus-packet`), fuzz oracle, and `docs/protocol.md`.
+- **Host Capture & Encoding (`:server-core`)**: Added `platform/AudioCaptureShim.kt` (`ShellAudioCaptureFactory` using `REMOTE_SUBMIX` reflection on Android 11+ as `com.android.shell`), dedicated-thread `AudioForwardingPipeline` + `AndroidMediaCodecOpusEncoder` (`audio/opus` 48 kHz stereo 128 kbps), bounded audio queue in `SessionFrameSink`, graceful `Status(DEGRADED, BIT_AUDIO, "audio")` fallback, R8 keep rules (`consumer-rules.pro` + `release-keep-check.gradle.kts`), and `AudioForwardingPipelineTest`.
+- **Viewer Playback & UI (`:client-core`, `:designsystem`, `:app-viewer`)**: Added `AudioJitterBuffer` (bounded capacity + 120 ms latency cap dropping stale frames), `AudioPlayer` (`AsyncMediaCodecOpusDecoder` + `AndroidLowLatencyAudioTrackSink` `PERFORMANCE_MODE_LOW_LATENCY`), `SessionState.Streaming` / `ClientMediaSession` mute & status APIs, `FeatureFlags.AUDIO_FORWARDING` (`false` default), Settings -> Advanced toggle with `haptics.tick()`, `ToolboxSheet` Mute/Unmute tonal action (`ToolboxAction.AudioMute`) with accessible state labels, and unit tests (`AudioJitterBufferAndPlayerTest`, `MirrorViewerViewModelTest`, `SettingsViewModelTest`).
 
 ## Done (v2.2.1)
 - **Thumbnail Disk Cache Race Fix (`:app-viewer`)**: Serialized `ThumbnailFetchCoordinator.clear()` and `writeDiskEntry()` via `diskMutex` + `cacheGeneration` so async `dir.deleteRecursively()` cannot wipe newly refreshed thumbnails, and stale pre-refresh in-flight writes are dropped; added `FileRecoveryViewModelTest` regression coverage.
@@ -26,12 +31,13 @@ Tagged `v2.1.0`. Core capabilities shipped across `:protocol`, `:server-core`, `
 
 ## Next up (v2.2.0)
 - [x] `S18A` — File & Photo Recovery + One-Tap Rescue Presets
-- [ ] `S18B` — Opus Audio Forwarding
+- [x] `S18B` — Opus Audio Forwarding
 - [ ] `S18C` — MP4 Screen Recording
 - [ ] `S19` — Headless Screen-Off & Remote App Drawer
 - [ ] `S20` — Play Flavor & Pro Entitlements
 
 ## Pending hardware checks
+- `S18B` Opus Audio Forwarding on physical Android 11+ host + viewer: enable **Settings -> Advanced -> Audio forwarding**, verify media playback audio forwards over Wi-Fi/USB, verify Toolbox Mute/Unmute toggle, and verify graceful degradation on OEMs denying `REMOTE_SUBMIX`.
 - `S18A` File & Photo Recovery on physical devices: enable **Settings -> Advanced -> File & photo recovery**, verify One-Tap Rescue Presets (`DCIM`, `Download`/`Documents`, WhatsApp/Telegram) over Wireless ADB and USB OTG, SAF `OpenDocumentTree` export, mid-transfer cancel/disconnect + resume (`.velocast.part`), and SHA-256 verification.
 - 240 fps camera end-to-end latency measurement (`docs/perf-report.md`).
 - 2-hour thermal soak on physical devices (`tools/soak/soak-2hour-stream.sh`).

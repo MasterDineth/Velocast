@@ -98,15 +98,18 @@ data class ServerCapabilities(
         const val FEATURE_CLIPBOARD = 0x02
         const val FEATURE_DISPLAY_POWER = 0x08
         const val FEATURE_ROTATION_EVENTS = 0x10
+        const val FEATURE_AUDIO_OPUS = 0x40
         const val BIT_CLIPBOARD = 1
         const val BIT_DISPLAY_POWER = 3
         const val BIT_ROTATION_EVENTS = 4
+        const val BIT_AUDIO = 6
         const val CAP_INPUT_INJECTION = "input_injection"
         const val CAP_ROTATION_WATCHER = "rotation_watcher"
         const val CAP_DISPLAY_POWER = "display_power"
         const val CAP_NOTIFICATION_SHADE = "notification_shade"
         const val CAP_WAKE = "wake"
         const val CAP_CLIPBOARD = "clipboard"
+        const val CAP_AUDIO = "audio"
         private const val MAX_CAPABILITIES = 6
     }
 }

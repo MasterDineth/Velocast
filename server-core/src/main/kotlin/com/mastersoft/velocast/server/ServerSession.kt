@@ -81,6 +81,7 @@ class ServerSession(
     private var negotiatedFeatures: Int = 0
     private var inputInjector: InputInjector? = null
     private var mediaPipeline: MediaPipeline? = null
+    private var audioPipeline: AudioPipelineHandle? = null
     private var rotationWatcherHandle: Closeable? = null
     private var stateController: DeviceStateController? = null
     private var initialDeviceState: SavedDeviceState? = null
@@ -266,6 +267,7 @@ class ServerSession(
             )
             resources.rescue.reportInitialRescueStatuses()
             resources.pipeline.start()
+            resources.audioPipeline?.start()
             logger.info(TAG, "Session $id active for ${peerSocket.remoteAddress.hostAddress}")
             readSessionCommands(resources, initialCaps)
         } catch (e: ProtocolException) {
@@ -312,6 +314,7 @@ class ServerSession(
             if (state == SessionState.Active) {
                 inputInjector = built.resources.injector
                 mediaPipeline = built.resources.pipeline
+                audioPipeline = built.resources.audioPipeline
                 rotationWatcherHandle = built.resources.watcher
                 stateController = built.controller
                 initialDeviceState = built.resources.savedState
@@ -354,6 +357,7 @@ class ServerSession(
                 keepReading = dispatcher.dispatch(
                     resources.injector,
                     resources.pipeline,
+                    resources.audioPipeline,
                     resources.rescue,
                     resources.clipboard
                 )
@@ -372,6 +376,7 @@ class ServerSession(
         val timer: AutoCloseable?
         val injector: InputInjector?
         val pipeline: MediaPipeline?
+        val audio: AudioPipelineHandle?
         val watcher: Closeable?
         val controller: DeviceStateController?
         val savedState: SavedDeviceState?
@@ -383,6 +388,7 @@ class ServerSession(
             timer = handshakeTimeoutHandle.also { handshakeTimeoutHandle = null }
             injector = inputInjector.also { inputInjector = null }
             pipeline = mediaPipeline.also { mediaPipeline = null }
+            audio = audioPipeline.also { audioPipeline = null }
             watcher = rotationWatcherHandle.also { rotationWatcherHandle = null }
             controller = stateController.also { stateController = null }
             savedState = initialDeviceState.also { initialDeviceState = null }
@@ -402,6 +408,7 @@ class ServerSession(
             }
         }
         SessionIoHelpers.closeQuietly(watcher, "rotation watcher", id, logger)
+        SessionIoHelpers.closeQuietly(audio, "audio pipeline", id, logger)
         SessionIoHelpers.closeQuietly(pipeline, "media pipeline", id, logger)
         SessionIoHelpers.closeQuietly(keepAwake, "keep-awake controller", id, logger)
         SessionIoHelpers.restoreDeviceState(controller, savedState, guardian, id, logger)
@@ -421,6 +428,7 @@ class ServerSession(
 private class ActiveResources(
     val injector: InputInjector,
     val pipeline: MediaPipeline,
+    val audioPipeline: AudioPipelineHandle?,
     val watcher: Closeable?,
     val clipboard: ClipboardBackend?,
     val clipboardSync: ServerClipboardSync,
@@ -477,6 +485,7 @@ private object SessionSetupHelpers {
                 frameSink.enqueuePriority(Status(StatusKind.ROTATION, geom.rotation))
             }
         }
+        val audioPipeline = environment.audioPipelineFactory?.invoke(frameSink, negotiatedFeatures)
         val watcher = environment.registerRotationWatcher { pipeline.notifyRotationChanged() }
         val clipboard = environment.createClipboardBackend()
         val clipboardSync = ServerClipboardSync()
@@ -485,6 +494,7 @@ private object SessionSetupHelpers {
         val resources = ActiveResources(
             injector = injector,
             pipeline = pipeline,
+            audioPipeline = audioPipeline,
             watcher = watcher,
             clipboard = clipboard,
             clipboardSync = clipboardSync,
@@ -505,6 +515,12 @@ private object SessionSetupHelpers {
         SessionIoHelpers.closeQuietly(
             built.resources.watcher,
             "rotation watcher",
+            sessionId,
+            logger
+        )
+        SessionIoHelpers.closeQuietly(
+            built.resources.audioPipeline,
+            "audio pipeline",
             sessionId,
             logger
         )
@@ -532,6 +548,7 @@ private class SessionCommandDispatcher(
     fun dispatch(
         injector: InputInjector,
         pipeline: MediaPipeline,
+        audioPipeline: AudioPipelineHandle?,
         rescue: SessionRescueCoordinator,
         clipboard: ClipboardBackend?
     ): Boolean {
@@ -552,6 +569,7 @@ private class SessionCommandDispatcher(
 
             MessageType.PAUSE -> {
                 injector.cancelAllPointers()
+                audioPipeline?.pause()
                 pipeline.pause()
                 rescue.onSessionPaused()
                 frameSink.enqueuePriority(Status(StatusKind.PAUSED, 1))
@@ -560,6 +578,7 @@ private class SessionCommandDispatcher(
             MessageType.RESUME -> {
                 rescue.onSessionResumed()
                 pipeline.resume()
+                audioPipeline?.resume()
                 frameSink.enqueuePriority(Status(StatusKind.PAUSED, 0))
             }
 

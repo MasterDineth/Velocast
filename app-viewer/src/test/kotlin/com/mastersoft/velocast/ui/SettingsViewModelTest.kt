@@ -211,4 +211,24 @@ class SettingsViewModelTest {
             assertEquals(StreamQualityPreset.MAX, presetApplied)
             assertEquals(StreamQualityPreset.MAX, vm.uiState.value.qualityPreset)
         }
+
+    @Test
+    fun `audio forwarding defaults to false and persists toggle changes`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val gateway = FakeViewerSettingsGateway()
+            val vm = SettingsViewModel(InMemoryDeviceStore(), gateway)
+            runCurrent()
+
+            assertFalse(vm.uiState.value.audioForwardingEnabled)
+
+            vm.onPreferenceAction(SettingsPreferenceAction.SetAudioForwardingEnabled(true))
+            runCurrent()
+            assertTrue(vm.uiState.value.audioForwardingEnabled)
+            assertTrue(gateway.mutablePrefs.value.audioForwardingEnabled)
+
+            vm.onPreferenceAction(SettingsPreferenceAction.SetAudioForwardingEnabled(false))
+            runCurrent()
+            assertFalse(vm.uiState.value.audioForwardingEnabled)
+            assertFalse(gateway.mutablePrefs.value.audioForwardingEnabled)
+        }
 }

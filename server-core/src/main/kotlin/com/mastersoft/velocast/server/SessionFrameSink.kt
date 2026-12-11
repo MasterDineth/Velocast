@@ -41,6 +41,7 @@ class SessionFrameSink(
 
     private val priorityQueue = ArrayDeque<QueuedMessage>()
     private val streamHeaderQueue = ArrayDeque<QueuedMessage>()
+    private val audioQueue = AudioFrameQueue()
     private val videoQueue = FrameQueue(
         capacity = queueCapacity,
         onFrameDropped = { onFrameDroppedCallback?.invoke() }
@@ -175,8 +176,46 @@ class SessionFrameSink(
         return dropped
     }
 
+    fun enqueueAudio(
+        data: ByteArray,
+        length: Int,
+        flags: Int,
+        ptsUs: Long,
+        captureUs: Long
+    ): Boolean {
+        val valid = length in 1..com.mastersoft.velocast.protocol.ProtocolV2.MAX_AUDIO_PAYLOAD
+        if (!valid) return false
+        val slot = audioQueue.acquireSlot(length)
+        data.copyInto(
+            slot.buffer,
+            com.mastersoft.velocast.protocol.ProtocolV2.FRAME_HEADER_SIZE,
+            0,
+            length
+        )
+        slot.payloadLength = length
+        slot.flags = flags
+        slot.ptsUs = ptsUs
+        slot.captureUs = captureUs
+        val shouldWriteSync = queueLock.withLock { !sessionActive && !closing }
+        return if (shouldWriteSync) {
+            synchronized(syncWriteLock) {
+                WriterIoHelpers.writeAudioSlotDirect(writer, FrameHeader(), slot)
+                out.flush()
+            }
+            audioQueue.releaseSlot(slot)
+            false
+        } else {
+            val dropped = audioQueue.enqueue(slot)
+            queueLock.withLock {
+                hasWork.signalAll()
+            }
+            dropped
+        }
+    }
+
     fun clearMediaQueue(): Int = queueLock.withLock {
         streamHeaderQueue.clear()
+        audioQueue.clear()
         videoQueue.clear()
     }
 
@@ -189,6 +228,7 @@ class SessionFrameSink(
             awaitWriterTerminationLocked(timeoutMs)
             priorityQueue.clear()
             streamHeaderQueue.clear()
+            audioQueue.clear()
             videoQueue.clear()
         }
         if (threadToJoin != null && threadToJoin !== Thread.currentThread() &&
@@ -262,6 +302,7 @@ class SessionFrameSink(
 
         private fun pollNextLocked(): Any? = priorityQueue.removeFirstOrNull()
             ?: streamHeaderQueue.removeFirstOrNull()
+            ?: audioQueue.poll()
             ?: videoQueue.poll()
 
         private fun dispatchWorkItem(item: Any, videoHeader: FrameHeader) {
@@ -270,6 +311,17 @@ class SessionFrameSink(
                     synchronized(syncWriteLock) {
                         WriterIoHelpers.writeMessageDirect(writer, item.payload, item.flags)
                         out.flush()
+                    }
+                }
+
+                is AudioFrameSlot -> {
+                    try {
+                        synchronized(syncWriteLock) {
+                            WriterIoHelpers.writeAudioSlotDirect(writer, videoHeader, item)
+                            out.flush()
+                        }
+                    } finally {
+                        audioQueue.releaseSlot(item)
                     }
                 }
 
@@ -327,5 +379,111 @@ private object WriterIoHelpers {
         header.captureUs = slot.captureUs
         writer.writeInPlace(header, slot.buffer, slot.payloadLength)
         writer.nextSeq = (writer.nextSeq + 1) and SEQ_MASK
+    }
+
+    fun writeAudioSlotDirect(writer: FrameWriter, header: FrameHeader, slot: AudioFrameSlot) {
+        header.type = MessageType.AUDIO
+        header.flags = slot.flags
+        header.seq = writer.nextSeq
+        header.ptsUs = slot.ptsUs
+        header.captureUs = slot.captureUs
+        writer.writeInPlace(header, slot.buffer, slot.payloadLength)
+        writer.nextSeq = (writer.nextSeq + 1) and SEQ_MASK
+    }
+}
+
+private class AudioFrameSlot(initialPayloadCapacity: Int) {
+    var buffer: ByteArray =
+        ByteArray(
+            com.mastersoft.velocast.protocol.ProtocolV2.FRAME_HEADER_SIZE + initialPayloadCapacity
+        )
+        private set
+    var payloadLength: Int = 0
+    var flags: Int = 0
+    var ptsUs: Long = 0L
+    var captureUs: Long = 0L
+
+    fun ensurePayloadCapacity(payloadBytes: Int) {
+        val needed = com.mastersoft.velocast.protocol.ProtocolV2.FRAME_HEADER_SIZE + payloadBytes
+        if (buffer.size < needed) {
+            buffer = ByteArray(needed)
+        }
+    }
+
+    fun reset() {
+        payloadLength = 0
+        flags = 0
+        ptsUs = 0L
+        captureUs = 0L
+    }
+}
+
+private class AudioFrameQueue(private val capacity: Int = DEFAULT_AUDIO_CAPACITY) {
+    private val lock = ReentrantLock()
+    private val queue = ArrayDeque<AudioFrameSlot>(capacity)
+    private val freeSlots = ArrayDeque<AudioFrameSlot>(capacity + EXTRA_SLOTS)
+
+    fun acquireSlot(payloadBytes: Int): AudioFrameSlot {
+        val slot = lock.withLock {
+            if (freeSlots.isNotEmpty()) freeSlots.removeLast() else null
+        } ?: AudioFrameSlot(maxOf(INITIAL_AUDIO_SLOT_BYTES, payloadBytes))
+        slot.reset()
+        slot.ensurePayloadCapacity(payloadBytes)
+        return slot
+    }
+
+    fun releaseSlot(slot: AudioFrameSlot) {
+        lock.withLock {
+            if (freeSlots.size < capacity + EXTRA_SLOTS) {
+                slot.reset()
+                freeSlots.addLast(slot)
+            }
+        }
+    }
+
+    fun enqueue(slot: AudioFrameSlot): Boolean = lock.withLock {
+        var dropped = false
+        if (queue.size >= capacity) {
+            val evicted = evictOneLocked()
+            if (freeSlots.size < capacity + EXTRA_SLOTS) {
+                evicted.reset()
+                freeSlots.addLast(evicted)
+            }
+            dropped = true
+        }
+        queue.addLast(slot)
+        dropped
+    }
+
+    fun poll(): AudioFrameSlot? = lock.withLock { queue.removeFirstOrNull() }
+
+    fun clear() {
+        lock.withLock {
+            while (queue.isNotEmpty()) {
+                val item = queue.removeFirst()
+                if (freeSlots.size < capacity + EXTRA_SLOTS) {
+                    item.reset()
+                    freeSlots.addLast(item)
+                }
+            }
+        }
+    }
+
+    private fun evictOneLocked(): AudioFrameSlot {
+        val iter = queue.iterator()
+        while (iter.hasNext()) {
+            val candidate = iter.next()
+            if ((candidate.flags and FrameFlags.CONFIG) == 0) {
+                iter.remove()
+                return candidate
+            }
+        }
+        return queue.removeFirst()
+    }
+
+    private companion object {
+        const val DEFAULT_AUDIO_CAPACITY = 12
+        const val EXTRA_SLOTS = 4
+        const val INITIAL_AUDIO_SLOT_BYTES = 1024
     }
 }

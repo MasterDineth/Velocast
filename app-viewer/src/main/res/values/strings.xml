@@ -691,6 +691,10 @@
     <string name="settings_file_recovery_title">File transfer &amp; recovery</string>
     <!-- Settings Advanced toggle subtitle for File transfer & recovery. -->
     <string name="settings_file_recovery_subtitle">Browse and copy photos, files, and backups directly over Wi-Fi or USB without broad storage permissions.</string>
+    <!-- Settings Advanced toggle title for Opus audio forwarding. -->
+    <string name="settings_audio_forwarding_title">Audio forwarding</string>
+    <!-- Settings Advanced toggle subtitle for Opus audio forwarding. -->
+    <string name="settings_audio_forwarding_subtitle">Stream audio from the mirrored device (Android 11+).</string>
 
     <!-- Action button on Device Details to open Files. -->
     <string name="action_recover_files">Browse files</string>

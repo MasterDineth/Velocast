@@ -9,6 +9,7 @@ import com.mastersoft.velocast.protocol.LaunchMode
 import com.mastersoft.velocast.protocol.ProtocolV2
 import com.mastersoft.velocast.server.platform.AndroidDeviceStateController
 import com.mastersoft.velocast.server.platform.AndroidKeepAwakeController
+import com.mastersoft.velocast.server.platform.AudioCaptureFactory
 import com.mastersoft.velocast.server.platform.BinderInjectorSink
 import com.mastersoft.velocast.server.platform.ClipboardBackend
 import com.mastersoft.velocast.server.platform.DeviceStateController
@@ -21,6 +22,7 @@ import com.mastersoft.velocast.server.platform.ReflectionKeyguardBackend
 import com.mastersoft.velocast.server.platform.RotationWatcherShim
 import com.mastersoft.velocast.server.platform.SavedDeviceState
 import com.mastersoft.velocast.server.platform.ServerCapabilities
+import com.mastersoft.velocast.server.platform.ShellAudioCaptureFactory
 import com.mastersoft.velocast.server.platform.VirtualDisplayBridge
 import java.io.Closeable
 import java.nio.file.Path
@@ -53,6 +55,9 @@ interface SessionEnvironment {
     fun createKeyguardBackend(): KeyguardBackend? = null
 
     fun createClipboardBackend(): ClipboardBackend? = null
+
+    val audioPipelineFactory: ((SessionFrameSink, Int) -> AudioPipelineHandle?)?
+        get() = null
 
     fun sleepWakePoll(millis: Long) = Unit
 
@@ -94,6 +99,10 @@ class AndroidSessionEnvironment(
         platformContext = platformContext,
         logger = logger
     )
+    private val audioCaptureFactory: AudioCaptureFactory = ShellAudioCaptureFactory(
+        platformContext = platformContext,
+        logger = logger
+    )
 
     override val capabilities: Int
         get() {
@@ -109,6 +118,9 @@ class AndroidSessionEnvironment(
             }
             if (clipboardBackend.isSupported) {
                 mask = mask or ServerCapabilities.FEATURE_CLIPBOARD
+            }
+            if (audioCaptureFactory.isSupported()) {
+                mask = mask or Features.AUDIO_OPUS
             }
             return mask
         }
@@ -174,6 +186,21 @@ class AndroidSessionEnvironment(
         ReflectionKeyguardBackend(logger = logger)
 
     override fun createClipboardBackend(): ClipboardBackend = clipboardBackend
+
+    override val audioPipelineFactory: ((SessionFrameSink, Int) -> AudioPipelineHandle?)
+        get() = { sink, negotiatedFeatures ->
+            if ((negotiatedFeatures and Features.AUDIO_OPUS) == 0) {
+                null
+            } else {
+                AudioForwardingPipeline(
+                    captureFactory = audioCaptureFactory,
+                    encoderFactory = { AndroidMediaCodecOpusEncoder(logger) },
+                    frameSink = sink,
+                    clock = clock,
+                    logger = logger
+                )
+            }
+        }
 
     override fun sleepWakePoll(millis: Long) {
         if (millis <= 0L) return

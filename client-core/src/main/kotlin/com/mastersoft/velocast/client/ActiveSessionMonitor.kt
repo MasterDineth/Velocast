@@ -1,5 +1,6 @@
 package com.mastersoft.velocast.client
 
+import com.mastersoft.velocast.protocol.AudioConfig
 import com.mastersoft.velocast.protocol.Bye
 import com.mastersoft.velocast.protocol.ClipboardMessage
 import com.mastersoft.velocast.protocol.CodecConfig
@@ -7,6 +8,7 @@ import com.mastersoft.velocast.protocol.ControlPacket
 import com.mastersoft.velocast.protocol.DeviceInfo
 import com.mastersoft.velocast.protocol.ErrorCode
 import com.mastersoft.velocast.protocol.ErrorMessage
+import com.mastersoft.velocast.protocol.FrameFlags
 import com.mastersoft.velocast.protocol.MessageType
 import com.mastersoft.velocast.protocol.PingRttTokenCodec
 import com.mastersoft.velocast.protocol.Pong
@@ -151,6 +153,17 @@ internal class ActiveSessionMonitor(
                 null
             }
 
+            MessageType.AUDIO -> {
+                if ((frame.flags and FrameFlags.CONFIG) != 0) {
+                    val audioConfig = AudioConfig.decode(frame.payload, 0, frame.payloadLength)
+                    frame.release()
+                    frameConsumer.onAudioConfig(audioConfig, frame.flags)
+                } else {
+                    frameConsumer.onAudioFrame(frame)
+                }
+                null
+            }
+
             MessageType.STATUS -> {
                 handleStatus(scope, Status.decode(frame.payload, 0, frame.payloadLength))
                 null
@@ -236,7 +249,12 @@ internal class ActiveSessionMonitor(
                     stateHolder.updateStreaming { current ->
                         current.copy(
                             serverCapabilities = current.serverCapabilities + (capName to false),
-                            degradedCapabilities = current.degradedCapabilities + capName
+                            degradedCapabilities = current.degradedCapabilities + capName,
+                            audioStatus = if (capName == "audio") {
+                                AudioPlaybackStatus.Unavailable
+                            } else {
+                                current.audioStatus
+                            }
                         )
                     }
                 }

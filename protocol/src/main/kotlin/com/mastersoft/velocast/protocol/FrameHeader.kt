@@ -30,6 +30,7 @@ class FrameHeader {
     var captureUs: Long = 0
 
     val isKeyframe: Boolean get() = (flags and FrameFlags.KEYFRAME) != 0
+    val isConfig: Boolean get() = (flags and FrameFlags.CONFIG) != 0
     val isReset: Boolean get() = (flags and FrameFlags.RESET) != 0
 
     fun copyFrom(other: FrameHeader) {
@@ -62,6 +63,11 @@ internal object FrameRules {
             )
         }
         if (h.length < spec.min) fail(ErrorCode.MALFORMED_MESSAGE, "${h.type} payload too short")
+        if (h.type == MessageType.AUDIO && h.isConfig &&
+            h.length < ProtocolV2.AUDIO_CONFIG_MIN_SIZE
+        ) {
+            fail(ErrorCode.MALFORMED_MESSAGE, "AUDIO config payload too short")
+        }
     }
 
     fun checkPhase(type: MessageType, phase: Phase) {
@@ -93,6 +99,7 @@ internal object FrameRules {
         MessageType.VIDEO -> FrameFlags.KEYFRAME or FrameFlags.RESET
         MessageType.CONFIG -> FrameFlags.CONFIG or FrameFlags.RESET
         MessageType.VIDEO_SIZE -> FrameFlags.RESET
+        MessageType.AUDIO -> FrameFlags.CONFIG or FrameFlags.RESET
         MessageType.ERROR -> FrameFlags.ERROR
         else -> 0
     }
@@ -130,7 +137,7 @@ internal object FrameRules {
     }
 
     private fun checkTimestamps(h: FrameHeader) {
-        if (h.type == MessageType.VIDEO) {
+        if (h.type == MessageType.VIDEO || h.type == MessageType.AUDIO) {
             if (h.ptsUs < 0 ||
                 h.captureUs < 0
             ) {

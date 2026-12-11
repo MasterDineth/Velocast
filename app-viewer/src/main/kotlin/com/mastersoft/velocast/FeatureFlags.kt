@@ -1,7 +1,7 @@
 package com.mastersoft.velocast
 
 /**
- * Feature flags gating optional post-v2.1 capabilities (`S18A`).
+ * Feature flags gating optional post-v2.1 capabilities (`S18A`, `S18B`).
  */
 object FeatureFlags {
     /**
@@ -10,5 +10,13 @@ object FeatureFlags {
      */
     const val FILE_RECOVERY: Boolean = true
 
+    /**
+     * Default value for Opus Audio Forwarding (`false` by default in release;
+     * toggleable in Settings -> Advanced).
+     */
+    const val AUDIO_FORWARDING: Boolean = false
+
     fun isFileRecoveryEnabled(prefs: MirrorPreferences): Boolean = prefs.fileRecoveryEnabled
+
+    fun isAudioForwardingEnabled(prefs: MirrorPreferences): Boolean = prefs.audioForwardingEnabled
 }

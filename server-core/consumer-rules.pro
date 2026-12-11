@@ -19,6 +19,7 @@
 # Preserve platform shim class names and reflection helper entry points
 -keepnames class com.mastersoft.velocast.server.platform.**
 -keep class com.mastersoft.velocast.server.platform.WifiLowLatencyShim { *; }
+-keep class com.mastersoft.velocast.server.platform.ShellAudioCaptureFactory { *; }
 -keepclassmembers class com.mastersoft.velocast.server.platform.VirtualDisplayBridge {
     public static void bypassHiddenApis(...);
 }

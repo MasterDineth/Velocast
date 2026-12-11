@@ -101,4 +101,7 @@ object Features {
 
     /** AES-256-GCM record framing on all post-handshake session traffic (`S06`). */
     const val SECURE_CHANNEL = 1 shl 5
+
+    /** Opus audio forwarding over `MessageType.AUDIO` frames (`S18B`). */
+    const val AUDIO_OPUS = 1 shl 6
 }

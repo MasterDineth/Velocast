@@ -37,3 +37,4 @@ action-display-power-off | c2s | session | 27 00 00 12 00 00 00 05 00 00 00 00 0
 action-display-power-on | c2s | session | 27 00 00 13 00 00 00 04 00 00 00 00 00 00 00 00 | ACTION seq=19 pointer=0 param=4 x=0.0 y=0.0
 status-screen-off | s2c | session | 13 00 00 0A 00 00 00 06 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 09 00 00 00 01 00 | STATUS flags=none seq=10 pts=0 capture=0 kind=SCREEN_OFF value=1 detail=""
 status-screen-locked | s2c | session | 13 00 00 0B 00 00 00 06 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 02 00 00 00 01 00 | STATUS flags=none seq=11 pts=0 capture=0 kind=SCREEN_LOCKED value=1 detail=""
+audio-opus-packet | s2c | session | 17 00 00 0C 00 00 00 04 00 00 00 00 00 0F 42 40 00 00 00 00 00 0F 3E 58 78 01 02 03 | AUDIO flags=none seq=12 pts=1000000 capture=999000 length=4

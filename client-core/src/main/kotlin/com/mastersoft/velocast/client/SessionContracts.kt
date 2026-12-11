@@ -1,5 +1,6 @@
 package com.mastersoft.velocast.client
 
+import com.mastersoft.velocast.protocol.AudioConfig
 import com.mastersoft.velocast.protocol.ClipboardMessage
 import com.mastersoft.velocast.protocol.CodecConfig
 import com.mastersoft.velocast.protocol.DeviceInfo
@@ -114,6 +115,10 @@ interface SessionFrameConsumer {
 
     fun onVideoFrame(frame: ReceivedFrame) = frame.release()
 
+    fun onAudioConfig(config: AudioConfig, flags: Int) = Unit
+
+    fun onAudioFrame(frame: ReceivedFrame) = frame.release()
+
     fun onStatus(status: Status) = Unit
 
     fun onClipboard(clipboard: ClipboardMessage) = Unit
@@ -131,7 +136,11 @@ object NoOpSessionFrameConsumer : SessionFrameConsumer
 interface SessionLifecycleHooks {
     fun onDataChannelSelected(mode: DataChannelMode, reason: String?) = Unit
 
+    fun onSessionNegotiated(negotiatedFeatures: Int) = Unit
+
     suspend fun onBeforePause() = Unit
+
+    fun onAfterResume() = Unit
 
     suspend fun onBeforeDisconnect() = Unit
 
@@ -215,11 +224,17 @@ data class SessionConfig(
 
         fun defaultWantedFeatures(
             codecPreference: ClientCodecPreference = ClientCodecPreference.AUTO,
-            hwHevcSupported: Boolean = HardwareCodecSupport.hasHardwareHevcDecoder()
-        ): Int = if (codecPreference != ClientCodecPreference.H264_ONLY && hwHevcSupported) {
-            DEFAULT_WANTED_FEATURES or Features.HEVC
-        } else {
-            DEFAULT_WANTED_FEATURES
+            hwHevcSupported: Boolean = HardwareCodecSupport.hasHardwareHevcDecoder(),
+            audioForwardingEnabled: Boolean = false
+        ): Int {
+            var mask = DEFAULT_WANTED_FEATURES
+            if (codecPreference != ClientCodecPreference.H264_ONLY && hwHevcSupported) {
+                mask = mask or Features.HEVC
+            }
+            if (audioForwardingEnabled) {
+                mask = mask or Features.AUDIO_OPUS
+            }
+            return mask
         }
     }
 }
