@@ -81,6 +81,50 @@ class AudioForwardingPipelineTest {
     }
 
     @Test
+    fun audioCaptureRuntimeExceptionDegradesGracefullyWithoutCrashing() {
+        val out = ByteArrayOutputStream()
+        val writer = FrameWriter(out).apply { phase = Phase.SESSION }
+        val sink = SessionFrameSink(writer, out)
+        val attemptedLatch = CountDownLatch(1)
+
+        val crashingFactory = object : AudioCaptureFactory {
+            override fun isSupported(sdkInt: Int): Boolean = true
+            override fun open(
+                sampleRateHz: Int,
+                channelCount: Int,
+                bufferSizeBytes: Int
+            ): AudioCaptureSource {
+                attemptedLatch.countDown()
+                throw NullPointerException("Simulated ContextWrapper null base NPE")
+            }
+        }
+        val pipeline = AudioForwardingPipeline(
+            captureFactory = crashingFactory,
+            encoderFactory = { FakeOpusEncoder() },
+            frameSink = sink,
+            clock = FakeAudioClock(),
+            logger = testLogger()
+        )
+        pipeline.start()
+        assertTrue(attemptedLatch.await(2, TimeUnit.SECONDS))
+        Thread.sleep(50)
+        pipeline.close()
+        sink.flushAndClose()
+
+        val reader = FrameReader(ByteArrayInputStream(out.toByteArray())).apply {
+            phase = Phase.SESSION
+        }
+        val h = FrameHeader()
+        assertTrue(reader.readHeader(h))
+        assertEquals(MessageType.STATUS, h.type)
+        val len = reader.readPayload(h)
+        val status = Status.decode(reader.payload, 0, len)
+        assertEquals(StatusKind.DEGRADED, status.kind)
+        assertEquals(ServerCapabilities.BIT_AUDIO, status.value)
+        assertEquals(ServerCapabilities.CAP_AUDIO, status.detail)
+    }
+
+    @Test
     fun audioPipelineEmitsConfigAndTimestampedOpusPackets() {
         val out = ByteArrayOutputStream()
         val writer = FrameWriter(out).apply { phase = Phase.SESSION }

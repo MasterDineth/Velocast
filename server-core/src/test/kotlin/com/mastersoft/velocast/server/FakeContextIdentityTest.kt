@@ -1,5 +1,8 @@
 package com.mastersoft.velocast.server
 
+import android.content.Context
+import com.mastersoft.velocast.server.platform.FakeContext
+import com.mastersoft.velocast.server.platform.PlatformWorkarounds
 import com.mastersoft.velocast.server.platform.ShellIdentity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -38,5 +41,41 @@ class FakeContextIdentityTest {
         assertEquals(0, regularApp.userId)
         assertFalse(regularApp.isShellUid)
         assertFalse(regularApp.isRootUid)
+    }
+
+    @Test
+    fun fakeContextReturnsSafeDefaultsWithNullBaseContext() {
+        val context = FakeContext(
+            uidProvider = { ShellIdentity.SHELL_UID },
+            attachedBaseContext = null
+        )
+        assertEquals(Context.DEVICE_ID_DEFAULT, context.deviceId)
+        assertEquals(0, context.deviceId)
+        assertEquals(ShellIdentity.DEFAULT_PACKAGE_NAME, context.getBasePackageName())
+        assertEquals(ShellIdentity.DEFAULT_PACKAGE_NAME, context.packageName)
+        assertEquals(ShellIdentity.DEFAULT_PACKAGE_NAME, context.opPackageName)
+        assertEquals(0, context.getUserId())
+        assertNull(context.params)
+        assertNull(context.getSystemService("audio"))
+    }
+
+    @Test
+    fun fakeContextSupportsCustomPackageNameAndAttributionTag() {
+        val context = FakeContext(
+            uidProvider = { ShellIdentity.SHELL_UID },
+            requestedPackageName = "shell",
+            requestedAttributionTag = "audio",
+            attachedBaseContext = null
+        )
+        assertEquals("shell", context.getBasePackageName())
+        assertEquals("shell", context.packageName)
+        assertEquals("audio", context.attributionTag)
+        assertEquals(0, context.deviceId)
+    }
+
+    @Test
+    fun platformWorkaroundsBootstrapIsSafeNoOpOnJvm() {
+        assertNull(PlatformWorkarounds.bootstrapActivityThread())
+        assertNull(PlatformWorkarounds.systemContextOrNull())
     }
 }

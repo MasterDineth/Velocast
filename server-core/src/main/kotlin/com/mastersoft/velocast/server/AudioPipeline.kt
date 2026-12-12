@@ -204,6 +204,7 @@ class AudioForwardingPipeline(
         }
     }
 
+    @Suppress("TooGenericExceptionCaught")
     private fun runLoop() {
         val pcmChunkBytes = (sampleRateHz / CHUNKS_PER_SECOND) * channelCount * BYTES_PER_SAMPLE
         var source: AudioCaptureSource? = null
@@ -228,6 +229,13 @@ class AudioForwardingPipeline(
         } catch (e: IllegalArgumentException) {
             if (!closed.get()) {
                 degradeAudio("Opus audio format unsupported: ${e.message}", e)
+            }
+        } catch (e: RuntimeException) {
+            if (!closed.get()) {
+                degradeAudio(
+                    "Unexpected audio pipeline error (${e.javaClass.simpleName}): ${e.message}",
+                    e
+                )
             }
         } finally {
             activeSource = null

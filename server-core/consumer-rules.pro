@@ -13,6 +13,8 @@
 -keep class com.mastersoft.velocast.server.platform.FakeContext {
     public <init>(...);
     public int getUserId();
+    public java.lang.String getBasePackageName();
+    public int getDeviceId();
 }
 -keep interface com.mastersoft.velocast.server.platform.PlatformContext { *; }
 
@@ -20,6 +22,7 @@
 -keepnames class com.mastersoft.velocast.server.platform.**
 -keep class com.mastersoft.velocast.server.platform.WifiLowLatencyShim { *; }
 -keep class com.mastersoft.velocast.server.platform.ShellAudioCaptureFactory { *; }
+-keep class com.mastersoft.velocast.server.platform.PlatformWorkarounds { *; }
 -keepclassmembers class com.mastersoft.velocast.server.platform.VirtualDisplayBridge {
     public static void bypassHiddenApis(...);
 }
@@ -32,6 +35,7 @@
 -keepattributes InnerClasses,EnclosingMethod,Signature,SourceFile,LineNumberTable
 
 # Framework hidden classes accessed dynamically via Class.forName / HiddenApiBypass
+-dontwarn android.app.ActivityThread
 -dontwarn com.android.internal.os.ClassLoaderFactory
 -dontwarn com.android.server.display.DisplayControl
 -dontwarn android.hardware.display.DisplayManagerGlobal

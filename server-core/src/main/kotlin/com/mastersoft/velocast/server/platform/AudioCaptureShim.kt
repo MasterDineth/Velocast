@@ -89,6 +89,7 @@ class ShellAudioCaptureFactory(
     }
 
     @SuppressLint("MissingPermission")
+    @Suppress("TooGenericExceptionCaught")
     private fun buildShellAudioRecord(
         sampleRateHz: Int,
         channelMask: Int,
@@ -101,22 +102,80 @@ class ShellAudioCaptureFactory(
             .build()
         val attributes = buildInternalCaptureAttributes()
         return try {
-            val builder = AudioRecord.Builder()
-                .setAudioFormat(format)
-                .setBufferSizeInBytes(bufferSizeBytes)
-            applyBuilderHiddenOptions(builder, attributes)
-            builder.build()
+            buildAudioRecordWithContext(
+                format = format,
+                attributes = attributes,
+                bufferSizeBytes = bufferSizeBytes,
+                context = platformContext.asAndroidContext()
+            )
+        } catch (e: SecurityException) {
+            retryWithFallbackContext(format, attributes, bufferSizeBytes, "permission denied", e)
+        } catch (e: UnsupportedOperationException) {
+            retryWithFallbackContext(format, attributes, bufferSizeBytes, "unsupported", e)
+        } catch (e: InvocationTargetException) {
+            failUnavailable("AudioRecord reflection invocation failed", e.cause ?: e)
         } catch (e: ReflectiveOperationException) {
             failUnavailable("AudioRecord reflection failed", e)
-        } catch (e: SecurityException) {
-            failUnavailable("Audio capture permission denied", e)
-        } catch (e: UnsupportedOperationException) {
-            failUnavailable("Audio capture unsupported on this ROM", e)
-        } catch (e: IllegalArgumentException) {
-            failUnavailable("AudioRecord rejected parameters", e)
-        } catch (e: IllegalStateException) {
-            failUnavailable("AudioRecord illegal state", e)
+        } catch (e: RuntimeException) {
+            failUnavailable("AudioRecord creation failed (${e.javaClass.simpleName})", e)
         }
+    }
+
+    @SuppressLint("MissingPermission")
+    @Suppress("TooGenericExceptionCaught")
+    private fun retryWithFallbackContext(
+        format: AudioFormat,
+        attributes: AudioAttributes,
+        bufferSizeBytes: Int,
+        reason: String,
+        primaryError: RuntimeException
+    ): AudioRecord {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            failUnavailable("Audio capture $reason", primaryError)
+        }
+        val fallbackPackage = if (platformContext.callerPackage ==
+            ShellIdentity.DEFAULT_PACKAGE_NAME
+        ) {
+            FALLBACK_SHELL_PACKAGE
+        } else {
+            ShellIdentity.DEFAULT_PACKAGE_NAME
+        }
+        logger.warn(
+            TAG,
+            "AudioRecord build $reason for package=${platformContext.callerPackage}; " +
+                "retrying with package=$fallbackPackage",
+            primaryError
+        )
+        val fallbackContext = FakeContext(requestedPackageName = fallbackPackage)
+        return try {
+            buildAudioRecordWithContext(format, attributes, bufferSizeBytes, fallbackContext)
+        } catch (e: InvocationTargetException) {
+            failUnavailable(
+                "Audio capture fallback ($fallbackPackage) reflection failed",
+                e.cause ?: e
+            )
+        } catch (e: ReflectiveOperationException) {
+            failUnavailable("Audio capture fallback ($fallbackPackage) reflection failed", e)
+        } catch (e: RuntimeException) {
+            failUnavailable(
+                "Audio capture fallback ($fallbackPackage) failed (${e.javaClass.simpleName})",
+                e
+            )
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun buildAudioRecordWithContext(
+        format: AudioFormat,
+        attributes: AudioAttributes,
+        bufferSizeBytes: Int,
+        context: Context
+    ): AudioRecord {
+        val builder = AudioRecord.Builder()
+            .setAudioFormat(format)
+            .setBufferSizeInBytes(bufferSizeBytes)
+        applyBuilderHiddenOptions(builder, attributes, context)
+        return builder.build()
     }
 
     private fun failUnavailable(message: String, cause: Throwable? = null): Nothing =
@@ -146,7 +205,8 @@ class ShellAudioCaptureFactory(
 
     private fun applyBuilderHiddenOptions(
         builder: AudioRecord.Builder,
-        attributes: AudioAttributes
+        attributes: AudioAttributes,
+        context: Context
     ) {
         val setAttrs = AudioRecord.Builder::class.java.getMethod(
             "setAudioAttributes",
@@ -158,12 +218,13 @@ class ShellAudioCaptureFactory(
                 "setContext",
                 Context::class.java
             )
-            setContext.invoke(builder, platformContext.asAndroidContext())
+            setContext.invoke(builder, context)
         }
     }
 
     companion object {
         const val MIN_AUDIO_CAPTURE_SDK = Build.VERSION_CODES.R
+        private const val FALLBACK_SHELL_PACKAGE = "shell"
         private const val BUFFER_MULTIPLIER = 2
         private const val TAG = "AudioCaptureShim"
     }
