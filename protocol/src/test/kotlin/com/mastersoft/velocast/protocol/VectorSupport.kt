@@ -71,7 +71,7 @@ object VectorSupport {
                 it.phase = phase
                 it.nextSeq = h.seq
             }
-            if (h.type == MessageType.VIDEO) {
+            if (h.type == MessageType.VIDEO || h.type == MessageType.AUDIO) {
                 writer.write(h, reader.payload, 0, h.length)
             } else {
                 writer.writeMessage(decodeServerPayload(h.type, reader.payload, h.length), h.flags)
@@ -125,10 +125,15 @@ object VectorSupport {
     private fun describeFrame(h: FrameHeader, payload: ByteArray): String {
         val head = "${h.type} flags=${flagNames(h.flags)} seq=${h.seq} " +
             "pts=${h.ptsUs} capture=${h.captureUs} "
-        return head + if (h.type == MessageType.VIDEO) {
-            "length=${h.length}"
-        } else {
-            describePayload(decodeServerPayload(h.type, payload, h.length))
+        return head + when {
+            h.type == MessageType.VIDEO -> "length=${h.length}"
+
+            h.type == MessageType.AUDIO && h.isConfig ->
+                describePayload(AudioConfig.decode(payload, 0, h.length))
+
+            h.type == MessageType.AUDIO -> "length=${h.length}"
+
+            else -> describePayload(decodeServerPayload(h.type, payload, h.length))
         }
     }
 
@@ -158,6 +163,8 @@ object VectorSupport {
                 "model=\"${p.model}\""
 
         is CodecConfig -> "codec=${p.codec} csd=${lowerHex(p.csd)}"
+
+        is AudioConfig -> "rate=${p.sampleRateHz} ch=${p.channelCount} csd=${lowerHex(p.csd)}"
 
         is VideoSize ->
             "stream=${p.streamWidth}x${p.streamHeight} " +

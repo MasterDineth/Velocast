@@ -115,6 +115,7 @@ class FuzzTest {
             DeviceInfo::decode,
             VideoSize::decode,
             CodecConfig::decode,
+            AudioConfig::decode,
             Status::decode,
             ErrorMessage::decode,
             Pong::decode,
@@ -304,13 +305,23 @@ private object FrameOracle {
             MessageType.SERVER_HELLO -> if (h.length != 22) violate("server hello length")
             MessageType.DEVICE_INFO -> if (h.length !in 10..106) violate("device info length")
             MessageType.PONG -> if (h.length != 12) violate("pong length")
+            MessageType.AUDIO -> checkAudioLength(h)
             else -> Unit
+        }
+    }
+
+    private fun checkAudioLength(h: FrameHeader) {
+        if (h.length > ProtocolV2.MAX_AUDIO_PAYLOAD) violate("audio length")
+        if (h.isConfig && h.length < ProtocolV2.AUDIO_CONFIG_MIN_SIZE) {
+            violate("audio config length")
         }
     }
 
     private fun checkFlags(h: FrameHeader) {
         if ((h.flags and 0xF0) != 0) violate("reserved flags")
-        if (((h.flags and FrameFlags.CONFIG) != 0) != (h.type == MessageType.CONFIG)) {
+        val hasConfig = (h.flags and FrameFlags.CONFIG) != 0
+        if (h.type == MessageType.CONFIG && !hasConfig) violate("config flag")
+        if (hasConfig && h.type != MessageType.CONFIG && h.type != MessageType.AUDIO) {
             violate("config flag")
         }
         if (((h.flags and FrameFlags.ERROR) != 0) != (h.type == MessageType.ERROR)) {
@@ -322,9 +333,11 @@ private object FrameOracle {
     }
 
     private fun checkTimestamps(h: FrameHeader) {
-        if (h.type == MessageType.VIDEO) {
+        if (h.type == MessageType.VIDEO || h.type == MessageType.AUDIO) {
             if (h.ptsUs < 0 || h.captureUs < 0) violate("negative timestamps")
-            if (h.isReset && !h.isKeyframe) violate("reset without keyframe")
+            if (h.type == MessageType.VIDEO && h.isReset && !h.isKeyframe) {
+                violate("reset without keyframe")
+            }
         } else if (h.ptsUs != 0L || h.captureUs != 0L) {
             violate("timestamps on ${h.type}")
         }

@@ -115,8 +115,16 @@
     <string name="vc_toolbox_screen_off">Screen off</string>
     <!-- Toolbox action button label to open the keyboard and paste sheet. -->
     <string name="vc_toolbox_keyboard">Keyboard</string>
-    <!-- Toolbox action button label to capture a screenshot of the old phone. -->
+    <!-- Toolbox action button label to capture a screenshot of the mirrored device. -->
     <string name="vc_toolbox_screenshot">Screenshot</string>
+    <!-- Toolbox action button label to mute forwarded audio. -->
+    <string name="vc_toolbox_mute_audio">Mute audio</string>
+    <!-- Toolbox action button label to unmute forwarded audio. -->
+    <string name="vc_toolbox_unmute_audio">Unmute audio</string>
+    <!-- Accessibility state description when forwarded audio is muted. -->
+    <string name="vc_toolbox_audio_state_muted">Audio muted</string>
+    <!-- Accessibility state description when forwarded audio is active. -->
+    <string name="vc_toolbox_audio_state_unmuted">Audio on</string>
     <!-- Toolbox action button label to disconnect from the old phone. -->
     <string name="vc_toolbox_disconnect">Disconnect</string>
     <!-- Accessibility label for the floating mirror toolbox sheet. -->

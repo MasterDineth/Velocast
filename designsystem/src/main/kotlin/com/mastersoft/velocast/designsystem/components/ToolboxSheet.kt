@@ -36,6 +36,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -54,6 +55,7 @@ private val ToolboxElevation = 4.dp
 private const val DISABLED_ALPHA = 0.38f
 private const val DIVIDER_ALPHA = 0.16f
 private const val DISCONNECT_TINT_WEIGHT = 0.75f
+private const val MUTED_CONTAINER_ALPHA = 0.28f
 
 /**
  * Remote hardware/navigation actions available in [ToolboxSheet].
@@ -65,30 +67,39 @@ enum class ToolboxAction {
     Wake,
     ScreenOff,
     Keyboard,
-    Screenshot
+    Screenshot,
+    AudioMute
 }
 
 @Immutable
 private data class ToolboxActionSpec(@DrawableRes val iconRes: Int, @StringRes val labelRes: Int)
 
-private fun toolboxSpecFor(action: ToolboxAction): ToolboxActionSpec = when (action) {
-    ToolboxAction.Back -> ToolboxActionSpec(VeloCastIcons.ArrowBack, R.string.vc_toolbox_back)
+private fun toolboxSpecFor(action: ToolboxAction, isAudioMuted: Boolean): ToolboxActionSpec =
+    when (action) {
+        ToolboxAction.Back -> ToolboxActionSpec(VeloCastIcons.ArrowBack, R.string.vc_toolbox_back)
 
-    ToolboxAction.Home -> ToolboxActionSpec(VeloCastIcons.Home, R.string.vc_toolbox_home)
+        ToolboxAction.Home -> ToolboxActionSpec(VeloCastIcons.Home, R.string.vc_toolbox_home)
 
-    ToolboxAction.Recents -> ToolboxActionSpec(VeloCastIcons.Recents, R.string.vc_toolbox_recents)
+        ToolboxAction.Recents ->
+            ToolboxActionSpec(VeloCastIcons.Recents, R.string.vc_toolbox_recents)
 
-    ToolboxAction.Wake -> ToolboxActionSpec(VeloCastIcons.Wake, R.string.vc_toolbox_wake)
+        ToolboxAction.Wake -> ToolboxActionSpec(VeloCastIcons.Wake, R.string.vc_toolbox_wake)
 
-    ToolboxAction.ScreenOff ->
-        ToolboxActionSpec(VeloCastIcons.ScreenOff, R.string.vc_toolbox_screen_off)
+        ToolboxAction.ScreenOff ->
+            ToolboxActionSpec(VeloCastIcons.ScreenOff, R.string.vc_toolbox_screen_off)
 
-    ToolboxAction.Keyboard ->
-        ToolboxActionSpec(VeloCastIcons.Keyboard, R.string.vc_toolbox_keyboard)
+        ToolboxAction.Keyboard ->
+            ToolboxActionSpec(VeloCastIcons.Keyboard, R.string.vc_toolbox_keyboard)
 
-    ToolboxAction.Screenshot ->
-        ToolboxActionSpec(VeloCastIcons.Screenshot, R.string.vc_toolbox_screenshot)
-}
+        ToolboxAction.Screenshot ->
+            ToolboxActionSpec(VeloCastIcons.Screenshot, R.string.vc_toolbox_screenshot)
+
+        ToolboxAction.AudioMute -> if (isAudioMuted) {
+            ToolboxActionSpec(VeloCastIcons.VolumeOff, R.string.vc_toolbox_unmute_audio)
+        } else {
+            ToolboxActionSpec(VeloCastIcons.VolumeUp, R.string.vc_toolbox_mute_audio)
+        }
+    }
 
 /**
  * Slim vertical dark translucent toolbox rail with keyboard-focusable controls for Back, Home,
@@ -103,28 +114,20 @@ fun ToolboxSheet(
     onOffsetChange: ((IntOffset) -> Unit)? = null,
     dragBounds: IntSize? = null,
     enabledActions: Set<ToolboxAction> = ToolboxAction.entries.toSet(),
+    isAudioMuted: Boolean = false,
     onDisconnect: (() -> Unit)? = null
 ) {
     var currentOffset by remember(savedOffset) { mutableStateOf(savedOffset) }
     var sheetSize by remember { mutableStateOf(IntSize.Zero) }
     val sheetLabel = stringResource(R.string.vc_toolbox_sheet_label)
 
-    val dragModifier = if (onOffsetChange != null) {
-        Modifier.pointerInput(onOffsetChange, dragBounds, sheetSize) {
-            detectDragGestures(
-                onDragEnd = { onOffsetChange(currentOffset) }
-            ) { change, dragAmount ->
-                change.consume()
-                val raw = currentOffset + IntOffset(
-                    dragAmount.x.roundToInt(),
-                    dragAmount.y.roundToInt()
-                )
-                currentOffset = clampToolboxOffset(raw, dragBounds, sheetSize)
-            }
-        }
-    } else {
-        Modifier
-    }
+    val dragModifier = toolboxDragModifier(
+        onOffsetChange = onOffsetChange,
+        dragBounds = dragBounds,
+        sheetSize = sheetSize,
+        currentOffset = { currentOffset },
+        onOffsetUpdated = { currentOffset = it }
+    )
 
     Surface(
         modifier = modifier
@@ -149,6 +152,7 @@ fun ToolboxSheet(
                 ToolboxActionButton(
                     action = action,
                     enabled = action in enabledActions,
+                    isAudioMuted = isAudioMuted,
                     onClick = {
                         onOffsetChange?.invoke(currentOffset)
                         onAction(action)
@@ -187,9 +191,30 @@ private fun ToolboxDisconnectSection(onClick: () -> Unit) {
 }
 
 @Composable
-private fun ToolboxActionButton(action: ToolboxAction, enabled: Boolean, onClick: () -> Unit) {
-    val spec = toolboxSpecFor(action)
+private fun ToolboxActionButton(
+    action: ToolboxAction,
+    enabled: Boolean,
+    isAudioMuted: Boolean,
+    onClick: () -> Unit
+) {
+    val spec = toolboxSpecFor(action, isAudioMuted)
     val label = stringResource(spec.labelRes)
+    val stateDesc = if (action == ToolboxAction.AudioMute) {
+        stringResource(
+            if (isAudioMuted) {
+                R.string.vc_toolbox_audio_state_muted
+            } else {
+                R.string.vc_toolbox_audio_state_unmuted
+            }
+        )
+    } else {
+        null
+    }
+    val containerColor = if (action == ToolboxAction.AudioMute && enabled && isAudioMuted) {
+        MaterialTheme.colorScheme.secondaryContainer.copy(alpha = MUTED_CONTAINER_ALPHA)
+    } else {
+        Color.Transparent
+    }
     val contentColor = if (enabled) {
         VeloCastTheme.colors.onHudScrim
     } else {
@@ -198,7 +223,9 @@ private fun ToolboxActionButton(action: ToolboxAction, enabled: Boolean, onClick
     ToolboxRailButton(
         iconRes = spec.iconRes,
         label = label,
+        stateDesc = stateDesc,
         enabled = enabled,
+        containerColor = containerColor,
         contentColor = contentColor,
         onClick = onClick
     )
@@ -210,13 +237,15 @@ private fun ToolboxRailButton(
     label: String,
     enabled: Boolean,
     contentColor: Color,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    stateDesc: String? = null,
+    containerColor: Color = Color.Transparent
 ) {
     Surface(
         onClick = onClick,
         enabled = enabled,
         shape = RoundedCornerShape(ToolboxItemCorner),
-        color = Color.Transparent,
+        color = containerColor,
         contentColor = contentColor,
         modifier = Modifier
             .fillMaxWidth()
@@ -225,7 +254,12 @@ private fun ToolboxRailButton(
                 minHeight = Spacing.minTouchTarget
             )
             .focusable()
-            .semantics { contentDescription = label }
+            .semantics {
+                contentDescription = label
+                if (stateDesc != null) {
+                    stateDescription = stateDesc
+                }
+            }
     ) {
         Box(
             modifier = Modifier
@@ -242,6 +276,29 @@ private fun ToolboxRailButton(
             )
         }
     }
+}
+
+private fun toolboxDragModifier(
+    onOffsetChange: ((IntOffset) -> Unit)?,
+    dragBounds: IntSize?,
+    sheetSize: IntSize,
+    currentOffset: () -> IntOffset,
+    onOffsetUpdated: (IntOffset) -> Unit
+): Modifier = if (onOffsetChange != null) {
+    Modifier.pointerInput(onOffsetChange, dragBounds, sheetSize) {
+        detectDragGestures(
+            onDragEnd = { onOffsetChange(currentOffset()) }
+        ) { change, dragAmount ->
+            change.consume()
+            val raw = currentOffset() + IntOffset(
+                dragAmount.x.roundToInt(),
+                dragAmount.y.roundToInt()
+            )
+            onOffsetUpdated(clampToolboxOffset(raw, dragBounds, sheetSize))
+        }
+    }
+} else {
+    Modifier
 }
 
 private fun clampToolboxOffset(

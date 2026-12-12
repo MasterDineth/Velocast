@@ -185,7 +185,13 @@ class FakeViewerMirrorGateway(
         sentClipboard += text to paste
     }
 
+    var audioMuteToggleCount = 0
+
     override fun readViewerClipboardText(): String? = clipboardText
+
+    override val onToggleAudioMute: () -> Unit = {
+        audioMuteToggleCount++
+    }
 }
 
 class FakeViewerSettingsGateway(
@@ -199,8 +205,14 @@ class FakeViewerSettingsGateway(
 
     val disconnectedDeviceIds = mutableListOf<String>()
 
-    override val featureFlags: FeatureFlagController = FeatureFlagController { enabled ->
-        mutablePrefs.value = mutablePrefs.value.copy(fileRecoveryEnabled = enabled)
+    override val featureFlags: FeatureFlagController = object : FeatureFlagController {
+        override fun setFileRecoveryEnabled(enabled: Boolean) {
+            mutablePrefs.value = mutablePrefs.value.copy(fileRecoveryEnabled = enabled)
+        }
+
+        override fun setAudioForwardingEnabled(enabled: Boolean) {
+            mutablePrefs.value = mutablePrefs.value.copy(audioForwardingEnabled = enabled)
+        }
     }
 
     override fun setAutoConnectEnabled(enabled: Boolean) {

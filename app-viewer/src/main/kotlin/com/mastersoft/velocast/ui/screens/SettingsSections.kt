@@ -345,11 +345,13 @@ private fun AdvancedSettingsOptions(
     state: SettingsUiState,
     onPreferenceAction: (SettingsPreferenceAction) -> Unit
 ) {
+    val haptics = rememberVeloCastHaptics()
     ToggleRow(
         title = stringResource(R.string.settings_clipboard_host_to_viewer_title),
         supportingText = stringResource(R.string.settings_clipboard_host_to_viewer_subtitle),
         checked = state.clipboardHostToViewerEnabled,
         onCheckedChange = {
+            haptics.tick()
             onPreferenceAction(SettingsPreferenceAction.SetClipboardHostToViewer(it))
         }
     )
@@ -359,7 +361,18 @@ private fun AdvancedSettingsOptions(
         supportingText = stringResource(R.string.settings_file_recovery_subtitle),
         checked = state.fileRecoveryEnabled,
         onCheckedChange = {
+            haptics.tick()
             onPreferenceAction(SettingsPreferenceAction.SetFileRecoveryEnabled(it))
+        }
+    )
+    SettingsSubtleDivider()
+    ToggleRow(
+        title = stringResource(R.string.settings_audio_forwarding_title),
+        supportingText = stringResource(R.string.settings_audio_forwarding_subtitle),
+        checked = state.audioForwardingEnabled,
+        onCheckedChange = {
+            haptics.tick()
+            onPreferenceAction(SettingsPreferenceAction.SetAudioForwardingEnabled(it))
         }
     )
     Text(

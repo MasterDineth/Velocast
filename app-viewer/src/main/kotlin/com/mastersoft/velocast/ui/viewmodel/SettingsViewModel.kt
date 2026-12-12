@@ -74,6 +74,7 @@ data class SettingsUiState(
     val hudBitrateUnit: HudBitrateUnit = HudBitrateUnit.MBPS,
     val clipboardHostToViewerEnabled: Boolean = false,
     val fileRecoveryEnabled: Boolean = FeatureFlags.FILE_RECOVERY,
+    val audioForwardingEnabled: Boolean = FeatureFlags.AUDIO_FORWARDING,
     val telemetry: SettingsTelemetryUi = SettingsTelemetryUi(),
     val pairedDevices: List<PairedDeviceSettingsItem> = emptyList(),
     val advancedExpanded: Boolean = false,
@@ -95,6 +96,7 @@ sealed interface SettingsPreferenceAction {
     data class SetHudBitrateUnit(val unit: HudBitrateUnit) : SettingsPreferenceAction
     data class SetClipboardHostToViewer(val enabled: Boolean) : SettingsPreferenceAction
     data class SetFileRecoveryEnabled(val enabled: Boolean) : SettingsPreferenceAction
+    data class SetAudioForwardingEnabled(val enabled: Boolean) : SettingsPreferenceAction
     data object ToggleAdvanced : SettingsPreferenceAction
 }
 
@@ -167,6 +169,7 @@ class SettingsViewModel(
                     hudBitrateUnit = prefs.hudBitrateUnit,
                     clipboardHostToViewerEnabled = prefs.clipboardHostToViewerEnabled,
                     fileRecoveryEnabled = prefs.fileRecoveryEnabled,
+                    audioForwardingEnabled = prefs.audioForwardingEnabled,
                     telemetry = telemetry,
                     pairedDevices = paired,
                     advancedExpanded = extras.advancedExpanded,
@@ -216,6 +219,9 @@ class SettingsViewModel(
 
             is SettingsPreferenceAction.SetFileRecoveryEnabled ->
                 settingsGateway.featureFlags.setFileRecoveryEnabled(action.enabled)
+
+            is SettingsPreferenceAction.SetAudioForwardingEnabled ->
+                settingsGateway.featureFlags.setAudioForwardingEnabled(action.enabled)
 
             SettingsPreferenceAction.ToggleAdvanced ->
                 mutableUiExtras.update { it.copy(advancedExpanded = !it.advancedExpanded) }

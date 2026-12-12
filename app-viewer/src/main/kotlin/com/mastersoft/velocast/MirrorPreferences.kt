@@ -128,6 +128,10 @@ class MirrorPreferences(context: Context) {
         get() = prefs.getBoolean("pref_file_recovery_enabled", FeatureFlags.FILE_RECOVERY)
         set(v) = prefs.edit().putBoolean("pref_file_recovery_enabled", v).apply()
 
+    var audioForwardingEnabled: Boolean
+        get() = prefs.getBoolean("pref_audio_forwarding_enabled", FeatureFlags.AUDIO_FORWARDING)
+        set(v) = prefs.edit().putBoolean("pref_audio_forwarding_enabled", v).apply()
+
     var recoveryDestinationTreeUri: String?
         get() = prefs.getString("pref_recovery_dest_tree_uri", null)
         set(v) = prefs.edit().putString("pref_recovery_dest_tree_uri", v).apply()

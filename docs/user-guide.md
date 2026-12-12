@@ -89,6 +89,14 @@ VeloCast can pull photos, videos, documents, and device backups directly from yo
    - **Full File Explorer**: Browse `/sdcard`, inspect real folder sizes, select files or folders recursively, and copy them while preserving subfolder structure.
 5. **Pause, cancel, or resume**: Use the floating dock (`✕ Discard` / `Copy →`) to start saving. You can pause or resume anytime without losing progress, while integrity checks run automatically in the background.
 
+### Audio Forwarding (Optional · Android 11+)
+
+VeloCast can forward playback audio from the mirrored device over the encrypted session using low-latency Opus (48 kHz stereo, 128 kbps).
+
+1. **Enable in Settings**: Open **Settings -> Advanced** and turn on **Audio forwarding** (off by default). Reconnect your mirroring session to negotiate audio.
+2. **Mute / Unmute**: While mirroring, expand the floating **Toolbox** and tap the **Mute audio / Unmute audio** icon.
+3. **Graceful fallback**: If the mirrored device runs Android 10 or lower, or its firmware restricts shell playback capture, video mirroring continues normally and the audio control stays disabled.
+
 ---
 
 ## 4. Reboot Recovery

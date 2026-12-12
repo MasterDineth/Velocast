@@ -68,6 +68,8 @@ sealed interface SessionState {
         val rttMs: Long? = null,
         val serverCapabilities: Map<String, Boolean> = emptyMap(),
         val degradedCapabilities: Set<String> = emptySet(),
+        val audioStatus: AudioPlaybackStatus = AudioPlaybackStatus.Disabled,
+        val isAudioMuted: Boolean = false,
         val nonFatalError: SessionError? = null
     ) : SessionState
 

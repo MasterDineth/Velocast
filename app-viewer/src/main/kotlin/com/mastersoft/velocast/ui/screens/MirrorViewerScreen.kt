@@ -57,6 +57,7 @@ import com.mastersoft.velocast.designsystem.components.ToolboxSheet
 import com.mastersoft.velocast.designsystem.theme.Spacing
 import com.mastersoft.velocast.designsystem.theme.VeloCastIcons
 import com.mastersoft.velocast.designsystem.theme.VeloCastTheme
+import com.mastersoft.velocast.designsystem.theme.rememberVeloCastHaptics
 import com.mastersoft.velocast.screenshot.MirrorScreenshotCapturer
 import com.mastersoft.velocast.ui.error.ErrorFixAction
 import com.mastersoft.velocast.ui.navigation.DoubleBackHandler
@@ -347,6 +348,7 @@ private fun MirrorControlsOverlay(
         ) {
             if (state.isToolboxExpanded) {
                 MirrorExpandedToolbox(
+                    state = state,
                     viewportSize = viewportSize,
                     onToolboxAction = onToolboxAction,
                     onSessionAction = onSessionAction
@@ -362,16 +364,33 @@ private fun MirrorControlsOverlay(
 
 @Composable
 private fun MirrorExpandedToolbox(
+    state: MirrorViewerUiState,
     viewportSize: IntSize,
     onToolboxAction: (ToolboxAction) -> Unit,
     onSessionAction: (MirrorSessionAction) -> Unit
 ) {
+    val haptics = rememberVeloCastHaptics()
+    val enabledActions = remember(state.isAudioAvailable) {
+        if (state.isAudioAvailable) {
+            ToolboxAction.entries.toSet()
+        } else {
+            ToolboxAction.entries.toSet() - ToolboxAction.AudioMute
+        }
+    }
     ToolboxSheet(
-        onAction = onToolboxAction,
+        onAction = { action ->
+            haptics.tick()
+            onToolboxAction(action)
+        },
         savedOffset = IntOffset.Zero,
         onOffsetChange = null,
         dragBounds = viewportSize,
-        onDisconnect = { onSessionAction(MirrorSessionAction.Disconnect) }
+        enabledActions = enabledActions,
+        isAudioMuted = state.isAudioMuted,
+        onDisconnect = {
+            haptics.tick()
+            onSessionAction(MirrorSessionAction.Disconnect)
+        }
     )
 }
 

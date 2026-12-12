@@ -1,4 +1,4 @@
-# VeloCast Agent Context (`S15` + `S17` + `S18A`)
+# VeloCast Agent Context (`S15` + `S17` + `S18A` + `S18B`)
 
 ## 1. Module Map & Dependency Rules
 Enforced by `:verifyModuleDependencies` (`build.gradle.kts`):
@@ -22,7 +22,7 @@ Enforced by `:verifyModuleDependencies` (`build.gradle.kts`):
 - `Validators.kt`, `Trackers.kt`, `ErrorCode.kt`, `ProtocolException.kt` — Strict frame/pointer/coordinate validation and typed wire error codes.
 - `Handshake.kt`, `HandshakeMessages.kt`, `Authenticator.kt` — `ClientHandshake`, `ServerHandshake`, `Hello`, `ServerHello`, `AuthProof`, `HkdfAuthenticator`.
 - `HkdfSha256.kt`, `SessionCipher.kt`, `AeadFraming.kt` — RFC 5869 HKDF, `AesGcmSessionCipher` (96-bit nonces, auto-rekey), `AeadRecordWriter`/`Reader`.
-- `FrameHeader.kt`, `FrameIo.kt`, `ControlPacket.kt`, `ControlIo.kt`, `SessionMessages.kt`, `MediaMessages.kt`, `PingRttTokenCodec.kt` — Binary frame/control codecs (`ControlPacket.toString()` redacts `KEY` `param`), plus `PING`/`PONG` RTT correlation token and `Features.HEVC` (`Authenticator.kt`).
+- `FrameHeader.kt`, `FrameIo.kt`, `ControlPacket.kt`, `ControlIo.kt`, `SessionMessages.kt`, `MediaMessages.kt`, `PingRttTokenCodec.kt` — Binary frame/control codecs (`ControlPacket.toString()` redacts `KEY` `param`), `AudioConfig`/`MessageType.AUDIO` (`Features.AUDIO_OPUS`), `PING`/`PONG` RTT correlation token, and `Features.HEVC` (`Authenticator.kt`).
 - `KeyStore.kt`, `SecretRedactor.kt` — `EncryptedFileKeyStore`, `EnvelopeCipher`, `KeyStoreSecurityException`, `SecretRedactor` (scrubs secrets/hex/PINs).
 - `VeloCastDiscoveryRecord.kt` — `_velocast._tcp` mDNS TXT codec (`id`, `pv`, `m`).
 
@@ -30,19 +30,19 @@ Enforced by `:verifyModuleDependencies` (`build.gradle.kts`):
 - `Main.kt`, `ServerArgs.kt`, `SecretReader.kt` — `app_process` entry point, CLI flags, `--secret-from-stdin` reader (zeroizes buffer).
 - `ServerRunner.kt`, `ServerLauncher.kt`, `SessionGuard.kt` — TCP accept loop, `ServerRunner` lifecycle/hooks, auth-first preemption + per-IP backoff.
 - `ServerSession.kt`, `SessionResources.kt`, `SessionRescueCoordinator.kt` — Single-owner session loop, wake-on-connect (`KEYCODE_WAKEUP`), `pollOnInputReleased()`, `SCREEN_OFF`/`SCREEN_LOCKED` status, keep-awake.
-- `ScreenEncoder.kt`, `EncoderSettings.kt`, `CodecSupport.kt`, `H264NalHelper.kt`, `HevcNalHelper.kt`, `LiveEncoderCodec.kt`, `AdaptiveBitrateController.kt`, `FrameQueue.kt`, `SessionFrameSink.kt` — H.264/H.265 CBR/VBR encoder, live IDR/retarget hot-swap, queue+RTT adaptive bitrate, 3-frame drop queue, priority control writer.
+- `ScreenEncoder.kt`, `AudioPipeline.kt`, `EncoderSettings.kt`, `CodecSupport.kt`, `H264NalHelper.kt`, `HevcNalHelper.kt`, `LiveEncoderCodec.kt`, `AdaptiveBitrateController.kt`, `FrameQueue.kt`, `SessionFrameSink.kt` — H.264/H.265 CBR/VBR encoder, dedicated-thread Opus audio capture/encoder (`AudioForwardingPipeline`), live IDR/retarget hot-swap, queue+RTT adaptive bitrate, bounded video/audio drop queues, priority control writer.
 - `InputInjector.kt`, `TextInputProcessor.kt`, `ServerClipboardSync.kt`, `RotationStateMachine.kt`, `LocalStatusSocketServer.kt` — Pointer/key/action injection, `Virtual.kcm` ASCII typing + non-ASCII clipboard paste, echo-suppressed clipboard sync, rotation rebuilds, `@velocast_server_status_<port>` socket.
 - `CleanUp.kt`, `CleanUpProcessGuardian.kt` — Out-of-process `setsid` crash guardian restoring rotation, display power, and `--stay-on`.
 - `CapabilityProbe.kt`, `CapabilityProbeMain.kt`, `platform/AndroidCapabilityProbeBackend.kt` — 7-capability shell-user probe (`virtual_display`, `input_injection`, `notification_shade`, `rotation`, `display_power`, `wake`, `clipboard`).
 - `platform/FakeContext.kt`, `platform/PlatformApiPolicy.kt` — Context-free `com.android.shell` `FakeContext` / `ShellIdentity` and API 26–37 reflection strategies.
 - `platform/VirtualDisplayBridge.kt`, `platform/BinderInjectorSink.kt`, `platform/RotationWatcherShim.kt`, `platform/ClipboardShim.kt` — Hidden-API shims for capture, input, rotation, clipboard.
-- `platform/DisplayPowerShim.kt`, `platform/DeviceStateController.kt`, `platform/KeepAwakeShim.kt`, `platform/KeyguardShim.kt`, `platform/WifiLowLatencyShim.kt` — API 34+ `DisplayControl` / API 26–33 `SurfaceControl` multi-display power, interactive-safe restore, `IPowerManager` wake lock / `stay_on` fallback, `IWindowManager.isKeyguardLocked` + cached `dumpsys` fallback, Wi-Fi low-latency mode lock.
+- `platform/DisplayPowerShim.kt`, `platform/DeviceStateController.kt`, `platform/KeepAwakeShim.kt`, `platform/KeyguardShim.kt`, `platform/WifiLowLatencyShim.kt`, `platform/AudioCaptureShim.kt` — API 34+ `DisplayControl` / API 26–33 `SurfaceControl` multi-display power, interactive-safe restore, `IPowerManager` wake lock / `stay_on` fallback, `IWindowManager.isKeyguardLocked` + cached `dumpsys` fallback, Wi-Fi low-latency mode lock, and Android 11+ shell `REMOTE_SUBMIX` audio capture shim (`ShellAudioCaptureFactory`).
 
 ### `:client-core` (`client-core/src/main/kotlin/com/mastersoft/velocast/client/`)
 - `SessionEngine.kt`, `ActiveSessionMonitor.kt`, `SessionHandshakeRunner.kt`, `SessionContracts.kt`, `SessionState.kt`, `SessionError.kt` — Single-owner session state machine (`SessionEngineHandle`), reconnects, `wake()`/`setDisplayPower()`/`sendText()`/`sendClipboard()`, `SessionState.Streaming` (`isScreenOff`, `isScreenLocked`, `unlockAttemptState`).
 - `ConnectionCoordinator.kt`, `ClipboardSyncController.kt` — Process-scoped auto-connect / chooser / reconnect coordinator and encrypted viewer<->host clipboard sync controller (`viewerToHostOnPaste=true`, `hostToViewerEnabled=false`).
 - `MirrorClient.kt`, `StreamTransport.kt`, `FrameBufferPool.kt`, `ControlPacketPool.kt` — Pooled AEAD `StreamTransport` (`ControlCommand.Key.toString()` redacts `keyCode`).
-- `VideoFrameQueue.kt`, `VideoDecoder.kt`, `HardwareCodecSupport.kt`, `H264SpsParser.kt`, `HevcSpsParser.kt`, `TouchPipeline.kt`, `ViewportMapper.kt` — Capacity-6 `DROP_OLDEST` circular ring queue, async `MediaCodec` (H.264/H.265 hardware detection + reset/flush resilience), coalesced touch pipeline.
+- `VideoFrameQueue.kt`, `VideoDecoder.kt`, `AudioJitterBuffer.kt`, `AudioPlayer.kt`, `HardwareCodecSupport.kt`, `H264SpsParser.kt`, `HevcSpsParser.kt`, `TouchPipeline.kt`, `ViewportMapper.kt` — Capacity-6 `DROP_OLDEST` video ring queue, async `MediaCodec` video/Opus audio decoders, 120 ms bounded `AudioJitterBuffer` + low-latency `AudioTrack` sink, coalesced touch pipeline.
 - `SessionMetrics.kt`, `ClientMediaSession.kt`, `bench/{BenchmarkModels,BenchmarkFrameLogger,BenchmarkExporter}.kt` — Primitive telemetry + `LazyMetricsStateFlow`, `DiagnosticsRingBuffer` (redacted), high-level media facade, benchmark CSV/stage aggregator (`tools/bench`).
 - `AndroidKeyStoreSecretStore.kt`, `DeviceStore.kt`, `DeviceStoreCodec.kt` — `AndroidKeyStore` secret store and `EncryptedFileDeviceStore` (`devices.vcd` in `noBackupFilesDir`).
 - `UnlockPinStore.kt`, `UnlockSequencer.kt` — `FileUnlockPinStore` (Keystore + optional `AuthGatedAndroidKeyStoreEnvelopeCipher`, warning gate), `UnlockSequencer`, `ActiveUnlockHelper` (single attempt/connect).

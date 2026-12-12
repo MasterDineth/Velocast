@@ -24,6 +24,7 @@ import com.mastersoft.velocast.client.TouchPipeline
 import com.mastersoft.velocast.client.UnlockPinStore
 import com.mastersoft.velocast.client.sendClipboard
 import com.mastersoft.velocast.client.sendText
+import com.mastersoft.velocast.client.toggleAudioMute
 import com.mastersoft.velocast.designsystem.components.HudCorner
 import com.mastersoft.velocast.designsystem.components.LogLevel
 import com.mastersoft.velocast.protocol.DeviceAction
@@ -51,7 +52,8 @@ data class ViewerSettingsPrefs(
     val hudShowBitrate: Boolean = true,
     val hudBitrateUnit: HudBitrateUnit = HudBitrateUnit.MBPS,
     val clipboardHostToViewerEnabled: Boolean = false,
-    val fileRecoveryEnabled: Boolean = FeatureFlags.FILE_RECOVERY
+    val fileRecoveryEnabled: Boolean = FeatureFlags.FILE_RECOVERY,
+    val audioForwardingEnabled: Boolean = FeatureFlags.AUDIO_FORWARDING
 )
 
 /** Live-vs-preview telemetry slice rendered in Settings (`FUN-12`). */
@@ -87,11 +89,14 @@ interface ViewerMirrorGateway {
     suspend fun sendText(text: String)
     suspend fun sendClipboard(text: String, paste: Boolean = true)
     fun readViewerClipboardText(): String?
+    val onToggleAudioMute: () -> Unit
+        get() = {}
 }
 
-/** Feature-flag controller exposed via [ViewerSettingsGateway.featureFlags] (`S18A`). */
-fun interface FeatureFlagController {
-    fun setFileRecoveryEnabled(enabled: Boolean)
+/** Feature-flag controller exposed via [ViewerSettingsGateway.featureFlags] (`S18A`, `S18B`). */
+interface FeatureFlagController {
+    fun setFileRecoveryEnabled(enabled: Boolean) = Unit
+    fun setAudioForwardingEnabled(enabled: Boolean) = Unit
 }
 
 /** Gateway backing `SettingsViewModel` (`S13B`). */
@@ -100,7 +105,7 @@ interface ViewerSettingsGateway {
     val telemetryFlow: StateFlow<SettingsTelemetryUi>
     val unlockPinStore: UnlockPinStore
     val featureFlags: FeatureFlagController
-        get() = FeatureFlagController {}
+        get() = object : FeatureFlagController {}
     fun setAutoConnectEnabled(enabled: Boolean)
     fun setKeepOldPhoneAwake(enabled: Boolean)
     fun setQualityPreset(preset: StreamQualityPreset)
@@ -223,6 +228,10 @@ class CoordinatorMirrorGateway(
     }
 
     override fun readViewerClipboardText(): String? = clipboardBridge.getText()
+
+    override val onToggleAudioMute: () -> Unit = {
+        activeSessionProvider()?.toggleAudioMute()
+    }
 }
 
 /** Production implementation of [ViewerSettingsGateway]. */
@@ -251,9 +260,16 @@ class PreferencesViewerSettingsGateway(
         }
         .stateIn(scope, SharingStarted.Eagerly, SettingsTelemetryUi())
 
-    override val featureFlags: FeatureFlagController = FeatureFlagController { enabled ->
-        prefs.fileRecoveryEnabled = enabled
-        mutablePrefs.value = readViewerSettingsPrefs(prefs)
+    override val featureFlags: FeatureFlagController = object : FeatureFlagController {
+        override fun setFileRecoveryEnabled(enabled: Boolean) {
+            prefs.fileRecoveryEnabled = enabled
+            mutablePrefs.value = readViewerSettingsPrefs(prefs)
+        }
+
+        override fun setAudioForwardingEnabled(enabled: Boolean) {
+            prefs.audioForwardingEnabled = enabled
+            mutablePrefs.value = readViewerSettingsPrefs(prefs)
+        }
     }
 
     override fun setAutoConnectEnabled(enabled: Boolean) {
@@ -338,7 +354,8 @@ private fun readViewerSettingsPrefs(prefs: MirrorPreferences): ViewerSettingsPre
         hudShowBitrate = prefs.hudShowBitrate,
         hudBitrateUnit = prefs.hudBitrateUnit,
         clipboardHostToViewerEnabled = prefs.clipboardHostToViewerEnabled,
-        fileRecoveryEnabled = prefs.fileRecoveryEnabled
+        fileRecoveryEnabled = prefs.fileRecoveryEnabled,
+        audioForwardingEnabled = prefs.audioForwardingEnabled
     )
 
 /** Production implementation of [ViewerDiagnosticsGateway]. */

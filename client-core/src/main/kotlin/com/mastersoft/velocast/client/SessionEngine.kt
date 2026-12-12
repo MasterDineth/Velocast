@@ -129,6 +129,11 @@ class SessionEngine(
             try {
                 transport.writeControl(ControlCommand.Resume)
                 transport.writeControl(ControlCommand.KeyframeRequest)
+                val audioStatus = if ((paused.negotiatedFeatures and Features.AUDIO_OPUS) != 0) {
+                    AudioPlaybackStatus.Waiting
+                } else {
+                    AudioPlaybackStatus.Disabled
+                }
                 stateHolder.set(
                     SessionState.Streaming(
                         endpoint = paused.endpoint,
@@ -136,9 +141,11 @@ class SessionEngine(
                         negotiatedFeatures = paused.negotiatedFeatures,
                         deviceInfo = paused.deviceInfo,
                         videoSize = paused.videoSize,
-                        unlockAttemptState = stateHolder.lastUnlockAttemptState
+                        unlockAttemptState = stateHolder.lastUnlockAttemptState,
+                        audioStatus = audioStatus
                     )
                 )
+                lifecycleHooks.onAfterResume()
             } catch (_: IOException) {
                 stateHolder.markPausedLinkLost()
                 withContext(NonCancellable) { transport.close() }
@@ -167,6 +174,13 @@ class SessionEngine(
                 if (on) DeviceAction.DISPLAY_POWER_ON else DeviceAction.DISPLAY_POWER_OFF
             )
         )
+    }
+
+    /** Updates the current streaming state's audio status and mute flag (`S18B`). */
+    internal fun updateAudioState(status: AudioPlaybackStatus, muted: Boolean) {
+        stateHolder.updateStreaming { current ->
+            current.copy(audioStatus = status, isAudioMuted = muted)
+        }
     }
 
     /** Skips the remaining backoff delay while [SessionState.Reconnecting]. */
@@ -366,14 +380,22 @@ private class SessionRunner(
         var activeSetup = establishInitialSession()
         while (activeSetup != null) {
             stateHolder.clearPausedFlags()
+            val negotiated = activeSetup.handshake.negotiatedFeatures
+            val initialAudioStatus = if ((negotiated and Features.AUDIO_OPUS) != 0) {
+                AudioPlaybackStatus.Waiting
+            } else {
+                AudioPlaybackStatus.Disabled
+            }
             stateHolder.set(
                 SessionState.Streaming(
                     endpoint = activeSetup.endpoint,
                     negotiatedVersion = activeSetup.handshake.negotiatedVersion,
-                    negotiatedFeatures = activeSetup.handshake.negotiatedFeatures,
-                    unlockAttemptState = unlockHelper.currentState
+                    negotiatedFeatures = negotiated,
+                    unlockAttemptState = unlockHelper.currentState,
+                    audioStatus = initialAudioStatus
                 )
             )
+            lifecycleHooks.onSessionNegotiated(negotiated)
             val endReason = ActiveSessionMonitor(
                 stateHolder = stateHolder,
                 transport = transport,

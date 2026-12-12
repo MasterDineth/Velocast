@@ -1,10 +1,12 @@
 package com.mastersoft.velocast.client
 
 import android.view.Surface
+import com.mastersoft.velocast.protocol.AudioConfig
 import com.mastersoft.velocast.protocol.ClipboardMessage
 import com.mastersoft.velocast.protocol.CodecConfig
 import com.mastersoft.velocast.protocol.ControlPacket
 import com.mastersoft.velocast.protocol.DeviceAction
+import com.mastersoft.velocast.protocol.Features
 import com.mastersoft.velocast.protocol.KeyAction
 import com.mastersoft.velocast.protocol.MessageType
 import com.mastersoft.velocast.protocol.Pong
@@ -40,7 +42,9 @@ class ClientMediaSession(
     private val onFrameRendered: () -> Unit = {},
     unlockPinStore: UnlockPinStore? = null,
     unlockTimings: UnlockTimings = UnlockTimings(),
-    val clipboardSync: ClipboardSyncController? = null
+    val clipboardSync: ClipboardSyncController? = null,
+    audioDecoderFactory: () -> OpusDecoderBackend = { AsyncMediaCodecOpusDecoder() },
+    audioTrackSinkFactory: () -> AudioTrackSink = { AndroidLowLatencyAudioTrackSink() }
 ) {
     val metrics = SessionMetrics(clock = clock)
     val viewportMapper = ViewportMapper()
@@ -62,6 +66,19 @@ class ClientMediaSession(
         onFrameDropped = { metrics.recordQueueDrop() },
         onFrameSkipped = { metrics.recordSkippedNonKeyframe() }
     )
+
+    val audioPlayer: AudioPlayer = AudioPlayer(
+        scope = scope,
+        jitterBuffer = AudioJitterBuffer(clock = clock),
+        decoderFactory = audioDecoderFactory,
+        trackSinkFactory = audioTrackSinkFactory,
+        onStateChanged = { audioStatus, muted ->
+            sessionEngineRef?.updateAudioState(audioStatus, muted)
+        }
+    )
+
+    @Volatile
+    private var sessionEngineRef: SessionEngine? = null
 
     val decoder: VideoDecoder = VideoDecoder(
         codecFactory = codecFactory,
@@ -97,10 +114,20 @@ class ClientMediaSession(
             frameQueue.enqueue(frame)
         }
 
+        override fun onAudioConfig(config: AudioConfig, flags: Int) {
+            audioPlayer.onAudioConfig(config)
+        }
+
+        override fun onAudioFrame(frame: ReceivedFrame) {
+            audioPlayer.onAudioFrame(frame)
+        }
+
         override fun onStatus(status: Status) {
             if (status.kind == StatusKind.DROPPED_FRAMES && status.value > 0) {
                 metrics.recordQueueDrop(status.value.toLong())
                 frameQueue.notifyExternalDropOrReset(sendKeyframeRequest = true)
+            } else if (status.kind == StatusKind.DEGRADED && status.detail.trim() == "audio") {
+                audioPlayer.onAudioUnavailable()
             }
         }
 
@@ -120,9 +147,18 @@ class ClientMediaSession(
             metrics.recordDataChannel(mode, reason)
         }
 
+        override fun onSessionNegotiated(negotiatedFeatures: Int) {
+            audioPlayer.onSessionNegotiated((negotiatedFeatures and Features.AUDIO_OPUS) != 0)
+        }
+
         override suspend fun onBeforePause() {
             touchPipeline.flushCancelOnPauseOrDisconnect()
             frameQueue.clear(requestKeyframeAfter = false)
+            audioPlayer.setPaused(true)
+        }
+
+        override fun onAfterResume() {
+            audioPlayer.setPaused(false)
         }
 
         override suspend fun onBeforeDisconnect() {
@@ -132,6 +168,7 @@ class ClientMediaSession(
         override fun onConnectionLost() {
             touchPipeline.resetOnTransportLost()
             frameQueue.clear(requestKeyframeAfter = false)
+            audioPlayer.reset()
             metrics.resetConnectionSync()
             clipboardSync?.resetSessionState()
         }
@@ -139,6 +176,7 @@ class ClientMediaSession(
         override fun onSessionEnded() {
             touchPipeline.resetOnTransportLost()
             frameQueue.clear(requestKeyframeAfter = false)
+            audioPlayer.reset()
             metrics.resetConnectionSync()
             clipboardSync?.resetSessionState()
         }
@@ -161,8 +199,11 @@ class ClientMediaSession(
     val state: StateFlow<SessionState> = sessionEngine.state
     val decoderState: StateFlow<DecoderState> = decoder.state
     val metricsState: StateFlow<SessionMetricsSnapshot> = metrics.state
+    val audioStatus: StateFlow<AudioPlaybackStatus> = audioPlayer.status
+    val isAudioMuted: StateFlow<Boolean> = audioPlayer.isMuted
 
     init {
+        sessionEngineRef = sessionEngine
         decoderConsumerJob = scope.launch {
             while (true) {
                 val frame = frameQueue.receiveNext() ?: break
@@ -276,10 +317,21 @@ class ClientMediaSession(
     fun close() {
         sessionEngine.close()
         touchPipeline.close()
+        audioPlayer.close()
         frameQueue.close()
         decoder.stop()
         decoderConsumerJob?.cancel()
         keyframeSenderJob?.cancel()
         keyframeSignal.close()
     }
+}
+
+/** Sets forwarded audio mute state on [ClientMediaSession] (`S18B`). */
+fun ClientMediaSession.setAudioMuted(muted: Boolean) {
+    audioPlayer.setMuted(muted)
+}
+
+/** Toggles forwarded audio mute state on [ClientMediaSession] (`S18B`). */
+fun ClientMediaSession.toggleAudioMute() {
+    audioPlayer.toggleMute()
 }

@@ -13,6 +13,7 @@ private const val ID_STATUS = 0x13
 private const val ID_ERROR = 0x14
 private const val ID_CLIPBOARD = 0x15
 private const val ID_DEVICE_INFO = 0x16
+private const val ID_AUDIO = 0x17
 private const val ID_TOUCH = 0x20
 private const val ID_KEY = 0x21
 private const val ID_TEXT = 0x22
@@ -115,6 +116,12 @@ enum class MessageType(
         ID_DEVICE_INFO,
         null,
         PayloadSpec(ProtocolV2.DEVICE_INFO_MIN_SIZE, ProtocolV2.DEVICE_INFO_MAX_SIZE),
+        PhaseRule.SESSION_ONLY
+    ),
+    AUDIO(
+        ID_AUDIO,
+        null,
+        PayloadSpec(1, ProtocolV2.MAX_AUDIO_PAYLOAD),
         PhaseRule.SESSION_ONLY
     ),
     TOUCH(ID_TOUCH, PayloadSpec.NONE, null, PhaseRule.SESSION_ONLY),

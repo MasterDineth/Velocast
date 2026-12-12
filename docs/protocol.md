@@ -134,6 +134,7 @@ Ids are unique across both directions. `c2s` means the client may send it, `s2c`
 | 0x14 | `ERROR` | s2c | any | Typed failure report. |
 | 0x15 | `CLIPBOARD` | both | session | Clipboard text. |
 | 0x16 | `DEVICE_INFO` | s2c | session | Android API level, launch mode, display geometry, manufacturer and model. |
+| 0x17 | `AUDIO` | s2c | session | Opus audio configuration (`CONFIG` flag) or encoded Opus packet with microsecond PTS. |
 | 0x20 | `TOUCH` | c2s | session | One pointer event. |
 | 0x21 | `KEY` | c2s | session | One key event from the allow-list. |
 | 0x22 | `TEXT` | c2s | session | Text to type. |
@@ -551,6 +552,7 @@ test double built on the JDK's HMAC; the production authenticator is S06).
 | 3 | 0x08 | `DISPLAY_POWER` | `DISPLAY_POWER_ON/OFF` actions are supported. |
 | 4 | 0x10 | `ROTATION_EVENTS` | The server pushes VIDEO_SIZE on rotation. |
 | 5 | 0x20 | `SECURE_CHANNEL` | Reserved for the encrypted record layer (S06). |
+| 6 | 0x40 | `AUDIO_OPUS` | Opus audio forwarding over `AUDIO` frames (S18B, Android 11+ host). |
 
 ### 6.4 Before authentication
 
@@ -902,6 +904,15 @@ B0 B1 B2 B3 B4 B5 B6 B7 B8 B9 BA BB BC BD BE BF
 16 00 00 00 00 00 00 10 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
 00 23 01 04 38 09 60 00 04 41 63 6D 65 02 58 31
 = DEVICE_INFO flags=none seq=0 pts=0 capture=0 sdk=35 launch=SHELL display=1080x2400 rotation=0 manufacturer="Acme" model="X1"
+```
+
+<!-- vector audio-opus-packet s2c session -->
+`audio-opus-packet` (session phase)
+
+```text
+17 00 00 0C 00 00 00 04 00 00 00 00 00 0F 42 40 00 00 00 00 00 0F 3E 58
+78 01 02 03
+= AUDIO flags=none seq=12 pts=1000000 capture=999000 length=4
 ```
 
 <!-- vector pong s2c session -->
