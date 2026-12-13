@@ -212,6 +212,8 @@
     <string name="pairing_waiting_status">Waiting for viewer…</string>
     <!-- Pairing helper status when pairing is already complete -->
     <string name="pairing_completed_status">Viewer paired</string>
+    <!-- Pairing helper status when paired with a named viewer; %1$s is viewer device name -->
+    <string name="pairing_completed_with_name">Paired with %1$s</string>
     <!-- Pairing helper Wi-Fi warning when Wi-Fi is disconnected -->
     <string name="pairing_wifi_missing">Wi-Fi is disconnected. Join the same Wi-Fi network as your viewer first.</string>
     <!-- Pairing helper fallback action to continue manually -->
@@ -243,6 +245,18 @@
     <string name="status_refresh_button">Refresh</string>
     <!-- Status home connection details card title -->
     <string name="status_connection_card_title">Connection details</string>
+    <!-- Status home paired viewer card title -->
+    <string name="status_paired_viewer_title">Paired viewer</string>
+    <!-- Status home badge when a viewer is paired -->
+    <string name="status_paired_badge">Paired</string>
+    <!-- Status home badge when no viewer is paired -->
+    <string name="status_unpaired_badge">Not paired</string>
+    <!-- Status home fallback name when a viewer is paired without a model name -->
+    <string name="status_paired_viewer_unknown_name">Paired viewer</string>
+    <!-- Status home paired viewer timestamp subtitle; %1$s is formatted date/time -->
+    <string name="status_paired_at">Paired %1$s</string>
+    <!-- Status home paired viewer subtitle when paired without a recorded timestamp -->
+    <string name="status_paired_key_stored">Pairing key stored on this device</string>
     <!-- Status home address row label -->
     <string name="status_label_address">Address</string>
     <!-- Status home address fallback when Wi-Fi is off -->

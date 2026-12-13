@@ -265,6 +265,8 @@ internal fun RootSecurityWarningBanner() {
 @Composable
 internal fun PairedViewersCard(
     hasPairedViewer: Boolean,
+    pairedViewerName: String?,
+    pairedAtEpochMs: Long?,
     deviceId: String,
     isBusy: Boolean,
     onRequestRevoke: () -> Unit
@@ -289,14 +291,15 @@ internal fun PairedViewersCard(
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold
             )
+            if (hasPairedViewer) {
+                PairedViewerSummaryText(pairedViewerName, pairedAtEpochMs)
+            }
             Text(
                 text = stringResource(statusRes),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            if (deviceId.isNotBlank()) {
-                DeviceIdPill(deviceId = deviceId)
-            }
+            if (deviceId.isNotBlank()) DeviceIdPill(deviceId = deviceId)
             if (hasPairedViewer) {
                 FilledTonalButton(
                     onClick = {

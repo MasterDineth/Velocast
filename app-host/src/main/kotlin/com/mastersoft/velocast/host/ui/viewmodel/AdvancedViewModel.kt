@@ -50,6 +50,7 @@ data class AdvancedUiState(
     val isRootAutoStartEnabled: Boolean = false,
     val hasRootAccess: Boolean? = null,
     val hasPairedViewer: Boolean = false,
+    val pairedViewerName: String? = null,
     val pairedAtEpochMs: Long? = null,
     val deviceId: String = "",
     val logEntries: List<DiagnosticLogEntry> = emptyList(),
@@ -100,7 +101,10 @@ class AdvancedViewModel(
         buildAdvancedState(
             current = AdvancedUiState(
                 hasPairedViewer = trustGateway.hasPairedViewer(),
-                pairedAtEpochMs = prefsGateway.pairedAtEpochMs,
+                pairedViewerName = prefsGateway.pairedViewerName
+                    ?: statusGateway.status.value.pairedViewerName,
+                pairedAtEpochMs = prefsGateway.pairedAtEpochMs
+                    ?: statusGateway.status.value.pairedAtEpochMs,
                 deviceId = trustGateway.deviceId()
             ),
             status = statusGateway.status.value
@@ -115,9 +119,19 @@ class AdvancedViewModel(
         viewModelScope.launch {
             statusGateway.status.collectLatest { status ->
                 mutableState.update { current ->
+                    val paired = trustGateway.hasPairedViewer()
                     buildAdvancedState(current, status).copy(
-                        hasPairedViewer = trustGateway.hasPairedViewer(),
-                        pairedAtEpochMs = prefsGateway.pairedAtEpochMs
+                        hasPairedViewer = paired,
+                        pairedViewerName = if (paired) {
+                            prefsGateway.pairedViewerName ?: status.pairedViewerName
+                        } else {
+                            null
+                        },
+                        pairedAtEpochMs = if (paired) {
+                            prefsGateway.pairedAtEpochMs ?: status.pairedAtEpochMs
+                        } else {
+                            null
+                        }
                     )
                 }
             }
@@ -202,10 +216,12 @@ class AdvancedViewModel(
         viewModelScope.launch {
             val result = trustGateway.revokePairedViewer()
             mutableState.update {
+                val paired = trustGateway.hasPairedViewer()
                 it.copy(
                     isBusy = false,
-                    hasPairedViewer = trustGateway.hasPairedViewer(),
-                    pairedAtEpochMs = prefsGateway.pairedAtEpochMs
+                    hasPairedViewer = paired,
+                    pairedViewerName = if (paired) prefsGateway.pairedViewerName else null,
+                    pairedAtEpochMs = if (paired) prefsGateway.pairedAtEpochMs else null
                 )
             }
             if (result.isSuccess) {

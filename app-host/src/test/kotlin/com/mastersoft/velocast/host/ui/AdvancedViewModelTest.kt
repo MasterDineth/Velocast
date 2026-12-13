@@ -45,8 +45,13 @@ class AdvancedViewModelTest {
         val statusGateway = FakeHostStatusGateway()
         val launcherGateway = FakeHostLauncherGateway(statusGateway.repository)
         val trustGateway = FakeHostTrustGateway()
-        val prefsGateway = FakeHostPrefsGateway()
+        val prefsGateway = FakeHostPrefsGateway(
+            pairedAtEpochMs = 777_000L,
+            pairedViewerName = "Pixel 8 Pro"
+        )
         val vm = AdvancedViewModel(statusGateway, launcherGateway, trustGateway, prefsGateway)
+        assertEquals("Pixel 8 Pro", vm.uiState.value.pairedViewerName)
+        assertEquals(777_000L, vm.uiState.value.pairedAtEpochMs)
 
         vm.checkRootAndRefresh()
         assertEquals(true, vm.uiState.value.hasRootAccess)
@@ -59,6 +64,7 @@ class AdvancedViewModelTest {
         vm.confirmRevokePairedViewer()
         assertFalse(vm.uiState.value.showRevokeConfirm)
         assertFalse(vm.uiState.value.hasPairedViewer)
+        assertEquals(null, vm.uiState.value.pairedViewerName)
         assertEquals(1, trustGateway.revokeCalls)
         assertEquals(
             AdvancedEvent.ShowFeedback(messageRes = R.string.advanced_revoked_message),

@@ -8,12 +8,14 @@ import com.mastersoft.velocast.client.CoordinatorState
 import com.mastersoft.velocast.client.InMemoryDeviceStore
 import com.mastersoft.velocast.client.LaunchMethod
 import com.mastersoft.velocast.client.ServerEndpoint
+import com.mastersoft.velocast.client.SessionError
 import com.mastersoft.velocast.client.SessionState
 import com.mastersoft.velocast.designsystem.components.StepState
 import com.mastersoft.velocast.protocol.Features
 import com.mastersoft.velocast.protocol.HkdfAuthenticator
 import com.mastersoft.velocast.protocol.ProtocolV2
 import com.mastersoft.velocast.protocol.SessionSecrets
+import com.mastersoft.velocast.ui.error.ErrorFixAction
 import com.mastersoft.velocast.ui.viewmodel.ConnectingEvent
 import com.mastersoft.velocast.ui.viewmodel.ConnectingViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -108,6 +110,30 @@ class ConnectingViewModelTest {
             val error = vm.uiState.value.activeError
             assertNotNull(error)
             assertEquals(R.string.error_cause_debugging_off, error?.causeMessageRes)
+        }
+
+    @Test
+    fun `retry action on DebuggingOff failure clears error and triggers immediate reconnect`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val device = sampleDevice(id = "dev-1", displayName = "Pixel 4a")
+            val store = InMemoryDeviceStore().apply { upsert(device) }
+            val sessionGateway = FakeViewerSessionGateway()
+            val vm = ConnectingViewModel(device.id, store, sessionGateway)
+            runCurrent()
+
+            sessionGateway.mutableCoordinatorState.value = CoordinatorState.Active(
+                device = device,
+                sessionState = SessionState.Failed(SessionError.DebuggingOff("port rotated")),
+                launchSource = ConnectionLaunchSource.USER_SELECTION
+            )
+            runCurrent()
+            assertEquals(ErrorFixAction.Retry, vm.uiState.value.activeError?.companionAction)
+
+            vm.onErrorFix(ErrorFixAction.Retry)
+            runCurrent()
+
+            assertNull(vm.uiState.value.activeError)
+            assertEquals(listOf("dev-1"), sessionGateway.connectedDeviceIds)
         }
 
     @Test

@@ -179,13 +179,16 @@ class AccessibilitySemanticsTest {
     @Test
     fun errorPanelExpandsDetailsAndInvokesCallbacks() {
         var fixed = false
+        var retried = false
         var copied = false
         composeRule.setContent {
             VeloCastTheme(reduceMotion = true) {
                 ErrorPanel(
                     causeMessage = "The two phones are on different Wi-Fi networks.",
-                    fixLabel = "Retry",
+                    fixLabel = "Open Rescue guide",
                     onFixClick = { fixed = true },
+                    companionActionLabel = "Retry",
+                    onCompanionAction = { retried = true },
                     onCopyDiagnostics = { copied = true },
                     details = "Subnet 192.168.1.x vs 10.0.0.x"
                 )
@@ -193,9 +196,11 @@ class AccessibilitySemanticsTest {
         }
         composeRule.onNodeWithText("Details").performClick()
         composeRule.onNodeWithText("Subnet 192.168.1.x vs 10.0.0.x").assertIsDisplayed()
+        composeRule.onNodeWithText("Open Rescue guide").performClick()
         composeRule.onNodeWithText("Retry").performClick()
         composeRule.onNodeWithText("Copy diagnostics").performClick()
         assertTrue(fixed)
+        assertTrue(retried)
         assertTrue(copied)
     }
 

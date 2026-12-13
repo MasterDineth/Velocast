@@ -631,15 +631,17 @@
     <string name="diagnostics_timeline_title">Session timeline</string>
 
     <!-- Error catalogue message for DEBUGGING_OFF. -->
-    <string name="error_cause_debugging_off">USB or Wireless debugging is off on the target device.</string>
+    <string name="error_cause_debugging_off">USB or Wireless debugging is off on the host device.</string>
     <!-- Primary fix label for DEBUGGING_OFF. -->
-    <string name="error_fix_debugging_off">Rescue guide</string>
+    <string name="error_fix_debugging_off">Open Rescue guide</string>
+    <!-- Companion retry action label on connection failure ErrorPanel. -->
+    <string name="error_fix_retry">Retry</string>
     <!-- Secondary fix label for DEBUGGING_OFF. -->
-    <string name="error_fix_connect_usb">Connect USB</string>
+    <string name="error_fix_connect_usb">Connect USB cable</string>
     <!-- Error catalogue message for WIRELESS_OFF_AFTER_REBOOT. -->
     <string name="error_cause_wireless_off_after_reboot">The device restarted, which turned off wireless debugging.</string>
-    <!-- Primary fix label for WIRELESS_OFF_AFTER_REBOOT. -->
-    <string name="error_fix_wireless_off_after_reboot">Connect USB</string>
+    <!-- Secondary USB fix label for WIRELESS_OFF_AFTER_REBOOT. -->
+    <string name="error_fix_wireless_off_after_reboot">Connect USB cable</string>
     <!-- Error catalogue message for DIFFERENT_NETWORK. -->
     <string name="error_cause_different_network">Both devices must be on the same Wi-Fi network.</string>
     <!-- Primary fix label for DIFFERENT_NETWORK. -->

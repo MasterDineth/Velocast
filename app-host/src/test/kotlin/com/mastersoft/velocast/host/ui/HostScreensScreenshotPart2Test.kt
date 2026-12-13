@@ -194,6 +194,8 @@ class HostScreensScreenshotPart2Test {
         readiness = HostReadiness.READY,
         isStreaming = false,
         attentionItems = emptyList(),
+        hasPairedViewer = true,
+        pairedViewerName = "Pixel 8 Pro",
         address = "192.168.1.42",
         port = 27183,
         methodLabelRes = R.string.status_method_standard,
@@ -226,6 +228,7 @@ class HostScreensScreenshotPart2Test {
         AdvancedUiState(
             selectedChoice = choice,
             hasPairedViewer = true,
+            pairedViewerName = "Pixel 8 Pro",
             deviceId = "a1b2c3d4-e5f6",
             logEntries = listOf(
                 DiagnosticLogEntry(

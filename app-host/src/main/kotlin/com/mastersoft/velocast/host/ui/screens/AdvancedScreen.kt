@@ -48,6 +48,8 @@ import com.mastersoft.velocast.host.ui.viewmodel.AdvancedUiState
 import com.mastersoft.velocast.host.ui.viewmodel.AdvancedViewModel
 import com.mastersoft.velocast.host.ui.viewmodel.DiagnosticsAction
 import com.mastersoft.velocast.launcher.shizuku.ShizukuGuidance
+import java.text.DateFormat
+import java.util.Date
 
 private val AdvancedMaxWidth = 640.dp
 private const val DEVICE_ID_PREVIEW_CHARS = 8
@@ -220,7 +222,13 @@ private fun AdvancedSectionsList(
             }
         }
         item(key = "paired_viewers") {
-            PairedViewersCard(state.hasPairedViewer, state.deviceId, state.isBusy) {
+            PairedViewersCard(
+                hasPairedViewer = state.hasPairedViewer,
+                pairedViewerName = state.pairedViewerName,
+                pairedAtEpochMs = state.pairedAtEpochMs,
+                deviceId = state.deviceId,
+                isBusy = state.isBusy
+            ) {
                 onDialogVisible(AdvancedDialog.REVOKE, true)
             }
         }
@@ -428,6 +436,26 @@ private fun AboutAndLicencesCard(appVersion: String, onOpenPrivacyAndLicences: (
                 Text(text = stringResource(R.string.host_about_open_privacy_licences))
             }
         }
+    }
+}
+
+@Composable
+internal fun PairedViewerSummaryText(viewerName: String?, pairedAtEpochMs: Long?) {
+    val label = viewerName?.takeIf { it.isNotBlank() }
+        ?: stringResource(R.string.status_paired_viewer_unknown_name)
+    Text(
+        text = label,
+        style = MaterialTheme.typography.bodyLarge,
+        fontWeight = FontWeight.Medium
+    )
+    pairedAtEpochMs?.let { epoch ->
+        val formatted = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
+            .format(Date(epoch))
+        Text(
+            text = stringResource(R.string.status_paired_at, formatted),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
 

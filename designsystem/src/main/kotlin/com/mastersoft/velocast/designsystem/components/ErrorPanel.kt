@@ -10,13 +10,16 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -36,18 +39,21 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.mastersoft.velocast.designsystem.R
 import com.mastersoft.velocast.designsystem.theme.Spacing
 import com.mastersoft.velocast.designsystem.theme.VeloCastIcons
 import com.mastersoft.velocast.designsystem.theme.VeloCastTheme
+import com.mastersoft.velocast.designsystem.theme.rememberVeloCastHaptics
 
 private val ErrorIconSize = 24.dp
 private val ActionIconSize = 18.dp
 
 /**
- * Plain-language error banner with cause line, one primary fix button, optional secondary action,
- * expandable technical details, and a Copy diagnostics button.
+ * Plain-language error banner with cause line, primary fix button (optionally paired side-by-side
+ * with a tonal companion action), optional secondary outlined action, expandable technical details,
+ * and a Copy diagnostics button.
  */
 @Composable
 fun ErrorPanel(
@@ -57,6 +63,8 @@ fun ErrorPanel(
     onCopyDiagnostics: () -> Unit,
     modifier: Modifier = Modifier,
     details: String? = null,
+    companionActionLabel: String? = null,
+    onCompanionAction: (() -> Unit)? = null,
     secondaryActionLabel: String? = null,
     onSecondaryAction: (() -> Unit)? = null,
     initiallyExpanded: Boolean = false
@@ -77,34 +85,14 @@ fun ErrorPanel(
             verticalArrangement = Arrangement.spacedBy(Spacing.sm)
         ) {
             ErrorHeader(causeMessage = causeMessage)
-            Button(
-                onClick = onFixClick,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.error,
-                    contentColor = MaterialTheme.colorScheme.onError
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(
-                        minWidth = Spacing.minTouchTarget,
-                        minHeight = Spacing.minTouchTarget
-                    )
-            ) {
-                Text(text = fixLabel)
-            }
-            if (!secondaryActionLabel.isNullOrBlank() && onSecondaryAction != null) {
-                OutlinedButton(
-                    onClick = onSecondaryAction,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(
-                            minWidth = Spacing.minTouchTarget,
-                            minHeight = Spacing.minTouchTarget
-                        )
-                ) {
-                    Text(text = secondaryActionLabel)
-                }
-            }
+            ErrorPanelActions(
+                fixLabel = fixLabel,
+                onFixClick = onFixClick,
+                companionActionLabel = companionActionLabel,
+                onCompanionAction = onCompanionAction,
+                secondaryActionLabel = secondaryActionLabel,
+                onSecondaryAction = onSecondaryAction
+            )
             ErrorPanelFooter(
                 hasDetails = !details.isNullOrBlank(),
                 detailsExpanded = detailsExpanded,
@@ -118,6 +106,118 @@ fun ErrorPanel(
                     durationMs = durationMs
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun ErrorPanelActions(
+    fixLabel: String,
+    onFixClick: () -> Unit,
+    companionActionLabel: String?,
+    onCompanionAction: (() -> Unit)?,
+    secondaryActionLabel: String?,
+    onSecondaryAction: (() -> Unit)?
+) {
+    val haptics = rememberVeloCastHaptics()
+    val primaryColors = ButtonDefaults.buttonColors(
+        containerColor = MaterialTheme.colorScheme.error,
+        contentColor = MaterialTheme.colorScheme.onError
+    )
+    if (!companionActionLabel.isNullOrBlank() && onCompanionAction != null) {
+        ErrorPanelCompanionRow(
+            fixLabel = fixLabel,
+            onFixClick = {
+                haptics.tick()
+                onFixClick()
+            },
+            companionActionLabel = companionActionLabel,
+            onCompanionAction = {
+                haptics.tick()
+                onCompanionAction()
+            },
+            primaryColors = primaryColors
+        )
+    } else {
+        Button(
+            onClick = {
+                haptics.tick()
+                onFixClick()
+            },
+            shape = CircleShape,
+            colors = primaryColors,
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(
+                    minWidth = Spacing.minTouchTarget,
+                    minHeight = Spacing.minTouchTarget
+                )
+        ) {
+            Text(text = fixLabel, textAlign = TextAlign.Center)
+        }
+    }
+    if (!secondaryActionLabel.isNullOrBlank() && onSecondaryAction != null) {
+        OutlinedButton(
+            onClick = {
+                haptics.tick()
+                onSecondaryAction()
+            },
+            shape = CircleShape,
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(
+                    minWidth = Spacing.minTouchTarget,
+                    minHeight = Spacing.minTouchTarget
+                )
+        ) {
+            Text(text = secondaryActionLabel, textAlign = TextAlign.Center)
+        }
+    }
+}
+
+@Composable
+private fun ErrorPanelCompanionRow(
+    fixLabel: String,
+    onFixClick: () -> Unit,
+    companionActionLabel: String,
+    onCompanionAction: () -> Unit,
+    primaryColors: androidx.compose.material3.ButtonColors
+) {
+    val compactPadding = PaddingValues(horizontal = Spacing.sm, vertical = Spacing.xs)
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+    ) {
+        Button(
+            onClick = onFixClick,
+            shape = CircleShape,
+            colors = primaryColors,
+            contentPadding = compactPadding,
+            modifier = Modifier
+                .weight(1f)
+                .defaultMinSize(
+                    minWidth = Spacing.minTouchTarget,
+                    minHeight = Spacing.minTouchTarget
+                )
+        ) {
+            Text(text = fixLabel, textAlign = TextAlign.Center)
+        }
+        FilledTonalButton(
+            onClick = onCompanionAction,
+            shape = CircleShape,
+            colors = ButtonDefaults.filledTonalButtonColors(
+                containerColor = MaterialTheme.colorScheme.surface,
+                contentColor = MaterialTheme.colorScheme.onSurface
+            ),
+            contentPadding = compactPadding,
+            modifier = Modifier
+                .weight(1f)
+                .defaultMinSize(
+                    minWidth = Spacing.minTouchTarget,
+                    minHeight = Spacing.minTouchTarget
+                )
+        ) {
+            Text(text = companionActionLabel, textAlign = TextAlign.Center)
         }
     }
 }

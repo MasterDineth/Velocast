@@ -200,6 +200,7 @@ fun PairingHelperContent(
             )
             PairingBottomDock(
                 isPaired = state.isPaired,
+                pairedViewerName = state.pairedViewerName,
                 isLastStep = pagerState.currentPage == PairingSteps.lastIndex,
                 onNextStep = {
                     val nextPage = (pagerState.currentPage + 1).coerceAtMost(PairingSteps.lastIndex)
@@ -427,6 +428,7 @@ private fun PairingWifiWarning() {
 @Composable
 private fun PairingBottomDock(
     isPaired: Boolean,
+    pairedViewerName: String?,
     isLastStep: Boolean,
     onNextStep: () -> Unit,
     onOpenWirelessDebugging: () -> Unit,
@@ -443,7 +445,7 @@ private fun PairingBottomDock(
             transitionSpec = { fadeIn() togetherWith fadeOut() },
             label = "pairingStatusPill"
         ) { paired ->
-            PairingStatusBanner(isPaired = paired)
+            PairingStatusBanner(isPaired = paired, pairedViewerName = pairedViewerName)
         }
         AnimatedContent(
             targetState = isLastStep,
@@ -489,7 +491,15 @@ private fun PairingBottomDock(
 }
 
 @Composable
-private fun PairingStatusBanner(isPaired: Boolean) {
+private fun PairingStatusBanner(isPaired: Boolean, pairedViewerName: String?) {
+    val statusText = when {
+        !isPaired -> stringResource(R.string.pairing_waiting_status)
+
+        !pairedViewerName.isNullOrBlank() ->
+            stringResource(R.string.pairing_completed_with_name, pairedViewerName)
+
+        else -> stringResource(R.string.pairing_completed_status)
+    }
     Surface(
         shape = CircleShape,
         color = if (isPaired) {
@@ -519,13 +529,7 @@ private fun PairingStatusBanner(isPaired: Boolean) {
                 )
             }
             Text(
-                text = stringResource(
-                    if (isPaired) {
-                        R.string.pairing_completed_status
-                    } else {
-                        R.string.pairing_waiting_status
-                    }
-                ),
+                text = statusText,
                 style = MaterialTheme.typography.labelLarge,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

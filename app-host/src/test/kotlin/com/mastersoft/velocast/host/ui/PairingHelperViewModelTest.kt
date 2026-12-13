@@ -45,11 +45,18 @@ class PairingHelperViewModelTest {
         assertEquals(2, vm.uiState.value.currentStep)
         assertTrue(vm.events.first() is PairingHelperEvent.LaunchWirelessDebuggingIntent)
 
+        prefsGateway.pairedViewerName = "Pixel 8 Pro"
+        statusGateway.repository.recordPairingUpdated(
+            hasPairedViewer = true,
+            viewerName = "Pixel 8 Pro",
+            pairedAtEpochMs = 123_456L
+        )
         pairingGateway.simulatePairingComplete()
 
         assertTrue(vm.uiState.value.isPaired)
         assertFalse(vm.uiState.value.isWindowOpen)
         assertEquals(3, vm.uiState.value.currentStep)
+        assertEquals("Pixel 8 Pro", vm.uiState.value.pairedViewerName)
         assertEquals(123_456L, prefsGateway.pairedAtEpochMs)
         assertEquals(PairingHelperEvent.PairingCompleted, vm.events.first())
     }

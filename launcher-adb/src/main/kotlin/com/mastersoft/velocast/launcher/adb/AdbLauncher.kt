@@ -132,7 +132,8 @@ class AdbLauncher(
     private val secretGenerator: () -> ByteArray = { SessionSecrets.generate() },
     private val scrubber: AdbSecretScrubber = AdbSecretScrubber.defaultInstance,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-    private val onDiagnostics: (category: String, message: String) -> Unit = { _, _ -> }
+    private val onDiagnostics: (category: String, message: String) -> Unit = { _, _ -> },
+    private val onEndpointDiscovered: (host: String, port: Int) -> Unit = { _, _ -> }
 ) : ServerLauncher,
     Closeable {
 
@@ -182,6 +183,12 @@ class AdbLauncher(
                 hasRecoverableSession = hasRecoverableSession,
                 onDiagnostics = onDiagnostics
             )
+            val isWifiWithPort =
+                connected.transportKind == AdbTransportKind.WIFI && connected.port > 0
+            val endpointChanged = connected.host != config.host || connected.port != config.port
+            if (isWifiWithPort && endpointChanged) {
+                onEndpointDiscovered(connected.host, connected.port)
+            }
 
             onPhase(LaunchPhase.STARTING_SERVER)
             RemoteServerJarSync.ensureSynced(
@@ -451,11 +458,7 @@ private object AdbLauncherTransportConnector {
         config: AdbLauncherConfig,
         onDiagnostics: (String, String) -> Unit
     ): AdbConnectedDevice = try {
-        adbClient.connect(
-            host = config.host,
-            port = config.port,
-            keyAlias = config.keyAlias
-        )
+        connectWifiWithMdnsFallback(adbClient, config, onDiagnostics)
     } catch (wifiError: AdbClientException) {
         if (canAutoFallbackToUsb(wifiError.failure, config, adbClient)) {
             onDiagnostics(
@@ -472,6 +475,57 @@ private object AdbLauncherTransportConnector {
             throw wifiError
         }
     }
+
+    private suspend fun connectWifiWithMdnsFallback(
+        adbClient: AdbClient,
+        config: AdbLauncherConfig,
+        onDiagnostics: (String, String) -> Unit
+    ): AdbConnectedDevice = try {
+        adbClient.connect(
+            host = config.host,
+            port = config.port,
+            keyAlias = config.keyAlias
+        )
+    } catch (directError: AdbClientException) {
+        if (config.port == null || !isMdnsRetryableFailure(directError.failure)) {
+            throw directError
+        }
+        onDiagnostics(
+            CATEGORY_DATA_CHANNEL,
+            "Cached Wi-Fi ADB port unreachable (${directError.failure.errorCode}); " +
+                "re-discovering via mDNS"
+        )
+        rediscoverWifiEndpoint(adbClient, config, onDiagnostics)
+    }
+
+    private suspend fun rediscoverWifiEndpoint(
+        adbClient: AdbClient,
+        config: AdbLauncherConfig,
+        onDiagnostics: (String, String) -> Unit
+    ): AdbConnectedDevice = try {
+        adbClient.connect(
+            host = config.host,
+            port = null,
+            keyAlias = config.keyAlias
+        )
+    } catch (sameHostError: AdbClientException) {
+        if (config.host == null || !isMdnsRetryableFailure(sameHostError.failure)) {
+            throw sameHostError
+        }
+        onDiagnostics(
+            CATEGORY_DATA_CHANNEL,
+            "Same-host mDNS discovery failed (${sameHostError.failure.errorCode}); " +
+                "scanning local network for updated host IP"
+        )
+        adbClient.connect(
+            host = null,
+            port = null,
+            keyAlias = config.keyAlias
+        )
+    }
+
+    private fun isMdnsRetryableFailure(failure: AdbFailure): Boolean =
+        failure is AdbFailure.DebuggingOff || failure is AdbFailure.TransportError
 
     private fun canAutoFallbackToUsb(
         wifiFailure: AdbFailure,
