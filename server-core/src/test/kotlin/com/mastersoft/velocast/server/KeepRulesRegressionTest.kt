@@ -47,14 +47,28 @@ class KeepRulesRegressionTest {
             "CleanUp.main stripped or renamed by R8",
             index.hasMethod("Lcom/mastersoft/velocast/server/CleanUp;", "main")
         )
-        assertTrue(
-            "FakeContext class stripped or renamed by R8",
-            index.hasType("Lcom/mastersoft/velocast/server/platform/FakeContext;")
-        )
+        assertFakeContextSymbols(index)
+        assertPlatformShimSymbols(index)
+    }
+
+    private fun assertFakeContextSymbols(index: DexSymbolIndex) {
+        val fakeContext = "Lcom/mastersoft/velocast/server/platform/FakeContext;"
+        assertTrue("FakeContext class stripped or renamed by R8", index.hasType(fakeContext))
         assertTrue(
             "FakeContext.getUserId() stripped or renamed by R8",
-            index.hasMethod("Lcom/mastersoft/velocast/server/platform/FakeContext;", "getUserId")
+            index.hasMethod(fakeContext, "getUserId")
         )
+        assertTrue(
+            "FakeContext.getBasePackageName() stripped or renamed by R8",
+            index.hasMethod(fakeContext, "getBasePackageName")
+        )
+        assertTrue(
+            "FakeContext.getDeviceId() stripped or renamed by R8",
+            index.hasMethod(fakeContext, "getDeviceId")
+        )
+    }
+
+    private fun assertPlatformShimSymbols(index: DexSymbolIndex) {
         assertTrue(
             "PlatformContext interface stripped or renamed by R8",
             index.hasType("Lcom/mastersoft/velocast/server/platform/PlatformContext;")

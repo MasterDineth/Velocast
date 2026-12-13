@@ -3,6 +3,7 @@ package com.mastersoft.velocast.server
 import android.os.Looper
 import android.os.Process
 import com.mastersoft.velocast.protocol.HkdfAuthenticator
+import com.mastersoft.velocast.server.platform.PlatformWorkarounds
 import com.mastersoft.velocast.server.platform.VirtualDisplayBridge
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicReference
@@ -35,6 +36,7 @@ object Main {
 
         prepareLooperIfNeeded()
         VirtualDisplayBridge.bypassHiddenApis(logger)
+        PlatformWorkarounds.bootstrapActivityThread(logger)
 
         val secret = SecretReader.readHexLine(System.`in`)
         val authenticator = try {

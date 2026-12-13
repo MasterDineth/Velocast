@@ -3,10 +3,10 @@ package com.mastersoft.velocast.server.platform
 import android.annotation.TargetApi
 import android.content.AttributionSource
 import android.content.Context
+import android.content.ContextParams
 import android.content.ContextWrapper
 import android.os.Build
 import android.os.Process
-import android.os.UserHandle
 
 /**
  * Platform identity abstraction for hidden Android APIs that require a caller package name, UID,
@@ -54,14 +54,37 @@ data class ShellIdentity(
 }
 
 /**
+ * Base [ContextWrapper] that safely guards null-base calls (`getParams`, `getSystemService`) and
+ * keeps context-derivation calls pinned to the wrapper instance.
+ */
+abstract class ShellContextWrapperBase(protected val attachedBaseContext: Context?) :
+    ContextWrapper(attachedBaseContext) {
+    @TargetApi(Build.VERSION_CODES.S)
+    override fun getParams(): ContextParams? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        attachedBaseContext?.params
+    } else {
+        null
+    }
+
+    override fun getApplicationContext(): Context = this
+
+    override fun createPackageContext(packageName: String?, flags: Int): Context = this
+
+    override fun createDeviceProtectedStorageContext(): Context = this
+
+    override fun getSystemService(name: String): Any? = attachedBaseContext?.getSystemService(name)
+}
+
+/**
  * Lightweight, UID-aware [ContextWrapper] reporting package `com.android.shell` for hidden APIs
  * invoked from `app_process` (uid 2000 or 0) without an application [Context].
  */
 class FakeContext(
     private val uidProvider: () -> Int = { Process.myUid() },
     private val requestedPackageName: String = ShellIdentity.DEFAULT_PACKAGE_NAME,
-    private val requestedAttributionTag: String? = null
-) : ContextWrapper(null),
+    private val requestedAttributionTag: String? = null,
+    attachedBaseContext: Context? = PlatformWorkarounds.resolveSystemContext()
+) : ShellContextWrapperBase(attachedBaseContext),
     PlatformContext {
 
     override val callerPackage: String
@@ -88,31 +111,39 @@ class FakeContext(
 
     override fun getOpPackageName(): String = requestedPackageName
 
+    /**
+     * Hidden `Context.getBasePackageName()` invoked by Android framework internals.
+     */
+    @Suppress("unused")
+    fun getBasePackageName(): String = requestedPackageName
+
     override fun getAttributionTag(): String? = requestedAttributionTag
 
+    @TargetApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+    override fun getDeviceId(): Int = Context.DEVICE_ID_DEFAULT
+
     @TargetApi(Build.VERSION_CODES.S)
-    override fun getAttributionSource(): AttributionSource = AttributionSource.Builder(callerUid)
-        .setPackageName(requestedPackageName)
-        .setAttributionTag(requestedAttributionTag)
-        .build()
-
-    override fun getApplicationContext(): Context = this
-
-    override fun createPackageContext(packageName: String?, flags: Int): Context = this
+    override fun getAttributionSource(): AttributionSource {
+        val builder = AttributionSource.Builder(callerUid)
+            .setPackageName(requestedPackageName)
+            .setAttributionTag(requestedAttributionTag)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            builder.setPid(Process.myPid())
+            PlatformWorkarounds.applyAttributionDeviceId(builder)
+        }
+        return builder.build()
+    }
 
     override fun createAttributionContext(attributionTag: String?): Context = FakeContext(
         uidProvider = uidProvider,
         requestedPackageName = requestedPackageName,
-        requestedAttributionTag = attributionTag
+        requestedAttributionTag = attributionTag,
+        attachedBaseContext = attachedBaseContext
     )
-
-    override fun createDeviceProtectedStorageContext(): Context = this
 
     /**
      * Hidden `Context.getUserId()` invoked via reflection or framework helpers.
      */
     @Suppress("unused")
     fun getUserId(): Int = callerUserId
-
-    override fun getSystemService(name: String): Any? = null
 }
