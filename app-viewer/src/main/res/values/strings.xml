@@ -447,6 +447,20 @@
     <string name="settings_quality_max_desc">Native resolution at 12 Mbps for sharpest text.</string>
     <!-- Settings section heading for mirror overlay & HUD. -->
     <string name="settings_overlay_section">Mirror overlay</string>
+    <!-- Settings section heading for mirror toolbox customization. -->
+    <string name="settings_toolbox_section">Mirror toolbox</string>
+    <!-- Settings subtitle explaining mirror toolbox customization. -->
+    <string name="settings_toolbox_subtitle">Add or remove controls shown in the floating mirror dock.</string>
+    <!-- Count badge showing enabled toolbox controls out of total available controls. -->
+    <string name="settings_toolbox_count">%1$d / %2$d</string>
+    <!-- Supporting caption noting Disconnect always remains in the mirror toolbox. -->
+    <string name="settings_toolbox_disconnect_note">Disconnect always stays available at the bottom of the toolbox.</string>
+    <!-- Button label to restore all mirror toolbox controls to defaults. -->
+    <string name="settings_toolbox_reset">Reset to defaults</string>
+    <!-- Accessibility state description when a toolbox control is enabled in Settings. -->
+    <string name="settings_toolbox_action_added">Shown in toolbox</string>
+    <!-- Accessibility state description when a toolbox control is disabled in Settings. -->
+    <string name="settings_toolbox_action_removed">Hidden from toolbox</string>
     <!-- Settings toggle title for optional HUD. -->
     <string name="settings_hud_title">Performance HUD</string>
     <!-- Settings toggle supporting text for optional HUD. -->

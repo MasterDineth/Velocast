@@ -8,6 +8,7 @@ import com.mastersoft.velocast.client.InMemoryDeviceStore
 import com.mastersoft.velocast.client.InMemoryUnlockPinStore
 import com.mastersoft.velocast.client.UnlockPinAuthPolicy
 import com.mastersoft.velocast.client.UnlockPinStore
+import com.mastersoft.velocast.designsystem.components.ToolboxAction
 import com.mastersoft.velocast.protocol.KeyStoreSecurityException
 import com.mastersoft.velocast.ui.viewmodel.SettingsPreferenceAction
 import com.mastersoft.velocast.ui.viewmodel.SettingsTelemetryUi
@@ -230,5 +231,49 @@ class SettingsViewModelTest {
             runCurrent()
             assertFalse(vm.uiState.value.audioForwardingEnabled)
             assertFalse(gateway.mutablePrefs.value.audioForwardingEnabled)
+        }
+
+    @Test
+    fun `toolbox customization toggles individual actions and resets to defaults`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val gateway = FakeViewerSettingsGateway()
+            val vm = SettingsViewModel(InMemoryDeviceStore(), gateway)
+            runCurrent()
+
+            assertEquals(ToolboxAction.entries.toSet(), vm.uiState.value.enabledToolboxActions)
+            assertFalse(vm.uiState.value.toolboxExpanded)
+
+            vm.onPreferenceAction(SettingsPreferenceAction.ToggleToolboxSection)
+            runCurrent()
+            assertTrue(vm.uiState.value.toolboxExpanded)
+
+            vm.onPreferenceAction(
+                SettingsPreferenceAction.SetToolboxActionEnabled(ToolboxAction.Screenshot, false)
+            )
+            vm.onPreferenceAction(
+                SettingsPreferenceAction.SetToolboxActionEnabled(ToolboxAction.VolumeDown, false)
+            )
+            runCurrent()
+            assertFalse(ToolboxAction.Screenshot in vm.uiState.value.enabledToolboxActions)
+            assertFalse(ToolboxAction.VolumeDown in vm.uiState.value.enabledToolboxActions)
+            assertTrue(ToolboxAction.VolumeUp in vm.uiState.value.enabledToolboxActions)
+            assertEquals(
+                vm.uiState.value.enabledToolboxActions,
+                gateway.mutablePrefs.value.enabledToolboxActions
+            )
+
+            vm.onPreferenceAction(
+                SettingsPreferenceAction.SetToolboxActionEnabled(ToolboxAction.VolumeDown, true)
+            )
+            runCurrent()
+            assertTrue(ToolboxAction.VolumeDown in vm.uiState.value.enabledToolboxActions)
+
+            vm.onPreferenceAction(SettingsPreferenceAction.ResetToolboxActions)
+            runCurrent()
+            assertEquals(ToolboxAction.entries.toSet(), vm.uiState.value.enabledToolboxActions)
+            assertEquals(
+                ToolboxAction.entries.toSet(),
+                gateway.mutablePrefs.value.enabledToolboxActions
+            )
         }
 }

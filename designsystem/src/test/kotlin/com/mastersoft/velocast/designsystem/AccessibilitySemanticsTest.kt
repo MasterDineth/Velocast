@@ -260,6 +260,42 @@ class AccessibilitySemanticsTest {
     }
 
     @Test
+    fun toolboxDockSupportsCollapseExpandVolumeActionsAndActionFiltering() {
+        var expanded by mutableStateOf(false)
+        val clicked = mutableListOf<ToolboxAction>()
+
+        composeRule.setContent {
+            VeloCastTheme(reduceMotion = true) {
+                ToolboxSheet(
+                    expanded = expanded,
+                    onExpandedChange = { expanded = it },
+                    visibleActions = setOf(
+                        ToolboxAction.Back,
+                        ToolboxAction.VolumeDown,
+                        ToolboxAction.VolumeUp
+                    ),
+                    showStatusDot = true,
+                    onAction = { clicked += it },
+                    onDisconnect = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithContentDescription("Toggle mirror controls")
+            .assertIsDisplayed()
+            .performClick()
+        assertTrue(expanded)
+
+        composeRule.onNodeWithContentDescription("Volume up").performClick()
+        composeRule.onNodeWithContentDescription("Volume down").performClick()
+        composeRule.onNodeWithContentDescription("Wake").assertDoesNotExist()
+        assertEquals(listOf(ToolboxAction.VolumeUp, ToolboxAction.VolumeDown), clicked)
+
+        composeRule.onNodeWithContentDescription("Collapse controls").performClick()
+        assertFalse(expanded)
+    }
+
+    @Test
     fun dynamicColorDefaultsToEnabledAndFallsBackOnRobolectric() {
         var lightPrimary: androidx.compose.ui.graphics.Color? = null
         var darkPrimary: androidx.compose.ui.graphics.Color? = null
@@ -367,6 +403,7 @@ class AccessibilitySemanticsTest {
             )
         },
         { Hud(latencyMs = 42, bitrateMbps = 12.0f, visible = true) },
-        { ToolboxSheet(onAction = {}) }
+        { ToolboxSheet(onAction = {}, expanded = false, showStatusDot = true) },
+        { ToolboxSheet(onAction = {}, onDisconnect = {}, onExpandedChange = {}) }
     )
 }

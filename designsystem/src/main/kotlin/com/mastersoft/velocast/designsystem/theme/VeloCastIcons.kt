@@ -51,7 +51,17 @@ object VeloCastIcons {
 
     @DrawableRes val VolumeUp: Int = R.drawable.ic_vc_volume_up
 
+    @DrawableRes val VolumeDown: Int = R.drawable.ic_vc_volume_down
+
+    @DrawableRes val VolumeMute: Int = R.drawable.ic_vc_volume_mute
+
     @DrawableRes val VolumeOff: Int = R.drawable.ic_vc_volume_off
+
+    @DrawableRes val Add: Int = R.drawable.ic_vc_add
+
+    @DrawableRes val Remove: Int = R.drawable.ic_vc_remove
+
+    @DrawableRes val Tune: Int = R.drawable.ic_vc_tune
 
     @DrawableRes val Optional: Int = R.drawable.ic_vc_optional
 

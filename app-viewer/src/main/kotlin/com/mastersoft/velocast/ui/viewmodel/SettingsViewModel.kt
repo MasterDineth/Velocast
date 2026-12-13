@@ -14,6 +14,7 @@ import com.mastersoft.velocast.client.PinAuthenticationRequiredException
 import com.mastersoft.velocast.client.UnlockPinAuthPolicy
 import com.mastersoft.velocast.client.UnlockPinStore
 import com.mastersoft.velocast.designsystem.components.HudCorner
+import com.mastersoft.velocast.designsystem.components.ToolboxAction
 import com.mastersoft.velocast.protocol.KeyStoreSecurityException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -75,6 +76,8 @@ data class SettingsUiState(
     val clipboardHostToViewerEnabled: Boolean = false,
     val fileRecoveryEnabled: Boolean = FeatureFlags.FILE_RECOVERY,
     val audioForwardingEnabled: Boolean = FeatureFlags.AUDIO_FORWARDING,
+    val enabledToolboxActions: Set<ToolboxAction> = ToolboxAction.entries.toSet(),
+    val toolboxExpanded: Boolean = false,
     val telemetry: SettingsTelemetryUi = SettingsTelemetryUi(),
     val pairedDevices: List<PairedDeviceSettingsItem> = emptyList(),
     val advancedExpanded: Boolean = false,
@@ -97,6 +100,10 @@ sealed interface SettingsPreferenceAction {
     data class SetClipboardHostToViewer(val enabled: Boolean) : SettingsPreferenceAction
     data class SetFileRecoveryEnabled(val enabled: Boolean) : SettingsPreferenceAction
     data class SetAudioForwardingEnabled(val enabled: Boolean) : SettingsPreferenceAction
+    data class SetToolboxActionEnabled(val action: ToolboxAction, val enabled: Boolean) :
+        SettingsPreferenceAction
+    data object ResetToolboxActions : SettingsPreferenceAction
+    data object ToggleToolboxSection : SettingsPreferenceAction
     data object ToggleAdvanced : SettingsPreferenceAction
 }
 
@@ -170,6 +177,8 @@ class SettingsViewModel(
                     clipboardHostToViewerEnabled = prefs.clipboardHostToViewerEnabled,
                     fileRecoveryEnabled = prefs.fileRecoveryEnabled,
                     audioForwardingEnabled = prefs.audioForwardingEnabled,
+                    enabledToolboxActions = prefs.enabledToolboxActions,
+                    toolboxExpanded = extras.toolboxExpanded,
                     telemetry = telemetry,
                     pairedDevices = paired,
                     advancedExpanded = extras.advancedExpanded,
@@ -196,6 +205,33 @@ class SettingsViewModel(
             is SettingsPreferenceAction.SetQualityPreset ->
                 settingsGateway.setQualityPreset(action.preset)
 
+            is SettingsPreferenceAction.SetClipboardHostToViewer ->
+                settingsGateway.setClipboardHostToViewerEnabled(action.enabled)
+
+            is SettingsPreferenceAction.SetFileRecoveryEnabled ->
+                settingsGateway.featureFlags.setFileRecoveryEnabled(action.enabled)
+
+            is SettingsPreferenceAction.SetAudioForwardingEnabled ->
+                settingsGateway.featureFlags.setAudioForwardingEnabled(action.enabled)
+
+            is SettingsPreferenceAction.SetToolboxActionEnabled ->
+                settingsGateway.toolboxCustomization.setActionEnabled(action.action, action.enabled)
+
+            SettingsPreferenceAction.ResetToolboxActions ->
+                settingsGateway.toolboxCustomization.resetToDefaults()
+
+            SettingsPreferenceAction.ToggleToolboxSection ->
+                mutableUiExtras.update { it.copy(toolboxExpanded = !it.toolboxExpanded) }
+
+            SettingsPreferenceAction.ToggleAdvanced ->
+                mutableUiExtras.update { it.copy(advancedExpanded = !it.advancedExpanded) }
+
+            else -> applyHudPreferenceAction(action)
+        }
+    }
+
+    private fun applyHudPreferenceAction(action: SettingsPreferenceAction) {
+        when (action) {
             is SettingsPreferenceAction.SetHudEnabled ->
                 settingsGateway.setHudEnabled(action.enabled)
 
@@ -214,17 +250,7 @@ class SettingsViewModel(
             is SettingsPreferenceAction.SetHudBitrateUnit ->
                 settingsGateway.setHudBitrateUnit(action.unit)
 
-            is SettingsPreferenceAction.SetClipboardHostToViewer ->
-                settingsGateway.setClipboardHostToViewerEnabled(action.enabled)
-
-            is SettingsPreferenceAction.SetFileRecoveryEnabled ->
-                settingsGateway.featureFlags.setFileRecoveryEnabled(action.enabled)
-
-            is SettingsPreferenceAction.SetAudioForwardingEnabled ->
-                settingsGateway.featureFlags.setAudioForwardingEnabled(action.enabled)
-
-            SettingsPreferenceAction.ToggleAdvanced ->
-                mutableUiExtras.update { it.copy(advancedExpanded = !it.advancedExpanded) }
+            else -> Unit
         }
     }
 
@@ -286,6 +312,7 @@ class SettingsViewModel(
 
     private data class SettingsUiExtras(
         val advancedExpanded: Boolean = false,
+        val toolboxExpanded: Boolean = false,
         val revokeDeviceId: String? = null,
         val unlockDialog: UnlockSetupDialogState? = null,
         val refreshTick: Int = 0

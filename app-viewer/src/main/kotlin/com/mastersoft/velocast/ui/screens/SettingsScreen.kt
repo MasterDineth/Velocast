@@ -119,6 +119,9 @@ fun SettingsContent(
         item(key = "overlay_and_telemetry") {
             OverlayAndTelemetrySection(state = state, onPreferenceAction = onPreferenceAction)
         }
+        item(key = "mirror_toolbox") {
+            ToolboxCustomizationSection(state = state, onPreferenceAction = onPreferenceAction)
+        }
         item(key = "unlock_helper") {
             UnlockHelperSection(devices = state.pairedDevices, onUnlockAction = onUnlockAction)
         }

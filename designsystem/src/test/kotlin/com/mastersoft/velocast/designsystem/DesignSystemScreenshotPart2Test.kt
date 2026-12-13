@@ -122,7 +122,11 @@ class DesignSystemScreenshotPart2Test {
     @Test
     fun toolboxSheetScreenshots() {
         captureFourConfigurations(composeRule, "ToolboxSheet") {
-            ToolboxSheet(onAction = {})
+            ToolboxSheet(
+                onAction = {},
+                onDisconnect = {},
+                onExpandedChange = {}
+            )
         }
     }
 }

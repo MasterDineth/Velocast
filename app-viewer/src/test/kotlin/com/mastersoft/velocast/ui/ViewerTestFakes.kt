@@ -15,6 +15,7 @@ import com.mastersoft.velocast.client.SessionMetricsSnapshot
 import com.mastersoft.velocast.client.TouchPipeline
 import com.mastersoft.velocast.client.UnlockPinStore
 import com.mastersoft.velocast.designsystem.components.HudCorner
+import com.mastersoft.velocast.designsystem.components.ToolboxAction
 import com.mastersoft.velocast.launcher.adb.AdbQrPayload
 import com.mastersoft.velocast.launcher.adb.AdbUsbState
 import com.mastersoft.velocast.launcher.adb.PrepareReport
@@ -25,6 +26,7 @@ import com.mastersoft.velocast.protocol.DeviceAction
 import com.mastersoft.velocast.ui.viewmodel.FeatureFlagController
 import com.mastersoft.velocast.ui.viewmodel.OnboardingGateway
 import com.mastersoft.velocast.ui.viewmodel.SettingsTelemetryUi
+import com.mastersoft.velocast.ui.viewmodel.ToolboxCustomizationController
 import com.mastersoft.velocast.ui.viewmodel.ViewerDiagnosticsGateway
 import com.mastersoft.velocast.ui.viewmodel.ViewerMirrorGateway
 import com.mastersoft.velocast.ui.viewmodel.ViewerPairingGateway
@@ -141,6 +143,9 @@ class FakeViewerMirrorGateway(
 
     val mutableToolboxOffset = MutableStateFlow(IntOffset.Zero)
     override val toolboxOffset: StateFlow<IntOffset> = mutableToolboxOffset
+    val mutableEnabledToolboxActions = MutableStateFlow(ToolboxAction.entries.toSet())
+    override val enabledToolboxActions: StateFlow<Set<ToolboxAction>> =
+        mutableEnabledToolboxActions
     override val touchPipeline: TouchPipeline? = null
 
     val sentActions = mutableListOf<DeviceAction>()
@@ -214,6 +219,24 @@ class FakeViewerSettingsGateway(
             mutablePrefs.value = mutablePrefs.value.copy(audioForwardingEnabled = enabled)
         }
     }
+
+    override val toolboxCustomization: ToolboxCustomizationController =
+        object : ToolboxCustomizationController {
+            override fun setActionEnabled(action: ToolboxAction, enabled: Boolean) {
+                val updated = if (enabled) {
+                    mutablePrefs.value.enabledToolboxActions + action
+                } else {
+                    mutablePrefs.value.enabledToolboxActions - action
+                }
+                mutablePrefs.value = mutablePrefs.value.copy(enabledToolboxActions = updated)
+            }
+
+            override fun resetToDefaults() {
+                mutablePrefs.value = mutablePrefs.value.copy(
+                    enabledToolboxActions = ToolboxAction.entries.toSet()
+                )
+            }
+        }
 
     override fun setAutoConnectEnabled(enabled: Boolean) {
         mutablePrefs.value = mutablePrefs.value.copy(autoConnectEnabled = enabled)

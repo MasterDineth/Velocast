@@ -109,6 +109,10 @@
     <string name="vc_toolbox_home">Home</string>
     <!-- Toolbox action button label to open Recents on the old phone. -->
     <string name="vc_toolbox_recents">Recents</string>
+    <!-- Toolbox action button label to increase host media volume. -->
+    <string name="vc_toolbox_volume_up">Volume up</string>
+    <!-- Toolbox action button label to decrease host media volume. -->
+    <string name="vc_toolbox_volume_down">Volume down</string>
     <!-- Toolbox action button label to wake the old phone screen. -->
     <string name="vc_toolbox_wake">Wake</string>
     <!-- Toolbox action button label to turn the old phone display off while mirroring. -->
@@ -121,12 +125,40 @@
     <string name="vc_toolbox_mute_audio">Mute audio</string>
     <!-- Toolbox action button label to unmute forwarded audio. -->
     <string name="vc_toolbox_unmute_audio">Unmute audio</string>
+    <!-- Compact tile label for Android Back in the mirror toolbox. -->
+    <string name="vc_toolbox_short_back">Back</string>
+    <!-- Compact tile label for Android Home in the mirror toolbox. -->
+    <string name="vc_toolbox_short_home">Home</string>
+    <!-- Compact tile label for Recents in the mirror toolbox. -->
+    <string name="vc_toolbox_short_recents">Recents</string>
+    <!-- Compact tile label for Volume down in the mirror toolbox. -->
+    <string name="vc_toolbox_short_volume_down">Vol −</string>
+    <!-- Compact tile label for Volume up in the mirror toolbox. -->
+    <string name="vc_toolbox_short_volume_up">Vol +</string>
+    <!-- Compact tile label for Mute audio in the mirror toolbox. -->
+    <string name="vc_toolbox_short_mute">Mute</string>
+    <!-- Compact tile label for Unmute audio in the mirror toolbox. -->
+    <string name="vc_toolbox_short_unmute">Unmute</string>
+    <!-- Compact tile label for Wake in the mirror toolbox. -->
+    <string name="vc_toolbox_short_wake">Wake</string>
+    <!-- Compact tile label for Screen off in the mirror toolbox. -->
+    <string name="vc_toolbox_short_screen_off">Screen</string>
+    <!-- Compact tile label for Keyboard in the mirror toolbox. -->
+    <string name="vc_toolbox_short_keyboard">Type</string>
+    <!-- Compact tile label for Screenshot in the mirror toolbox. -->
+    <string name="vc_toolbox_short_screenshot">Capture</string>
     <!-- Accessibility state description when forwarded audio is muted. -->
     <string name="vc_toolbox_audio_state_muted">Audio muted</string>
     <!-- Accessibility state description when forwarded audio is active. -->
     <string name="vc_toolbox_audio_state_unmuted">Audio on</string>
     <!-- Toolbox action button label to disconnect from the old phone. -->
     <string name="vc_toolbox_disconnect">Disconnect</string>
+    <!-- Content description for the floating collapsed toolbox handle button. -->
+    <string name="vc_toolbox_toggle_description">Toggle mirror controls</string>
+    <!-- Content description for collapsing the expanded mirror toolbox popover. -->
+    <string name="vc_toolbox_collapse">Collapse controls</string>
+    <!-- Accessibility state description when the floating mirror toolbox dock is collapsed. -->
+    <string name="vc_toolbox_handle_state_collapsed">Collapsed</string>
     <!-- Accessibility label for the floating mirror toolbox sheet. -->
     <string name="vc_toolbox_sheet_label">Remote phone controls</string>
 </resources>
