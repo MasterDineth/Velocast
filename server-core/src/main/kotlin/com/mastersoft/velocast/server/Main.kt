@@ -107,7 +107,11 @@ object Main {
             isRunningProvider = { runner.isRunning },
             hasActiveSessionProvider = { runner.hasActiveSession },
             pidProvider = { Process.myPid() },
-            logger = logger
+            logger = logger,
+            onStopRequested = {
+                logger.info(TAG, "Stop requested via local status socket; shutting down server")
+                runner.close()
+            }
         ).apply { start() }
     }
 

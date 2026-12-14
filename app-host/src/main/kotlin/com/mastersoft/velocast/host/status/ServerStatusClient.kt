@@ -47,21 +47,29 @@ sealed interface ServerProcessState {
     data class Unknown(val reason: String) : ServerProcessState
 }
 
-/** Queries the VeloCast server state without spawning `su` or scanning `/proc`. */
+/** Queries and controls the VeloCast server state without spawning `su` or scanning `/proc`. */
 interface ServerStatusClient {
     suspend fun queryStatus(port: Int): ServerProcessState
+
+    suspend fun requestStop(port: Int): Boolean = false
 }
 
 /** Wire format constants and parser shared by local-socket and Binder status queries. */
 object ServerStatusProtocol {
     const val QUERY_LINE = "STATUS"
+    const val STOP_LINE = "STOP"
+    const val STOPPING_REPLY = "STOPPING"
     const val BINDER_INTERFACE_TOKEN = "com.mastersoft.velocast.server.IStatus"
     const val BINDER_STATUS_TRANSACTION_CODE = 1
     private const val SOCKET_PREFIX = "velocast_server_status_"
+    const val ACTIVE_SOCKET_NAME = "${SOCKET_PREFIX}active"
     private const val MIN_TCP_PORT = 1
     private const val MAX_TCP_PORT = 65535
 
     fun socketNameForPort(port: Int): String = "$SOCKET_PREFIX$port"
+
+    fun isStoppingReply(line: String?): Boolean =
+        line?.trim().equals(STOPPING_REPLY, ignoreCase = true)
 
     /**
      * Parses a status response line returned over a local socket or Binder reply:
@@ -110,48 +118,117 @@ object ServerStatusProtocol {
     private val WHITESPACE_REGEX = Regex("\\s+")
 }
 
-/**
- * Queries an abstract UNIX domain [LocalSocket] exposed by the server (`velocast_server_status_<port>`).
- */
-class LocalSocketServerStatusClient(
-    private val timeoutMs: Int = DEFAULT_TIMEOUT_MS,
-    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
-) : ServerStatusClient {
+internal sealed interface LocalSocketExchangeResult {
+    data class Reply(val line: String?) : LocalSocketExchangeResult
 
-    override suspend fun queryStatus(port: Int): ServerProcessState = withContext(ioDispatcher) {
-        queryStatusBlocking(port)
-    }
+    data object Unavailable : LocalSocketExchangeResult
 
-    fun queryStatusBlocking(port: Int): ServerProcessState {
-        val address = LocalSocketAddress(
-            ServerStatusProtocol.socketNameForPort(port),
-            LocalSocketAddress.Namespace.ABSTRACT
-        )
+    data class PermissionDenied(val reason: String) : LocalSocketExchangeResult
+}
+
+internal fun interface LocalSocketExchanger {
+    fun exchange(socketName: String, command: String, timeoutMs: Int): LocalSocketExchangeResult
+}
+
+private object AndroidLocalSocketExchanger : LocalSocketExchanger {
+    private const val TAG = "LocalSocketStatus"
+
+    override fun exchange(
+        socketName: String,
+        command: String,
+        timeoutMs: Int
+    ): LocalSocketExchangeResult {
+        val address = LocalSocketAddress(socketName, LocalSocketAddress.Namespace.ABSTRACT)
         return try {
             LocalSocket().use { socket ->
                 socket.connect(address)
                 socket.soTimeout = timeoutMs
                 OutputStreamWriter(socket.outputStream, StandardCharsets.UTF_8).apply {
-                    write(ServerStatusProtocol.QUERY_LINE)
+                    write(command)
                     write("\n")
                     flush()
                 }
                 val line = BufferedReader(
                     InputStreamReader(socket.inputStream, StandardCharsets.UTF_8)
                 ).readLine()
-                ServerStatusProtocol.parseStatusLine(line, port)
+                LocalSocketExchangeResult.Reply(line)
             }
         } catch (e: IOException) {
-            Log.d(TAG, "Local status socket unavailable on port $port: ${e.message}")
-            ServerProcessState.Stopped
+            Log.d(TAG, "Local status socket @$socketName unavailable: ${e.message}")
+            LocalSocketExchangeResult.Unavailable
         } catch (e: SecurityException) {
-            Log.w(TAG, "Local status socket permission denied on port $port", e)
-            ServerProcessState.Unknown("Local status socket permission denied")
+            Log.w(TAG, "Local status socket @$socketName permission denied", e)
+            LocalSocketExchangeResult.PermissionDenied("Local status socket permission denied")
+        }
+    }
+}
+
+/**
+ * Queries and stops an abstract UNIX domain [LocalSocket] exposed by the server
+ * (`velocast_server_status_<port>` with fallback to `velocast_server_status_active`).
+ */
+class LocalSocketServerStatusClient internal constructor(
+    private val timeoutMs: Int = DEFAULT_TIMEOUT_MS,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val exchanger: LocalSocketExchanger = AndroidLocalSocketExchanger
+) : ServerStatusClient {
+
+    constructor(
+        timeoutMs: Int = DEFAULT_TIMEOUT_MS,
+        ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+    ) : this(
+        timeoutMs = timeoutMs,
+        ioDispatcher = ioDispatcher,
+        exchanger = AndroidLocalSocketExchanger
+    )
+
+    override suspend fun queryStatus(port: Int): ServerProcessState = withContext(ioDispatcher) {
+        queryStatusBlocking(port)
+    }
+
+    override suspend fun requestStop(port: Int): Boolean = withContext(ioDispatcher) {
+        requestStopBlocking(port)
+    }
+
+    fun queryStatusBlocking(port: Int): ServerProcessState {
+        val portSocketName = ServerStatusProtocol.socketNameForPort(port)
+        val primaryState = querySingleSocketBlocking(portSocketName, port)
+        return if (primaryState is ServerProcessState.Stopped) {
+            querySingleSocketBlocking(ServerStatusProtocol.ACTIVE_SOCKET_NAME, port)
+        } else {
+            primaryState
         }
     }
 
+    fun requestStopBlocking(port: Int): Boolean {
+        val portStopped = sendStopBlocking(ServerStatusProtocol.socketNameForPort(port))
+        val activeStopped = sendStopBlocking(ServerStatusProtocol.ACTIVE_SOCKET_NAME)
+        return portStopped || activeStopped
+    }
+
+    private fun querySingleSocketBlocking(
+        socketName: String,
+        fallbackPort: Int
+    ): ServerProcessState = when (
+        val result = exchanger.exchange(socketName, ServerStatusProtocol.QUERY_LINE, timeoutMs)
+    ) {
+        is LocalSocketExchangeResult.Reply ->
+            ServerStatusProtocol.parseStatusLine(result.line, fallbackPort)
+
+        LocalSocketExchangeResult.Unavailable -> ServerProcessState.Stopped
+
+        is LocalSocketExchangeResult.PermissionDenied ->
+            ServerProcessState.Unknown(result.reason)
+    }
+
+    private fun sendStopBlocking(socketName: String): Boolean = when (
+        val result = exchanger.exchange(socketName, ServerStatusProtocol.STOP_LINE, timeoutMs)
+    ) {
+        is LocalSocketExchangeResult.Reply -> ServerStatusProtocol.isStoppingReply(result.line)
+        else -> false
+    }
+
     companion object {
-        private const val TAG = "LocalSocketStatus"
         const val DEFAULT_TIMEOUT_MS = 400
     }
 }
@@ -238,5 +315,11 @@ class CompositeServerStatusClient(
                 fallbackState
             }
         }
+    }
+
+    override suspend fun requestStop(port: Int): Boolean {
+        val primaryStopped = primary.requestStop(port)
+        val fallbackStopped = fallback.requestStop(port)
+        return primaryStopped || fallbackStopped
     }
 }

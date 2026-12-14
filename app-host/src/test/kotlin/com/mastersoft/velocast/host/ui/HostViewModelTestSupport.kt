@@ -77,7 +77,8 @@ class FakeHostPrefsGateway(
 class FakeHostStatusGateway(
     val reader: FakeSettingsReader = FakeSettingsReader(),
     val serverStatusClient: FakeServerStatusClient = FakeServerStatusClient(),
-    private val intentMap: MutableMap<GuideTarget, Intent?> = mutableMapOf()
+    private val intentMap: MutableMap<GuideTarget, Intent?> = mutableMapOf(),
+    clock: () -> Long = System::currentTimeMillis
 ) : HostStatusGateway {
     private val guideFactory = object : com.mastersoft.velocast.host.checklist.GuideIntentFactory {
         override fun createIntent(target: GuideTarget): Intent? = intentMap[target]
@@ -88,6 +89,7 @@ class FakeHostStatusGateway(
         serverStatusClient = serverStatusClient,
         statusStore = InMemoryHostStatusStore(),
         regressionNotifier = FakeRegressionNotifier(),
+        clock = clock,
         ioDispatcher = Dispatchers.Unconfined
     )
     var stayAwakeToggleResult: FixResult? = null

@@ -141,12 +141,56 @@ class ChecklistEngineAndStatusTest {
         assertEquals("10.0.0.15", refreshed.address)
         assertEquals(27185, refreshed.port)
         assertEquals(HostLaunchMethod.ROOT, refreshed.method)
-        assertEquals(45_000L, refreshed.lastSessionEpochMs)
+        assertEquals(60_000L, refreshed.lastSessionEpochMs)
         assertEquals(67, refreshed.batteryPercent)
         assertEquals(true, refreshed.isCharging)
         assertEquals(60_000L, refreshed.updatedAtEpochMs)
         assertEquals(listOf(27185), statusClient.queriedPorts)
         assertEquals(refreshed, store.load())
+    }
+
+    @Test
+    fun `refresh updates lastSessionEpochMs only when server reports activeSession`() = runTest {
+        val reader = FakeSettingsReader().apply { configureAllReady() }
+        val statusClient = FakeServerStatusClient(
+            ServerProcessState.Running(
+                port = 41234,
+                method = HostLaunchMethod.ADB_WIFI,
+                activeSession = true,
+                pid = 777
+            )
+        )
+        var nowMs = 100_000L
+        val repository = HostStatusRepository(
+            engine = ChecklistEngine(reader, FakeGuideIntentFactory()),
+            settingsReader = reader,
+            serverStatusClient = statusClient,
+            statusStore = InMemoryHostStatusStore(),
+            regressionNotifier = FakeRegressionNotifier(),
+            clock = { nowMs },
+            ioDispatcher = UnconfinedTestDispatcher(testScheduler)
+        )
+
+        assertNull(repository.status.value.lastSessionEpochMs)
+        val activeRefresh = repository.refresh()
+        assertEquals(100_000L, activeRefresh.lastSessionEpochMs)
+
+        // Idle running server must retain previous lastSessionEpochMs.
+        nowMs = 150_000L
+        statusClient.nextState = ServerProcessState.Running(
+            port = 41234,
+            method = HostLaunchMethod.ADB_WIFI,
+            activeSession = false,
+            pid = 777
+        )
+        val idleRefresh = repository.refresh()
+        assertEquals(100_000L, idleRefresh.lastSessionEpochMs)
+
+        // Stopped server must also retain previous lastSessionEpochMs.
+        nowMs = 200_000L
+        statusClient.nextState = ServerProcessState.Stopped
+        val stoppedRefresh = repository.refresh()
+        assertEquals(100_000L, stoppedRefresh.lastSessionEpochMs)
     }
 
     @Test

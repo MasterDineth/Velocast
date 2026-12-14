@@ -1,7 +1,9 @@
 package com.mastersoft.velocast.server
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ServerStatusLineFormatterTest {
@@ -12,12 +14,30 @@ class ServerStatusLineFormatterTest {
             "velocast_server_status_27183",
             ServerStatusLineFormatter.socketNameForPort(27183)
         )
+        assertEquals(
+            "velocast_server_status_active",
+            ServerStatusLineFormatter.ACTIVE_SOCKET_NAME
+        )
+        assertEquals("STOP", ServerStatusLineFormatter.STOP_LINE)
         assertThrows(IllegalArgumentException::class.java) {
             ServerStatusLineFormatter.socketNameForPort(0)
         }
         assertThrows(IllegalArgumentException::class.java) {
             ServerStatusLineFormatter.socketNameForPort(65_536)
         }
+    }
+
+    @Test
+    fun `isAuthorizedStopUid allows root shell and host app uid only`() {
+        assertTrue(ServerStatusLineFormatter.isAuthorizedStopUid(0, hostUid = 10245))
+        assertTrue(ServerStatusLineFormatter.isAuthorizedStopUid(2000, hostUid = 10245))
+        assertTrue(ServerStatusLineFormatter.isAuthorizedStopUid(10245, hostUid = 10245))
+
+        assertFalse(ServerStatusLineFormatter.isAuthorizedStopUid(10246, hostUid = 10245))
+        assertFalse(ServerStatusLineFormatter.isAuthorizedStopUid(10245, hostUid = null))
+        assertFalse(ServerStatusLineFormatter.isAuthorizedStopUid(1000, hostUid = 10245))
+        assertFalse(ServerStatusLineFormatter.isAuthorizedStopUid(-1, hostUid = -1))
+        assertFalse(ServerStatusLineFormatter.isAuthorizedStopUid(null, hostUid = 10245))
     }
 
     @Test

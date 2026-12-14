@@ -412,7 +412,7 @@
     <!-- Revoke confirmation dialog title -->
     <string name="advanced_revoke_dialog_title">Revoke paired viewer access?</string>
     <!-- Revoke confirmation dialog warning -->
-    <string name="advanced_revoke_dialog_body">This deletes the stored pairing secret on this device. Your viewer will not be able to connect again until you pair again.</string>
+    <string name="advanced_revoke_dialog_body">This disconnects the active viewer immediately, deletes the stored pairing key, and blocks VeloCast connections until you pair again. You can also remove system Wireless debugging authorisation in Developer options if desired.</string>
     <!-- Revoke confirmation dialog confirm verb -->
     <string name="advanced_revoke_confirm">Revoke access</string>
     <!-- Feedback shown after revoking paired viewer secret -->

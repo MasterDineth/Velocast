@@ -191,6 +191,7 @@ class AdbLauncher(
             }
 
             onPhase(LaunchPhase.STARTING_SERVER)
+            HostPairingBridge.verifyAccessOrThrow(adbClient, onDiagnostics)
             RemoteServerJarSync.ensureSynced(
                 adbClient = adbClient,
                 jarSource = jarSource,
@@ -282,6 +283,7 @@ class AdbLauncher(
         activeShellStream = stream
         activeAuthenticator = authenticator
         activeDrainJob = launchOutputDrain(stream)
+        HostPairingBridge.recordSessionBestEffort(adbClient, onDiagnostics)
 
         val decision = DataChannelDecision(
             mode = selection.mode,
@@ -360,6 +362,60 @@ internal data class ChannelSelection(
     val bindArg: String,
     val connectHost: String
 )
+
+internal object HostPairingBridge {
+    const val PAIRING_URI = "content://com.mastersoft.velocast.host.pairing"
+    const val METHOD_CHECK_ACCESS = "checkAccess"
+    const val METHOD_RECORD_SESSION = "recordSession"
+    const val CHECK_ACCESS_COMMAND =
+        "content call --uri $PAIRING_URI --method $METHOD_CHECK_ACCESS"
+    const val RECORD_SESSION_COMMAND =
+        "content call --uri $PAIRING_URI --method $METHOD_RECORD_SESSION"
+    const val REVOKED_DETAIL = "Access was revoked on the host device. Pair again to reconnect."
+    private const val CATEGORY_HOST_ACCESS = "HOST_ACCESS"
+    private val ALLOWED_FALSE_REGEX = Regex("\\ballowed\\s*=\\s*false\\b", RegexOption.IGNORE_CASE)
+    private val REASON_REVOKED_REGEX =
+        Regex("\\breason\\s*=\\s*REVOKED\\b", RegexOption.IGNORE_CASE)
+
+    suspend fun verifyAccessOrThrow(adbClient: AdbClient, onDiagnostics: (String, String) -> Unit) {
+        val result = try {
+            adbClient.shell(CHECK_ACCESS_COMMAND)
+        } catch (_: AdbClientException) {
+            null
+        } catch (_: IOException) {
+            null
+        }
+        if (result != null && isExplicitlyRevoked(result)) {
+            onDiagnostics(CATEGORY_HOST_ACCESS, "Host rejected connection: access revoked")
+            throw SessionErrorException(AdbFailure.NotPaired(REVOKED_DETAIL).toSessionError())
+        }
+    }
+
+    fun isExplicitlyRevoked(result: AdbShellResult): Boolean {
+        val output = result.stdout
+        val hasPayload = result.exitCode == 0 && (
+            output.contains("Bundle[", ignoreCase = true) ||
+                output.contains("allowed=", ignoreCase = true)
+            )
+        return hasPayload && (
+            ALLOWED_FALSE_REGEX.containsMatchIn(output) ||
+                REASON_REVOKED_REGEX.containsMatchIn(output)
+            )
+    }
+
+    suspend fun recordSessionBestEffort(
+        adbClient: AdbClient,
+        onDiagnostics: (String, String) -> Unit
+    ) {
+        try {
+            adbClient.shell(RECORD_SESSION_COMMAND)
+        } catch (_: AdbClientException) {
+            onDiagnostics(CATEGORY_HOST_ACCESS, "Skipped host session log (provider unavailable)")
+        } catch (_: IOException) {
+            onDiagnostics(CATEGORY_HOST_ACCESS, "Skipped host session log (I/O error)")
+        }
+    }
+}
 
 private object RemoteServerJarSync {
     private const val CATEGORY_SERVER_JAR = "SERVER_JAR"

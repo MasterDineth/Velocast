@@ -17,6 +17,7 @@ import com.mastersoft.velocast.protocol.ControlPacket
 import com.mastersoft.velocast.protocol.ControlReader
 import com.mastersoft.velocast.protocol.DeviceInfo
 import com.mastersoft.velocast.protocol.DisplayGeometry
+import com.mastersoft.velocast.protocol.ErrorCode
 import com.mastersoft.velocast.protocol.Features
 import com.mastersoft.velocast.protocol.FrameWriter
 import com.mastersoft.velocast.protocol.HkdfAuthenticator
@@ -498,6 +499,103 @@ class AdbLauncherTest {
         }
     }
 
+    @Test
+    fun `blocks launch with NOT_PAIRED when host checkAccess reports REVOKED`() = runBlocking {
+        val jarFile = createSampleJar()
+        val fakeAdb = FakeLaunchAdbClient(
+            connectedHost = "192.168.1.42",
+            initialRemoteSha256 = Sha256.hashFileHex(jarFile),
+            shellCommandHandler = { cmd ->
+                if (cmd == HostPairingBridge.CHECK_ACCESS_COMMAND) {
+                    AdbShellResult("Result: Bundle[{allowed=false, ok=true, reason=REVOKED}]\n")
+                } else {
+                    null
+                }
+            }
+        )
+        val launcher = AdbLauncher(
+            adbClient = fakeAdb,
+            jarSource = FileServerJarSource(jarFile),
+            config = AdbLauncherConfig(host = "192.168.1.42", port = 37199)
+        )
+
+        try {
+            launcher.start()
+            fail("Expected SessionErrorException(NOT_PAIRED) when host access is revoked")
+        } catch (e: SessionErrorException) {
+            assertEquals(ErrorCode.NOT_PAIRED, e.error.code)
+            assertEquals(HostPairingBridge.REVOKED_DETAIL, e.error.detail)
+            assertEquals(0, fakeAdb.pushCount.get())
+            assertTrue("Server must not be started when revoked", fakeAdb.openedServices.isEmpty())
+            assertFalse(
+                "recordSession must not run when launch is blocked",
+                fakeAdb.shellCommands.contains(HostPairingBridge.RECORD_SESSION_COMMAND)
+            )
+        } finally {
+            launcher.close()
+        }
+    }
+
+    @Test
+    fun `proceeds and logs session best-effort when host app is not installed`() = runBlocking {
+        val jarFile = createSampleJar()
+        val missingHostAdb = FakeLaunchAdbClient(
+            connectedHost = "192.168.1.42",
+            initialRemoteSha256 = Sha256.hashFileHex(jarFile),
+            shellCommandHandler = { cmd ->
+                if (cmd.startsWith("content call ")) {
+                    AdbShellResult(
+                        stdout = "",
+                        stderr = "Error while accessing provider: Unknown authority",
+                        exitCode = 1
+                    )
+                } else {
+                    null
+                }
+            }
+        )
+        val launcher = AdbLauncher(
+            adbClient = missingHostAdb,
+            jarSource = FileServerJarSource(jarFile),
+            config = AdbLauncherConfig(host = "192.168.1.42", port = 37199)
+        )
+        val endpoint = launcher.start()
+        assertEquals(41234, endpoint.port)
+        assertTrue(missingHostAdb.shellCommands.contains(HostPairingBridge.CHECK_ACCESS_COMMAND))
+        assertTrue(missingHostAdb.shellCommands.contains(HostPairingBridge.RECORD_SESSION_COMMAND))
+        launcher.close()
+    }
+
+    @Test
+    fun `proceeds and records session when host checkAccess returns allowed`() = runBlocking {
+        val jarFile = createSampleJar()
+        val allowedHostAdb = FakeLaunchAdbClient(
+            connectedHost = "192.168.1.42",
+            initialRemoteSha256 = Sha256.hashFileHex(jarFile),
+            shellCommandHandler = { cmd ->
+                when (cmd) {
+                    HostPairingBridge.CHECK_ACCESS_COMMAND ->
+                        AdbShellResult("Result: Bundle[{allowed=true, ok=true}]\n")
+
+                    HostPairingBridge.RECORD_SESSION_COMMAND ->
+                        AdbShellResult("Result: Bundle[{ok=true, status=recorded}]\n")
+
+                    else -> null
+                }
+            }
+        )
+        val launcher = AdbLauncher(
+            adbClient = allowedHostAdb,
+            jarSource = FileServerJarSource(jarFile),
+            config = AdbLauncherConfig(host = "192.168.1.42", port = 37199)
+        )
+        val endpoint = launcher.start()
+        assertEquals(41234, endpoint.port)
+        assertTrue(allowedHostAdb.shellCommands.contains(HostPairingBridge.CHECK_ACCESS_COMMAND))
+        assertTrue(allowedHostAdb.shellCommands.contains(HostPairingBridge.RECORD_SESSION_COMMAND))
+        launcher.close()
+    }
+
     private fun createSampleJar(): File = tempFolder.newFile("velocast-server.jar").apply {
         writeBytes(ByteArray(4096) { idx -> (idx * 17 + 3).toByte() })
     }
@@ -512,10 +610,12 @@ private class FakeLaunchAdbClient(
     ) -> String = { "READY port=41234 nonce=deadbeef01020304\n" },
     private val hangOnReadyWithLine: String? = null,
     private val protocolV2TunnelServer: Boolean = false,
-    private val connectHandler: (suspend (String?, Int?) -> AdbConnectedDevice)? = null
+    private val connectHandler: (suspend (String?, Int?) -> AdbConnectedDevice)? = null,
+    private val shellCommandHandler: (String) -> AdbShellResult? = { null }
 ) : AdbClient {
     val pushCount = AtomicInteger(0)
     val openedServices = CopyOnWriteArrayList<String>()
+    val shellCommands = CopyOnWriteArrayList<String>()
     val shellStreams = CopyOnWriteArrayList<FakeAdbShellStream>()
     var remoteJarBytes: ByteArray? = null
     var remoteSha256: String? = initialRemoteSha256
@@ -562,8 +662,10 @@ private class FakeLaunchAdbClient(
         ).also { connectedDevice = it }
     }
 
-    override suspend fun shell(command: String): AdbShellResult =
-        if (command.startsWith("sha256sum ")) {
+    override suspend fun shell(command: String): AdbShellResult {
+        shellCommands += command
+        shellCommandHandler(command)?.let { return it }
+        return if (command.startsWith("sha256sum ")) {
             val hash = remoteSha256
             if (hash == null) {
                 AdbShellResult("", stderr = "sha256sum: missing", exitCode = 1)
@@ -573,6 +675,7 @@ private class FakeLaunchAdbClient(
         } else {
             AdbShellResult("")
         }
+    }
 
     override suspend fun push(file: File, remotePath: String, mode: Int) {
         pushCount.incrementAndGet()
