@@ -38,12 +38,20 @@ class StatusHomeViewModelTest {
             activeSession = true
         )
         statusGateway.repository.recordSessionConnected(999_000L)
+        statusGateway.repository.recordPairingUpdated(
+            hasPairedViewer = true,
+            viewerName = "Google Pixel 9",
+            pairedAtEpochMs = 888_000L
+        )
 
         val vm = StatusHomeViewModel(statusGateway)
 
         val state = vm.uiState.value
         assertEquals(HostReadiness.READY, state.readiness)
         assertTrue(state.isStreaming)
+        assertTrue(state.hasPairedViewer)
+        assertEquals("Google Pixel 9", state.pairedViewerName)
+        assertEquals(888_000L, state.pairedAtEpochMs)
         assertEquals("192.168.1.42", state.address)
         assertEquals(27183, state.port)
         assertEquals(R.string.status_method_background, state.methodLabelRes)

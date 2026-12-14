@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import com.mastersoft.velocast.designsystem.components.ToggleRow
 import com.mastersoft.velocast.designsystem.theme.Spacing
 import com.mastersoft.velocast.designsystem.theme.VeloCastIcons
+import com.mastersoft.velocast.designsystem.theme.VeloCastTheme
 import com.mastersoft.velocast.designsystem.theme.rememberVeloCastHaptics
 import com.mastersoft.velocast.host.R
 import com.mastersoft.velocast.host.ui.viewmodel.StatusHomeUiState
@@ -36,6 +37,90 @@ import java.util.Date
 private val CopyButtonSurfaceSize = 40.dp
 private val CopyIconSize = 18.dp
 private const val DIVIDER_ALPHA = 0.4f
+
+@Composable
+internal fun StatusPairedViewerCard(state: StatusHomeUiState) {
+    val viewerName = state.pairedViewerName?.takeIf { it.isNotBlank() }
+        ?: stringResource(R.string.status_paired_viewer_unknown_name)
+    val pairedSubtitle = state.pairedAtEpochMs?.let { epoch ->
+        val formatted = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
+            .format(Date(epoch))
+        stringResource(R.string.status_paired_at, formatted)
+    } ?: stringResource(R.string.status_paired_key_stored)
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.surfaceContainerLow
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(Spacing.md),
+            verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = stringResource(R.string.status_paired_viewer_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                StatusPairedBadge(hasPairedViewer = state.hasPairedViewer)
+            }
+            if (state.hasPairedViewer) {
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
+                    Text(
+                        text = viewerName,
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = pairedSubtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            } else {
+                Text(
+                    text = stringResource(R.string.advanced_paired_none),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatusPairedBadge(hasPairedViewer: Boolean) {
+    val badgeBg = if (hasPairedViewer) {
+        VeloCastTheme.colors.successContainer
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerHigh
+    }
+    val badgeFg = if (hasPairedViewer) {
+        VeloCastTheme.colors.onSuccessContainer
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val labelRes = if (hasPairedViewer) {
+        R.string.status_paired_badge
+    } else {
+        R.string.status_unpaired_badge
+    }
+    Surface(shape = CircleShape, color = badgeBg, contentColor = badgeFg) {
+        Text(
+            text = stringResource(labelRes),
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.padding(horizontal = Spacing.sm, vertical = Spacing.xxs)
+        )
+    }
+}
 
 @Composable
 internal fun StatusConnectionDetailsCard(state: StatusHomeUiState, onCopyAddress: () -> Unit) {

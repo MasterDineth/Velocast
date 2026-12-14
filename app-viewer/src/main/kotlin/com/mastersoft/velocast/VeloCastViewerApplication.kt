@@ -180,6 +180,7 @@ class VeloCastViewerApplication : Application() {
         LaunchMethod.ADB_WIFI, LaunchMethod.ADB_USB -> {
             val (host, port) = parseHostPort(device.lastAddress)
             val adbClient = AdbClientFactory.create(this)
+            host?.let { adbClient.recordKnownPairedHost(it) }
             activeLauncherAdbClient = adbClient
             AdbLauncher(
                 adbClient = adbClient,
@@ -192,7 +193,17 @@ class VeloCastViewerApplication : Application() {
                     } else {
                         AdbTransportKind.WIFI
                     }
-                )
+                ),
+                onEndpointDiscovered = { resolvedHost, resolvedPort ->
+                    val freshAddress = "$resolvedHost:$resolvedPort"
+                    if (deviceStore.get(device.id)?.lastAddress != freshAddress) {
+                        deviceStore.touchLastSeen(
+                            id = device.id,
+                            timestampMs = System.currentTimeMillis(),
+                            lastAddress = freshAddress
+                        )
+                    }
+                }
             )
         }
     }

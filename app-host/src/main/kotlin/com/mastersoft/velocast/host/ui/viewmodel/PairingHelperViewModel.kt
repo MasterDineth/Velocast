@@ -29,6 +29,7 @@ data class PairingHelperUiState(
     val totalSteps: Int = PAIRING_TOTAL_STEPS,
     val isWindowOpen: Boolean = false,
     val isPaired: Boolean = false,
+    val pairedViewerName: String? = null,
     val hasWifi: Boolean = true,
     val address: String? = null
 )
@@ -66,7 +67,8 @@ class PairingHelperViewModel(
                 mutableState.update {
                     it.copy(
                         hasWifi = wifiState != ItemState.NeedsAction,
-                        address = status.address
+                        address = status.address,
+                        pairedViewerName = status.pairedViewerName ?: it.pairedViewerName
                     )
                 }
             }
@@ -115,6 +117,11 @@ class PairingHelperViewModel(
         return PairingHelperUiState(
             currentStep = if (alreadyPaired) STEP_CONFIRMED else STEP_OPEN_SETTINGS,
             isPaired = alreadyPaired,
+            pairedViewerName = if (alreadyPaired) {
+                prefsGateway.pairedViewerName ?: status.pairedViewerName
+            } else {
+                null
+            },
             hasWifi = wifiState != ItemState.NeedsAction,
             address = status.address
         )
@@ -122,12 +129,14 @@ class PairingHelperViewModel(
 
     private suspend fun onPairingDetected() {
         prefsGateway.recordPairedNow(clock())
-        statusGateway.refresh()
+        val refreshed = statusGateway.refresh()
+        val viewerName = prefsGateway.pairedViewerName ?: refreshed.pairedViewerName
         mutableState.update {
             it.copy(
                 currentStep = STEP_CONFIRMED,
                 isWindowOpen = false,
-                isPaired = true
+                isPaired = true,
+                pairedViewerName = viewerName
             )
         }
         eventChannel.send(PairingHelperEvent.PairingCompleted)

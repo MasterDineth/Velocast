@@ -24,6 +24,27 @@ class ViewerErrorMapperTest {
     }
 
     @Test
+    fun mapsDebuggingOffAndWirelessOffAfterRebootWithRetryCompanionAndUsbSecondary() {
+        val debuggingOff = ViewerErrorMapper.map(SessionError.DebuggingOff())
+        assertEquals(R.string.error_cause_debugging_off, debuggingOff.causeMessageRes)
+        assertEquals(R.string.error_fix_debugging_off, debuggingOff.fixLabelRes)
+        assertEquals(ErrorFixAction.OpenRescueGuide, debuggingOff.fixAction)
+        assertEquals(R.string.error_fix_retry, debuggingOff.companionLabelRes)
+        assertEquals(ErrorFixAction.Retry, debuggingOff.companionAction)
+        assertEquals(R.string.error_fix_connect_usb, debuggingOff.secondaryLabelRes)
+        assertEquals(ErrorFixAction.ConnectUsb, debuggingOff.secondaryAction)
+
+        val wirelessOff = ViewerErrorMapper.map(SessionError.WirelessOffAfterReboot())
+        assertEquals(R.string.error_cause_wireless_off_after_reboot, wirelessOff.causeMessageRes)
+        assertEquals(R.string.error_fix_debugging_off, wirelessOff.fixLabelRes)
+        assertEquals(ErrorFixAction.OpenRescueGuide, wirelessOff.fixAction)
+        assertEquals(R.string.error_fix_retry, wirelessOff.companionLabelRes)
+        assertEquals(ErrorFixAction.Retry, wirelessOff.companionAction)
+        assertEquals(R.string.error_fix_wireless_off_after_reboot, wirelessOff.secondaryLabelRes)
+        assertEquals(ErrorFixAction.ConnectUsb, wirelessOff.secondaryAction)
+    }
+
+    @Test
     fun mapsLinkLostSecondaryGiveUpAndProtocolViolation() {
         val linkLost = ViewerErrorMapper.map(SessionError.LinkLost())
         assertEquals(ErrorFixAction.GiveUp, linkLost.secondaryAction)
@@ -62,8 +83,8 @@ private fun expectedErrorMappings(): List<Pair<SessionError, Triple<Int, Int, Er
         ),
         SessionError.WirelessOffAfterReboot() to Triple(
             R.string.error_cause_wireless_off_after_reboot,
-            R.string.error_fix_wireless_off_after_reboot,
-            ErrorFixAction.ConnectUsb
+            R.string.error_fix_debugging_off,
+            ErrorFixAction.OpenRescueGuide
         ),
         SessionError.DifferentNetwork() to Triple(
             R.string.error_cause_different_network,

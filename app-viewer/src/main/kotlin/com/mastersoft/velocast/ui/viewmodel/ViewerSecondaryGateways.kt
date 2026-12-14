@@ -27,6 +27,7 @@ import com.mastersoft.velocast.client.sendText
 import com.mastersoft.velocast.client.toggleAudioMute
 import com.mastersoft.velocast.designsystem.components.HudCorner
 import com.mastersoft.velocast.designsystem.components.LogLevel
+import com.mastersoft.velocast.designsystem.components.ToolboxAction
 import com.mastersoft.velocast.protocol.DeviceAction
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -53,7 +54,8 @@ data class ViewerSettingsPrefs(
     val hudBitrateUnit: HudBitrateUnit = HudBitrateUnit.MBPS,
     val clipboardHostToViewerEnabled: Boolean = false,
     val fileRecoveryEnabled: Boolean = FeatureFlags.FILE_RECOVERY,
-    val audioForwardingEnabled: Boolean = FeatureFlags.AUDIO_FORWARDING
+    val audioForwardingEnabled: Boolean = FeatureFlags.AUDIO_FORWARDING,
+    val enabledToolboxActions: Set<ToolboxAction> = ToolboxAction.entries.toSet()
 )
 
 /** Live-vs-preview telemetry slice rendered in Settings (`FUN-12`). */
@@ -77,6 +79,8 @@ interface ViewerMirrorGateway {
     val hudShowBitrate: StateFlow<Boolean>
     val hudBitrateUnit: StateFlow<HudBitrateUnit>
     val toolboxOffset: StateFlow<IntOffset>
+    val enabledToolboxActions: StateFlow<Set<ToolboxAction>>
+        get() = DEFAULT_TOOLBOX_ACTIONS_FLOW
     val touchPipeline: TouchPipeline?
     fun registerNextFrameRenderedCallback(onNextFrame: () -> Unit) = Unit
     fun saveToolboxOffset(offset: IntOffset)
@@ -99,6 +103,12 @@ interface FeatureFlagController {
     fun setAudioForwardingEnabled(enabled: Boolean) = Unit
 }
 
+/** Mirror toolbox customization controller exposed via [ViewerSettingsGateway.toolboxCustomization]. */
+interface ToolboxCustomizationController {
+    fun setActionEnabled(action: ToolboxAction, enabled: Boolean) = Unit
+    fun resetToDefaults() = Unit
+}
+
 /** Gateway backing `SettingsViewModel` (`S13B`). */
 interface ViewerSettingsGateway {
     val preferencesFlow: StateFlow<ViewerSettingsPrefs>
@@ -106,6 +116,8 @@ interface ViewerSettingsGateway {
     val unlockPinStore: UnlockPinStore
     val featureFlags: FeatureFlagController
         get() = object : FeatureFlagController {}
+    val toolboxCustomization: ToolboxCustomizationController
+        get() = object : ToolboxCustomizationController {}
     fun setAutoConnectEnabled(enabled: Boolean)
     fun setKeepOldPhoneAwake(enabled: Boolean)
     fun setQualityPreset(preset: StreamQualityPreset)
@@ -155,6 +167,7 @@ class CoordinatorMirrorGateway(
     private val mutableToolboxOffset = MutableStateFlow(
         IntOffset(prefs.toolboxOffsetX, prefs.toolboxOffsetY)
     )
+    private val mutableEnabledToolboxActions = MutableStateFlow(prefs.enabledToolboxActions)
 
     override val coordinatorState: StateFlow<CoordinatorState> = coordinator.state
 
@@ -173,6 +186,8 @@ class CoordinatorMirrorGateway(
     override val hudShowBitrate: StateFlow<Boolean> = mutableHudShowBitrate.asStateFlow()
     override val hudBitrateUnit: StateFlow<HudBitrateUnit> = mutableHudBitrateUnit.asStateFlow()
     override val toolboxOffset: StateFlow<IntOffset> = mutableToolboxOffset.asStateFlow()
+    override val enabledToolboxActions: StateFlow<Set<ToolboxAction>> =
+        mutableEnabledToolboxActions.asStateFlow()
     override val touchPipeline: TouchPipeline?
         get() = activeSessionProvider()?.touchPipeline
 
@@ -188,6 +203,7 @@ class CoordinatorMirrorGateway(
         mutableHudShowLatency.value = prefs.hudShowLatency
         mutableHudShowBitrate.value = prefs.hudShowBitrate
         mutableHudBitrateUnit.value = prefs.hudBitrateUnit
+        mutableEnabledToolboxActions.value = prefs.enabledToolboxActions
     }
 
     override fun saveToolboxOffset(offset: IntOffset) {
@@ -272,6 +288,26 @@ class PreferencesViewerSettingsGateway(
         }
     }
 
+    override val toolboxCustomization: ToolboxCustomizationController =
+        object : ToolboxCustomizationController {
+            override fun setActionEnabled(action: ToolboxAction, enabled: Boolean) {
+                val updated = if (enabled) {
+                    prefs.enabledToolboxActions + action
+                } else {
+                    prefs.enabledToolboxActions - action
+                }
+                prefs.enabledToolboxActions = updated
+                onMirrorPrefsChanged()
+                mutablePrefs.value = readViewerSettingsPrefs(prefs)
+            }
+
+            override fun resetToDefaults() {
+                prefs.resetToolboxActions()
+                onMirrorPrefsChanged()
+                mutablePrefs.value = readViewerSettingsPrefs(prefs)
+            }
+        }
+
     override fun setAutoConnectEnabled(enabled: Boolean) {
         sessionGateway.setAutoConnectEnabled(enabled)
         mutablePrefs.value = readViewerSettingsPrefs(prefs)
@@ -355,8 +391,12 @@ private fun readViewerSettingsPrefs(prefs: MirrorPreferences): ViewerSettingsPre
         hudBitrateUnit = prefs.hudBitrateUnit,
         clipboardHostToViewerEnabled = prefs.clipboardHostToViewerEnabled,
         fileRecoveryEnabled = prefs.fileRecoveryEnabled,
-        audioForwardingEnabled = prefs.audioForwardingEnabled
+        audioForwardingEnabled = prefs.audioForwardingEnabled,
+        enabledToolboxActions = prefs.enabledToolboxActions
     )
+
+private val DEFAULT_TOOLBOX_ACTIONS_FLOW: StateFlow<Set<ToolboxAction>> =
+    MutableStateFlow(ToolboxAction.entries.toSet())
 
 /** Production implementation of [ViewerDiagnosticsGateway]. */
 class TrackerViewerDiagnosticsGateway(

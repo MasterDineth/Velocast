@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.IBinder
 import android.util.Log
+import com.mastersoft.velocast.host.HostPreferences
 import com.mastersoft.velocast.host.HostSecretStore
 import com.mastersoft.velocast.host.boot.AndroidUserUnlockProbe
 import com.mastersoft.velocast.host.boot.BootRecoveryCoordinator
@@ -36,6 +37,8 @@ import com.mastersoft.velocast.launcher.shizuku.AndroidShizukuFacade
 import com.mastersoft.velocast.launcher.shizuku.ShizukuLauncher
 import com.mastersoft.velocast.launcher.shizuku.ShizukuState
 import com.mastersoft.velocast.launcher.shizuku.nextAction
+import java.io.IOException
+import java.security.GeneralSecurityException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -47,6 +50,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+
+/** Snapshot of the currently paired viewer read during [HostStatusRepository.refresh]. */
+data class HostPairedViewerSnapshot(
+    val hasPairedViewer: Boolean,
+    val viewerName: String?,
+    val pairedAtEpochMs: Long?
+)
 
 /**
  * Single source of truth for [HostStatus] inside `:app-host`.
@@ -64,6 +74,7 @@ class HostStatusRepository(
     private val bootStatusStore: BootStatusStore = InMemoryBootStatusStore(),
     private val shizukuLauncher: ShizukuLauncher? = null,
     private val rootLauncher: RootLauncher? = null,
+    private val pairedViewerProvider: (() -> HostPairedViewerSnapshot)? = null,
     private val clock: () -> Long = System::currentTimeMillis,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) {
@@ -79,10 +90,6 @@ class HostStatusRepository(
             val nowMs = clock()
             val targetPort = portOverride ?: previous.port
             val snapshot = engine.evaluateAll(nowMs)
-            val serverState = serverStatusClient.queryStatus(targetPort)
-            val wifiState = settingsReader.readWifiState()
-            val battery = settingsReader.readBatteryState()
-
             val newlyRegressed = snapshot.states
                 .filter { (id, current) ->
                     previous.checklistStates[id] == ItemState.Done &&
@@ -94,38 +101,12 @@ class HostStatusRepository(
             }
             val allRegressed = retainedRegressed + newlyRegressed
 
-            val resolvedMethod = if (serverState is ServerProcessState.Running &&
-                serverState.method != HostLaunchMethod.NONE
-            ) {
-                serverState.method
-            } else {
-                previous.method
-            }
-
-            val shizukuState = shizukuLauncher?.refreshState() ?: previous.shizukuState
-            val isMdnsAdvertising = shizukuLauncher?.isAdvertising?.value
-                ?: previous.isMdnsAdvertising
-            val rootMetadata = rootLauncher?.uiMetadata ?: previous.rootLauncherMetadata
-            val rootSupervisorState = rootLauncher?.supervisorState?.value
-                ?: previous.rootSupervisorState
-
-            val next = previous.copy(
-                readiness = engine.computeReadiness(snapshot.states),
-                checklistStates = snapshot.states,
-                regressedItems = allRegressed,
-                address = wifiState.ipv4Address,
-                port = targetPort,
-                method = resolvedMethod,
-                serverState = serverState,
-                shizukuState = shizukuState,
-                shizukuNextAction = shizukuState.nextAction(),
-                isMdnsAdvertising = isMdnsAdvertising,
-                rootLauncherMetadata = rootMetadata,
-                rootSupervisorState = rootSupervisorState,
-                batteryPercent = battery?.levelPercent ?: previous.batteryPercent,
-                isCharging = battery?.isCharging ?: false,
-                bootStatus = bootStatusStore.load(),
-                updatedAtEpochMs = nowMs
+            val next = buildRefreshedStatus(
+                previous = previous,
+                snapshotStates = snapshot.states,
+                allRegressed = allRegressed,
+                targetPort = targetPort,
+                nowMs = nowMs
             )
 
             _status.value = next
@@ -141,6 +122,51 @@ class HostStatusRepository(
         }
     }
 
+    private suspend fun buildRefreshedStatus(
+        previous: HostStatus,
+        snapshotStates: Map<ChecklistItemId, ItemState>,
+        allRegressed: Set<ChecklistItemId>,
+        targetPort: Int,
+        nowMs: Long
+    ): HostStatus {
+        val serverState = serverStatusClient.queryStatus(targetPort)
+        val wifiState = settingsReader.readWifiState()
+        val battery = settingsReader.readBatteryState()
+        val resolvedMethod = if (serverState is ServerProcessState.Running &&
+            serverState.method != HostLaunchMethod.NONE
+        ) {
+            serverState.method
+        } else {
+            previous.method
+        }
+        val shizukuState = shizukuLauncher?.refreshState() ?: previous.shizukuState
+        val pairedSnapshot = pairedViewerProvider?.invoke()
+        return previous.copy(
+            readiness = engine.computeReadiness(snapshotStates),
+            checklistStates = snapshotStates,
+            regressedItems = allRegressed,
+            address = wifiState.ipv4Address,
+            port = targetPort,
+            method = resolvedMethod,
+            serverState = serverState,
+            shizukuState = shizukuState,
+            shizukuNextAction = shizukuState.nextAction(),
+            isMdnsAdvertising = shizukuLauncher?.isAdvertising?.value ?: previous.isMdnsAdvertising,
+            rootLauncherMetadata = rootLauncher?.uiMetadata ?: previous.rootLauncherMetadata,
+            rootSupervisorState = rootLauncher?.supervisorState?.value
+                ?: previous.rootSupervisorState,
+            hasPairedViewer = pairedSnapshot?.hasPairedViewer ?: previous.hasPairedViewer,
+            pairedViewerName = pairedSnapshot?.viewerName ?: previous.pairedViewerName
+                .takeIf { pairedSnapshot == null },
+            pairedAtEpochMs = pairedSnapshot?.pairedAtEpochMs ?: previous.pairedAtEpochMs
+                .takeIf { pairedSnapshot == null },
+            batteryPercent = battery?.levelPercent ?: previous.batteryPercent,
+            isCharging = battery?.isCharging ?: false,
+            bootStatus = bootStatusStore.load(),
+            updatedAtEpochMs = nowMs
+        )
+    }
+
     suspend fun fixItem(id: ChecklistItemId): FixResult {
         val result = withContext(ioDispatcher) {
             engine.fixItem(id)
@@ -153,6 +179,21 @@ class HostStatusRepository(
         val next = _status.value.copy(
             lastSessionEpochMs = epochMs,
             updatedAtEpochMs = epochMs
+        )
+        _status.value = next
+        statusStore.save(next)
+    }
+
+    fun recordPairingUpdated(
+        hasPairedViewer: Boolean,
+        viewerName: String?,
+        pairedAtEpochMs: Long?
+    ) {
+        val next = _status.value.copy(
+            hasPairedViewer = hasPairedViewer,
+            pairedViewerName = viewerName,
+            pairedAtEpochMs = pairedAtEpochMs,
+            updatedAtEpochMs = clock()
         )
         _status.value = next
         statusStore.save(next)
@@ -234,8 +275,33 @@ class HostStatusRepository(
                 regressionNotifier = notifier,
                 bootStatusStore = bootStatusStore,
                 shizukuLauncher = shizukuLauncher,
-                rootLauncher = rootLauncher
+                rootLauncher = rootLauncher,
+                pairedViewerProvider = { readPairedViewerSnapshot(appContext) }
             )
+        }
+
+        private fun readPairedViewerSnapshot(appContext: Context): HostPairedViewerSnapshot {
+            val hasSecret = try {
+                HostSecretStore(appContext).hasSecret(HostSecretStore.PAIRING_SECRET_ALIAS)
+            } catch (_: GeneralSecurityException) {
+                false
+            } catch (_: IOException) {
+                false
+            }
+            val prefs = HostPreferences(appContext)
+            return if (hasSecret) {
+                HostPairedViewerSnapshot(
+                    hasPairedViewer = true,
+                    viewerName = prefs.pairedViewerName,
+                    pairedAtEpochMs = prefs.pairedAtEpochMs
+                )
+            } else {
+                HostPairedViewerSnapshot(
+                    hasPairedViewer = false,
+                    viewerName = null,
+                    pairedAtEpochMs = null
+                )
+            }
         }
     }
 }
@@ -304,7 +370,19 @@ object HostAppServices {
             secretStore = HostSecretStore(appContext),
             pairingWindow = pairingWindowController,
             userUnlockProbe = AndroidUserUnlockProbe(appContext),
-            auditLogger = AndroidPairingAuditLogger()
+            auditLogger = AndroidPairingAuditLogger(),
+            onPairingStored = { viewerName, pairedAtEpochMs ->
+                val prefs = HostPreferences(appContext)
+                prefs.pairedViewerName = viewerName
+                prefs.pairedAtEpochMs = pairedAtEpochMs
+                val repo = statusRepository(appContext)
+                repo.recordPairingUpdated(
+                    hasPairedViewer = true,
+                    viewerName = viewerName,
+                    pairedAtEpochMs = pairedAtEpochMs
+                )
+                backgroundScope.launch { repo.refresh() }
+            }
         )
     }
 

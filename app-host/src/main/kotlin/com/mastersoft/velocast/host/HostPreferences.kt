@@ -31,6 +31,19 @@ class HostPreferences(private val prefs: SharedPreferences) {
             }
         }
 
+    var pairedViewerName: String?
+        get() = prefs.getString(KEY_PAIRED_VIEWER_NAME, null)?.takeIf { it.isNotBlank() }
+        set(value) {
+            val sanitized = value?.trim()?.takeIf { it.isNotEmpty() }
+            prefs.edit {
+                if (sanitized == null) {
+                    remove(KEY_PAIRED_VIEWER_NAME)
+                } else {
+                    putString(KEY_PAIRED_VIEWER_NAME, sanitized)
+                }
+            }
+        }
+
     fun clearAll() {
         prefs.edit { clear() }
     }
@@ -39,6 +52,7 @@ class HostPreferences(private val prefs: SharedPreferences) {
         const val PREFS_NAME = "velocast_host_ui_prefs"
         private const val KEY_FIRST_RUN_COMPLETED = "first_run_completed"
         private const val KEY_PAIRED_AT_MS = "paired_at_epoch_ms"
+        private const val KEY_PAIRED_VIEWER_NAME = "paired_viewer_name"
         private const val MISSING_LONG = -1L
     }
 }

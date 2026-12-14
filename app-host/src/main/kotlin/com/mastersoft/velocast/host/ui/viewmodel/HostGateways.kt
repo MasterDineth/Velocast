@@ -14,6 +14,8 @@ import kotlinx.coroutines.flow.StateFlow
 interface HostPrefsGateway {
     val firstRunCompleted: Boolean
     val pairedAtEpochMs: Long?
+    val pairedViewerName: String?
+        get() = null
     fun markFirstRunCompleted()
     fun recordPairedNow(epochMs: Long)
     fun clearAll()

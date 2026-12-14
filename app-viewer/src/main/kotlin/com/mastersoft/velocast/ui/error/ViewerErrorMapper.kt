@@ -26,6 +26,8 @@ data class ViewerErrorUiModel(
     @StringRes val causeMessageRes: Int,
     @StringRes val fixLabelRes: Int,
     val fixAction: ErrorFixAction,
+    @StringRes val companionLabelRes: Int? = null,
+    val companionAction: ErrorFixAction? = null,
     @StringRes val secondaryLabelRes: Int? = null,
     val secondaryAction: ErrorFixAction? = null,
     val details: String? = null
@@ -35,24 +37,30 @@ private data class ErrorCatalogSpec(
     @StringRes val causeRes: Int,
     @StringRes val fixRes: Int,
     val action: ErrorFixAction,
+    @StringRes val companionRes: Int? = null,
+    val companionAction: ErrorFixAction? = null,
     @StringRes val secondaryRes: Int? = null,
     val secondaryAction: ErrorFixAction? = null
 )
 
 private val ErrorCatalogByCode: Map<ErrorCode, ErrorCatalogSpec> = mapOf(
     ErrorCode.DEBUGGING_OFF to ErrorCatalogSpec(
-        R.string.error_cause_debugging_off,
-        R.string.error_fix_debugging_off,
-        ErrorFixAction.OpenRescueGuide,
-        R.string.error_fix_connect_usb,
-        ErrorFixAction.ConnectUsb
+        causeRes = R.string.error_cause_debugging_off,
+        fixRes = R.string.error_fix_debugging_off,
+        action = ErrorFixAction.OpenRescueGuide,
+        companionRes = R.string.error_fix_retry,
+        companionAction = ErrorFixAction.Retry,
+        secondaryRes = R.string.error_fix_connect_usb,
+        secondaryAction = ErrorFixAction.ConnectUsb
     ),
     ErrorCode.WIRELESS_OFF_AFTER_REBOOT to ErrorCatalogSpec(
-        R.string.error_cause_wireless_off_after_reboot,
-        R.string.error_fix_wireless_off_after_reboot,
-        ErrorFixAction.ConnectUsb,
-        R.string.error_fix_debugging_off,
-        ErrorFixAction.OpenRescueGuide
+        causeRes = R.string.error_cause_wireless_off_after_reboot,
+        fixRes = R.string.error_fix_debugging_off,
+        action = ErrorFixAction.OpenRescueGuide,
+        companionRes = R.string.error_fix_retry,
+        companionAction = ErrorFixAction.Retry,
+        secondaryRes = R.string.error_fix_wireless_off_after_reboot,
+        secondaryAction = ErrorFixAction.ConnectUsb
     ),
     ErrorCode.DIFFERENT_NETWORK to ErrorCatalogSpec(
         R.string.error_cause_different_network,
@@ -95,11 +103,11 @@ private val ErrorCatalogByCode: Map<ErrorCode, ErrorCatalogSpec> = mapOf(
         ErrorFixAction.Retry
     ),
     ErrorCode.LINK_LOST to ErrorCatalogSpec(
-        R.string.error_cause_link_lost,
-        R.string.error_fix_link_lost,
-        ErrorFixAction.Retry,
-        R.string.error_secondary_give_up,
-        ErrorFixAction.GiveUp
+        causeRes = R.string.error_cause_link_lost,
+        fixRes = R.string.error_fix_link_lost,
+        action = ErrorFixAction.Retry,
+        secondaryRes = R.string.error_secondary_give_up,
+        secondaryAction = ErrorFixAction.GiveUp
     )
 )
 
@@ -120,6 +128,8 @@ object ViewerErrorMapper {
             causeMessageRes = spec.causeRes,
             fixLabelRes = spec.fixRes,
             fixAction = spec.action,
+            companionLabelRes = spec.companionRes,
+            companionAction = spec.companionAction,
             secondaryLabelRes = spec.secondaryRes,
             secondaryAction = spec.secondaryAction,
             details = formatDetails(error.code.name, error.detail)

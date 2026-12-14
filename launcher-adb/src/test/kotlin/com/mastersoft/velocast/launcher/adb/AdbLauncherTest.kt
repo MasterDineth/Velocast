@@ -379,6 +379,125 @@ class AdbLauncherTest {
         )
     }
 
+    @Test
+    fun `stale Wi-Fi port falls back to same-host mDNS and reports endpoint`() = runBlocking {
+        val jarFile = createSampleJar()
+        val expectedHash = Sha256.hashFileHex(jarFile)
+        val connectCalls = CopyOnWriteArrayList<Pair<String?, Int?>>()
+        val fakeAdb = FakeLaunchAdbClient(
+            connectedHost = "192.168.1.42",
+            initialRemoteSha256 = expectedHash,
+            connectHandler = { host, port ->
+                connectCalls += host to port
+                if (port == 37199) {
+                    throw AdbClientException(AdbFailure.DebuggingOff("Timed out on stale port"))
+                }
+                AdbConnectedDevice(
+                    host = host ?: "192.168.1.42",
+                    port = 43210,
+                    banner = "device::ro.product.model=M2101K6G"
+                )
+            }
+        )
+        val discoveredEndpoints = CopyOnWriteArrayList<Pair<String, Int>>()
+        val launcher = AdbLauncher(
+            adbClient = fakeAdb,
+            jarSource = FileServerJarSource(jarFile),
+            config = AdbLauncherConfig(host = "192.168.1.42", port = 37199),
+            onEndpointDiscovered = { host, port -> discoveredEndpoints += host to port }
+        )
+
+        try {
+            val endpoint = launcher.start()
+            assertEquals("192.168.1.42", endpoint.host)
+            assertEquals(
+                listOf("192.168.1.42" to 37199, "192.168.1.42" to null),
+                connectCalls.toList()
+            )
+            assertEquals(listOf("192.168.1.42" to 43210), discoveredEndpoints.toList())
+        } finally {
+            launcher.close()
+        }
+    }
+
+    @Test
+    fun `stale Wi-Fi IP and port falls back to broad mDNS scan and updates endpoint`() =
+        runBlocking {
+            val jarFile = createSampleJar()
+            val expectedHash = Sha256.hashFileHex(jarFile)
+            val connectCalls = CopyOnWriteArrayList<Pair<String?, Int?>>()
+            val fakeAdb = FakeLaunchAdbClient(
+                connectedHost = "192.168.1.99",
+                initialRemoteSha256 = expectedHash,
+                connectHandler = { host, port ->
+                    connectCalls += host to port
+                    if (host != null) {
+                        throw AdbClientException(AdbFailure.TransportError("Host IP changed"))
+                    }
+                    AdbConnectedDevice(
+                        host = "192.168.1.99",
+                        port = 44556,
+                        banner = "device::ro.product.model=M2101K6G"
+                    )
+                }
+            )
+            val discoveredEndpoints = CopyOnWriteArrayList<Pair<String, Int>>()
+            val launcher = AdbLauncher(
+                adbClient = fakeAdb,
+                jarSource = FileServerJarSource(jarFile),
+                config = AdbLauncherConfig(host = "192.168.1.42", port = 37199),
+                onEndpointDiscovered = { host, port -> discoveredEndpoints += host to port }
+            )
+
+            try {
+                val endpoint = launcher.start()
+                assertEquals("192.168.1.99", endpoint.host)
+                assertEquals(
+                    listOf(
+                        "192.168.1.42" to 37199,
+                        "192.168.1.42" to null,
+                        null to null
+                    ),
+                    connectCalls.toList()
+                )
+                assertEquals(listOf("192.168.1.99" to 44556), discoveredEndpoints.toList())
+            } finally {
+                launcher.close()
+            }
+        }
+
+    @Test
+    fun `throws DebuggingOff when direct and both mDNS discovery fallbacks fail`() = runBlocking {
+        val jarFile = createSampleJar()
+        val connectCalls = CopyOnWriteArrayList<Pair<String?, Int?>>()
+        val fakeAdb = FakeLaunchAdbClient(
+            connectedHost = "192.168.1.42",
+            initialRemoteSha256 = Sha256.hashFileHex(jarFile),
+            connectHandler = { host, port ->
+                connectCalls += host to port
+                throw AdbClientException(AdbFailure.DebuggingOff("Wireless debugging off"))
+            }
+        )
+        val launcher = AdbLauncher(
+            adbClient = fakeAdb,
+            jarSource = FileServerJarSource(jarFile),
+            config = AdbLauncherConfig(host = "192.168.1.42", port = 37199)
+        )
+
+        try {
+            launcher.start()
+            fail("Expected SessionError.DebuggingOff when all Wi-Fi attempts fail")
+        } catch (e: SessionErrorException) {
+            assertTrue(e.error is SessionError.DebuggingOff)
+            assertEquals(
+                listOf("192.168.1.42" to 37199, "192.168.1.42" to null, null to null),
+                connectCalls.toList()
+            )
+        } finally {
+            launcher.close()
+        }
+    }
+
     private fun createSampleJar(): File = tempFolder.newFile("velocast-server.jar").apply {
         writeBytes(ByteArray(4096) { idx -> (idx * 17 + 3).toByte() })
     }
@@ -392,7 +511,8 @@ private class FakeLaunchAdbClient(
         String
     ) -> String = { "READY port=41234 nonce=deadbeef01020304\n" },
     private val hangOnReadyWithLine: String? = null,
-    private val protocolV2TunnelServer: Boolean = false
+    private val protocolV2TunnelServer: Boolean = false,
+    private val connectHandler: (suspend (String?, Int?) -> AdbConnectedDevice)? = null
 ) : AdbClient {
     val pushCount = AtomicInteger(0)
     val openedServices = CopyOnWriteArrayList<String>()
@@ -429,6 +549,10 @@ private class FakeLaunchAdbClient(
     ): AdbPairingResult = throw UnsupportedOperationException()
 
     override suspend fun connect(host: String?, port: Int?, keyAlias: String): AdbConnectedDevice {
+        val custom = connectHandler
+        if (custom != null) {
+            return custom(host, port).also { connectedDevice = it }
+        }
         val resolvedHost = host ?: connectedHost
         val resolvedPort = port ?: 37199
         return AdbConnectedDevice(

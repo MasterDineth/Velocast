@@ -71,6 +71,7 @@ data class MirrorViewerUiState(
     val hudFps: Int = 0,
     val isToolboxExpanded: Boolean = false,
     val toolboxOffset: IntOffset = IntOffset.Zero,
+    val enabledToolboxActions: Set<ToolboxAction> = ToolboxAction.entries.toSet(),
     val isKeyboardSheetOpen: Boolean = false,
     val keyboardDraft: String = "",
     val audioStatus: AudioPlaybackStatus = AudioPlaybackStatus.Disabled,
@@ -82,6 +83,13 @@ data class MirrorViewerUiState(
         get() = audioStatus == AudioPlaybackStatus.Waiting ||
             audioStatus == AudioPlaybackStatus.Playing ||
             audioStatus == AudioPlaybackStatus.Muted
+
+    val visibleToolboxActions: Set<ToolboxAction>
+        get() = if (isAudioAvailable) {
+            enabledToolboxActions
+        } else {
+            enabledToolboxActions - ToolboxAction.AudioMute
+        }
 
     private companion object {
         const val DEFAULT_HUD_OPACITY = 0.85f
@@ -145,7 +153,8 @@ class MirrorViewerViewModel(
             hudShowLatency = mirrorGateway.hudShowLatency.value,
             hudShowBitrate = mirrorGateway.hudShowBitrate.value,
             hudBitrateUnit = mirrorGateway.hudBitrateUnit.value,
-            toolboxOffset = mirrorGateway.toolboxOffset.value
+            toolboxOffset = mirrorGateway.toolboxOffset.value,
+            enabledToolboxActions = mirrorGateway.enabledToolboxActions.value
         )
     )
     val uiState: StateFlow<MirrorViewerUiState> = mutableState.asStateFlow()
@@ -199,9 +208,10 @@ class MirrorViewerViewModel(
             combine(
                 mirrorGateway.coordinatorState,
                 activeMetricsFlow,
-                hudConfigFlow
-            ) { coordinatorState, metrics, hudConfig ->
-                MirrorCombinedInput(coordinatorState, metrics, hudConfig)
+                hudConfigFlow,
+                mirrorGateway.enabledToolboxActions
+            ) { coordinatorState, metrics, hudConfig, enabledToolboxActions ->
+                MirrorCombinedInput(coordinatorState, metrics, hudConfig, enabledToolboxActions)
             }.collect { input ->
                 stateMapper.apply(input)
             }
@@ -236,6 +246,10 @@ class MirrorViewerViewModel(
             ToolboxAction.Home -> mirrorGateway.sendDeviceAction(DeviceAction.HOME)
 
             ToolboxAction.Recents -> mirrorGateway.sendDeviceAction(DeviceAction.RECENTS)
+
+            ToolboxAction.VolumeDown -> mirrorGateway.sendKeyPress(KeyCodes.VOLUME_DOWN)
+
+            ToolboxAction.VolumeUp -> mirrorGateway.sendKeyPress(KeyCodes.VOLUME_UP)
 
             ToolboxAction.Wake -> wakeRemoteDevice(
                 mirrorGateway,
@@ -427,7 +441,8 @@ private data class HudConfig(
 private data class MirrorCombinedInput(
     val coordinatorState: CoordinatorState,
     val metrics: SessionMetricsSnapshot,
-    val hudConfig: HudConfig
+    val hudConfig: HudConfig,
+    val enabledToolboxActions: Set<ToolboxAction>
 )
 
 private class MirrorViewerStateMapper(
@@ -502,6 +517,7 @@ private class MirrorViewerStateMapper(
             hudLatencyMs = hudMetrics.latencyMs,
             hudBitrateMbps = hudMetrics.bitrateMbps,
             hudFps = hudMetrics.fps,
+            enabledToolboxActions = input.enabledToolboxActions,
             audioStatus = audioStatus,
             isAudioMuted = isAudioMuted,
             nonFatalError = streaming?.nonFatalError?.let { ViewerErrorMapper.map(it) },

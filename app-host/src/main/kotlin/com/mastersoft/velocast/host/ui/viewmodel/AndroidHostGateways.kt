@@ -34,6 +34,9 @@ class PreferencesHostPrefsGateway(private val prefs: HostPreferences) : HostPref
     override val pairedAtEpochMs: Long?
         get() = prefs.pairedAtEpochMs
 
+    override val pairedViewerName: String?
+        get() = prefs.pairedViewerName
+
     override fun markFirstRunCompleted() {
         prefs.firstRunCompleted = true
     }

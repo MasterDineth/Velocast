@@ -143,6 +143,12 @@ class AndroidHostTrustAndDiagnosticsGateway(
             HostSecretStore(appContext).deleteSecret(HostSecretStore.PAIRING_SECRET_ALIAS)
             HostAppServices.pairingWindowController.closeWindow()
             prefs.pairedAtEpochMs = null
+            prefs.pairedViewerName = null
+            repository.recordPairingUpdated(
+                hasPairedViewer = false,
+                viewerName = null,
+                pairedAtEpochMs = null
+            )
             shizukuLauncher.stop()
             if (repository.status.value.method == HostLaunchMethod.ROOT) {
                 DaemonController.stopDaemon(appContext)

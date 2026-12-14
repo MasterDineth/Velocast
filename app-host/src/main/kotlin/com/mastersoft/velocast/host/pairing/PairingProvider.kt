@@ -24,8 +24,16 @@ class PairingProvider : ContentProvider() {
         val callingUid = Binder.getCallingUid()
         val handler = HostAppServices.pairingCallHandler(ctx)
         val secretBase64 = extras?.getString(PairingCallHandler.EXTRA_SECRET)
+        val viewerName = extras?.getString(PairingCallHandler.EXTRA_VIEWER_NAME)
 
-        return when (val decision = handler.handleCall(method, secretBase64, callingUid)) {
+        return when (
+            val decision = handler.handleCall(
+                method = method,
+                secretBase64 = secretBase64,
+                callingUid = callingUid,
+                viewerName = viewerName
+            )
+        ) {
             PairingDecision.Accepted -> Bundle().apply {
                 putBoolean(PairingCallHandler.KEY_OK, true)
                 putString(PairingCallHandler.KEY_STATUS, PairingCallHandler.STATUS_STORED)

@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.mastersoft.velocast.client.StreamConfig
 import com.mastersoft.velocast.designsystem.components.HudCorner
+import com.mastersoft.velocast.designsystem.components.ToolboxAction
 
 private const val BITRATE_AUTO = 8_000_000
 private const val BITRATE_BALANCED = 6_000_000
@@ -120,6 +121,20 @@ class MirrorPreferences(context: Context) {
         get() = prefs.getInt("pref_toolbox_offset_y", 0)
         set(v) = prefs.edit().putInt("pref_toolbox_offset_y", v).apply()
 
+    var enabledToolboxActions: Set<ToolboxAction>
+        get() {
+            val stored = prefs.getStringSet(KEY_ENABLED_TOOLBOX_ACTIONS, null)
+                ?: return ToolboxAction.entries.toSet()
+            return stored.mapNotNull { ToolboxAction.fromStorageKey(it) }.toSet()
+        }
+        set(v) = prefs.edit()
+            .putStringSet(KEY_ENABLED_TOOLBOX_ACTIONS, v.map { it.storageKey }.toSet())
+            .apply()
+
+    fun resetToolboxActions() {
+        prefs.edit().remove(KEY_ENABLED_TOOLBOX_ACTIONS).apply()
+    }
+
     var redactDiagnosticsIp: Boolean
         get() = prefs.getBoolean("pref_redact_diag_ip", true)
         set(v) = prefs.edit().putBoolean("pref_redact_diag_ip", v).apply()
@@ -161,5 +176,6 @@ class MirrorPreferences(context: Context) {
         const val MIN_HUD_OPACITY = 0.2f
         const val MAX_HUD_OPACITY = 1.0f
         const val DEFAULT_HUD_OPACITY = 0.85f
+        const val KEY_ENABLED_TOOLBOX_ACTIONS = "pref_toolbox_enabled_actions_v1"
     }
 }

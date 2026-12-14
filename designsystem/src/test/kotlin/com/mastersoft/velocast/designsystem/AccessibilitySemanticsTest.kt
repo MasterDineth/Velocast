@@ -179,13 +179,16 @@ class AccessibilitySemanticsTest {
     @Test
     fun errorPanelExpandsDetailsAndInvokesCallbacks() {
         var fixed = false
+        var retried = false
         var copied = false
         composeRule.setContent {
             VeloCastTheme(reduceMotion = true) {
                 ErrorPanel(
                     causeMessage = "The two phones are on different Wi-Fi networks.",
-                    fixLabel = "Retry",
+                    fixLabel = "Open Rescue guide",
                     onFixClick = { fixed = true },
+                    companionActionLabel = "Retry",
+                    onCompanionAction = { retried = true },
                     onCopyDiagnostics = { copied = true },
                     details = "Subnet 192.168.1.x vs 10.0.0.x"
                 )
@@ -193,9 +196,11 @@ class AccessibilitySemanticsTest {
         }
         composeRule.onNodeWithText("Details").performClick()
         composeRule.onNodeWithText("Subnet 192.168.1.x vs 10.0.0.x").assertIsDisplayed()
+        composeRule.onNodeWithText("Open Rescue guide").performClick()
         composeRule.onNodeWithText("Retry").performClick()
         composeRule.onNodeWithText("Copy diagnostics").performClick()
         assertTrue(fixed)
+        assertTrue(retried)
         assertTrue(copied)
     }
 
@@ -252,6 +257,42 @@ class AccessibilitySemanticsTest {
         composeRule.onNodeWithContentDescription("Wake").performClick()
         assertEquals(ToolboxAction.Wake, lastAction)
         assertEquals(IntOffset(12, 24), recordedOffset)
+    }
+
+    @Test
+    fun toolboxDockSupportsCollapseExpandVolumeActionsAndActionFiltering() {
+        var expanded by mutableStateOf(false)
+        val clicked = mutableListOf<ToolboxAction>()
+
+        composeRule.setContent {
+            VeloCastTheme(reduceMotion = true) {
+                ToolboxSheet(
+                    expanded = expanded,
+                    onExpandedChange = { expanded = it },
+                    visibleActions = setOf(
+                        ToolboxAction.Back,
+                        ToolboxAction.VolumeDown,
+                        ToolboxAction.VolumeUp
+                    ),
+                    showStatusDot = true,
+                    onAction = { clicked += it },
+                    onDisconnect = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithContentDescription("Toggle mirror controls")
+            .assertIsDisplayed()
+            .performClick()
+        assertTrue(expanded)
+
+        composeRule.onNodeWithContentDescription("Volume up").performClick()
+        composeRule.onNodeWithContentDescription("Volume down").performClick()
+        composeRule.onNodeWithContentDescription("Wake").assertDoesNotExist()
+        assertEquals(listOf(ToolboxAction.VolumeUp, ToolboxAction.VolumeDown), clicked)
+
+        composeRule.onNodeWithContentDescription("Collapse controls").performClick()
+        assertFalse(expanded)
     }
 
     @Test
@@ -362,6 +403,7 @@ class AccessibilitySemanticsTest {
             )
         },
         { Hud(latencyMs = 42, bitrateMbps = 12.0f, visible = true) },
-        { ToolboxSheet(onAction = {}) }
+        { ToolboxSheet(onAction = {}, expanded = false, showStatusDot = true) },
+        { ToolboxSheet(onAction = {}, onDisconnect = {}, onExpandedChange = {}) }
     )
 }

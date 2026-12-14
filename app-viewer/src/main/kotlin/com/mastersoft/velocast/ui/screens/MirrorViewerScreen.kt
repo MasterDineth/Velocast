@@ -7,25 +7,14 @@ import android.view.SurfaceView
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.focusable
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -36,10 +25,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -47,7 +33,6 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mastersoft.velocast.HudBitrateUnit
 import com.mastersoft.velocast.R
@@ -55,9 +40,6 @@ import com.mastersoft.velocast.designsystem.components.Hud
 import com.mastersoft.velocast.designsystem.components.ToolboxAction
 import com.mastersoft.velocast.designsystem.components.ToolboxSheet
 import com.mastersoft.velocast.designsystem.theme.Spacing
-import com.mastersoft.velocast.designsystem.theme.VeloCastIcons
-import com.mastersoft.velocast.designsystem.theme.VeloCastTheme
-import com.mastersoft.velocast.designsystem.theme.rememberVeloCastHaptics
 import com.mastersoft.velocast.screenshot.MirrorScreenshotCapturer
 import com.mastersoft.velocast.ui.error.ErrorFixAction
 import com.mastersoft.velocast.ui.navigation.DoubleBackHandler
@@ -67,9 +49,6 @@ import com.mastersoft.velocast.ui.viewmodel.MirrorSessionAction
 import com.mastersoft.velocast.ui.viewmodel.MirrorViewerEvent
 import com.mastersoft.velocast.ui.viewmodel.MirrorViewerUiState
 import com.mastersoft.velocast.ui.viewmodel.MirrorViewerViewModel
-import kotlin.math.roundToInt
-
-private val ControlsIconSize = 20.dp
 
 /** Stateful Mirror viewer destination wiring [MirrorViewerViewModel], `SurfaceView`, and screenshot capture. */
 @Composable
@@ -305,132 +284,21 @@ private fun MirrorControlsOverlay(
 ) {
     BoxWithConstraints(modifier = modifier) {
         val viewportSize = IntSize(constraints.maxWidth, constraints.maxHeight)
-        var controlsSize by remember { mutableStateOf(IntSize.Zero) }
-        var currentOffset by remember(state.toolboxOffset) { mutableStateOf(state.toolboxOffset) }
-
-        val clampedOffset = clampControlsOffset(
-            offset = currentOffset,
-            viewportSize = viewportSize,
-            controlsSize = controlsSize
+        ToolboxSheet(
+            onAction = onToolboxAction,
+            modifier = Modifier.align(Alignment.CenterEnd),
+            expanded = state.isToolboxExpanded,
+            onExpandedChange = { onSessionAction(MirrorSessionAction.ToggleToolbox) },
+            savedOffset = state.toolboxOffset,
+            onOffsetChange = onToolboxOffsetChanged,
+            dragBounds = viewportSize,
+            endAlignedBounds = true,
+            visibleActions = state.visibleToolboxActions,
+            enabledActions = state.visibleToolboxActions,
+            isAudioMuted = state.isAudioMuted,
+            showStatusDot = state.isStreaming,
+            onDisconnect = { onSessionAction(MirrorSessionAction.Disconnect) }
         )
-
-        Column(
-            modifier = Modifier
-                .align(Alignment.CenterEnd)
-                .onGloballyPositioned { controlsSize = it.size }
-                .offset { clampedOffset }
-                .pointerInput(viewportSize, controlsSize) {
-                    detectDragGestures(
-                        onDragEnd = {
-                            val finalClamped = clampControlsOffset(
-                                offset = currentOffset,
-                                viewportSize = viewportSize,
-                                controlsSize = controlsSize
-                            )
-                            currentOffset = finalClamped
-                            onToolboxOffsetChanged(finalClamped)
-                        }
-                    ) { change, dragAmount ->
-                        change.consume()
-                        val raw = currentOffset + IntOffset(
-                            dragAmount.x.roundToInt(),
-                            dragAmount.y.roundToInt()
-                        )
-                        currentOffset = clampControlsOffset(
-                            offset = raw,
-                            viewportSize = viewportSize,
-                            controlsSize = controlsSize
-                        )
-                    }
-                },
-            verticalArrangement = Arrangement.spacedBy(Spacing.xs),
-            horizontalAlignment = Alignment.End
-        ) {
-            if (state.isToolboxExpanded) {
-                MirrorExpandedToolbox(
-                    state = state,
-                    viewportSize = viewportSize,
-                    onToolboxAction = onToolboxAction,
-                    onSessionAction = onSessionAction
-                )
-            }
-            MirrorControlsToggleButton(
-                expanded = state.isToolboxExpanded,
-                onClick = { onSessionAction(MirrorSessionAction.ToggleToolbox) }
-            )
-        }
-    }
-}
-
-@Composable
-private fun MirrorExpandedToolbox(
-    state: MirrorViewerUiState,
-    viewportSize: IntSize,
-    onToolboxAction: (ToolboxAction) -> Unit,
-    onSessionAction: (MirrorSessionAction) -> Unit
-) {
-    val haptics = rememberVeloCastHaptics()
-    val enabledActions = remember(state.isAudioAvailable) {
-        if (state.isAudioAvailable) {
-            ToolboxAction.entries.toSet()
-        } else {
-            ToolboxAction.entries.toSet() - ToolboxAction.AudioMute
-        }
-    }
-    ToolboxSheet(
-        onAction = { action ->
-            haptics.tick()
-            onToolboxAction(action)
-        },
-        savedOffset = IntOffset.Zero,
-        onOffsetChange = null,
-        dragBounds = viewportSize,
-        enabledActions = enabledActions,
-        isAudioMuted = state.isAudioMuted,
-        onDisconnect = {
-            haptics.tick()
-            onSessionAction(MirrorSessionAction.Disconnect)
-        }
-    )
-}
-
-private fun clampControlsOffset(
-    offset: IntOffset,
-    viewportSize: IntSize,
-    controlsSize: IntSize
-): IntOffset {
-    if (controlsSize == IntSize.Zero) return offset
-    val minX = -(viewportSize.width - controlsSize.width).coerceAtLeast(0)
-    val maxX = 0
-    val halfVerticalSlack = ((viewportSize.height - controlsSize.height) / 2).coerceAtLeast(0)
-    return IntOffset(
-        x = offset.x.coerceIn(minX, maxX),
-        y = offset.y.coerceIn(-halfVerticalSlack, halfVerticalSlack)
-    )
-}
-
-@Composable
-private fun MirrorControlsToggleButton(expanded: Boolean, onClick: () -> Unit) {
-    val toggleDescription = stringResource(R.string.viewer_controls_content_description)
-    Surface(
-        onClick = onClick,
-        modifier = Modifier
-            .size(Spacing.minTouchTarget)
-            .focusable()
-            .semantics { contentDescription = toggleDescription },
-        shape = CircleShape,
-        color = VeloCastTheme.colors.hudScrim,
-        contentColor = VeloCastTheme.colors.onHudScrim
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(
-                painter = painterResource(
-                    if (expanded) VeloCastIcons.ExpandMore else VeloCastIcons.MoreVert
-                ),
-                contentDescription = null,
-                modifier = Modifier.size(ControlsIconSize)
-            )
-        }
     }
 }
 

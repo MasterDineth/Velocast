@@ -206,6 +206,33 @@ class PairingProviderTest {
     }
 
     @Test
+    fun `persists sanitized viewer name and timestamp and notifies pairing window`() {
+        val harness = createHarness()
+        val secretBytes = ByteArray(ProtocolV2.SECRET_SIZE) { (0xC0 + it).toByte() }
+        val secretBase64 = Base64.getEncoder().encodeToString(secretBytes)
+        val rawName = "  Google\tPixel\n8 Pro " + "x".repeat(80)
+
+        val beforeCount = harness.window.pairingCompletedCount.value
+        val decision = harness.handler.handleCall(
+            method = PairingCallHandler.METHOD_SET_PAIRING,
+            secretBase64 = secretBase64,
+            callingUid = PairingCallHandler.UID_SHELL,
+            viewerName = rawName
+        )
+
+        assertEquals(PairingDecision.Accepted, decision)
+        assertEquals(beforeCount + 1L, harness.window.pairingCompletedCount.value)
+        assertEquals(1, harness.storedEvents.size)
+        val (storedName, storedAt) = harness.storedEvents.single()
+        assertEquals(555_000L, storedAt)
+        assertTrue(storedName != null && storedName.startsWith("Google Pixel 8 Pro "))
+        assertTrue(storedName!!.length <= PairingCallHandler.MAX_VIEWER_NAME_LENGTH)
+        assertFalse(storedName.contains('\n'))
+        assertFalse(storedName.contains('\t'))
+        assertTrue(harness.logger.infos.none { it.contains(secretBase64) })
+    }
+
+    @Test
     fun `logs rejected unsupported ContentProvider operations with caller uid`() {
         val harness = createHarness()
         val ops = listOf("query", "insert", "update", "delete")
@@ -230,8 +257,10 @@ class PairingProviderTest {
 
     private class PairingTestHarness(val keyStore: EncryptedFileKeyStore) {
         var elapsedMs = 1_000L
+        var wallClockMs = 555_000L
         var unlocked = true
         val logger = RecordingAuditLogger()
+        val storedEvents = mutableListOf<Pair<String?, Long>>()
         val window = PairingWindowController { elapsedMs }
         val handler = PairingCallHandler(
             secretStore = keyStore,
@@ -240,7 +269,11 @@ class PairingProviderTest {
                 override fun isUserUnlocked(): Boolean = unlocked
             },
             auditLogger = logger,
-            redactor = SecretRedactor()
+            redactor = SecretRedactor(),
+            clock = { wallClockMs },
+            onPairingStored = { viewerName, pairedAt ->
+                storedEvents += viewerName to pairedAt
+            }
         )
     }
 

@@ -163,6 +163,9 @@ fun StatusHomeContent(
                     onRefresh = onRefresh
                 )
             }
+            item(key = "paired_viewer") {
+                StatusPairedViewerCard(state = state)
+            }
             item(key = "connection") {
                 StatusConnectionDetailsCard(
                     state = state,

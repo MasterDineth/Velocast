@@ -59,6 +59,7 @@ fun ViewerErrorPanel(
     modifier: Modifier = Modifier
 ) {
     val hasRescueButton = error.fixAction == ErrorFixAction.OpenRescueGuide ||
+        error.companionAction == ErrorFixAction.OpenRescueGuide ||
         error.secondaryAction == ErrorFixAction.OpenRescueGuide
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -70,6 +71,8 @@ fun ViewerErrorPanel(
             onFixClick = { onFixAction(error.fixAction) },
             onCopyDiagnostics = onCopyDiagnostics,
             details = error.details,
+            companionActionLabel = error.companionLabelRes?.let { stringResource(it) },
+            onCompanionAction = error.companionAction?.let { action -> { onFixAction(action) } },
             secondaryActionLabel = error.secondaryLabelRes?.let { stringResource(it) },
             onSecondaryAction = error.secondaryAction?.let { action -> { onFixAction(action) } }
         )

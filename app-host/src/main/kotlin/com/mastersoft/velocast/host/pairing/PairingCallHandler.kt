@@ -68,12 +68,23 @@ class PairingCallHandler(
     private val pairingWindow: PairingWindowController,
     private val userUnlockProbe: UserUnlockProbe,
     private val auditLogger: PairingAuditLogger,
-    private val redactor: SecretRedactor = SecretRedactor()
+    private val redactor: SecretRedactor = SecretRedactor(),
+    private val clock: () -> Long = System::currentTimeMillis,
+    private val onPairingStored: (viewerName: String?, pairedAtEpochMs: Long) -> Unit = { _, _ -> }
 ) {
-    fun handleCall(method: String?, secretBase64: String?, callingUid: Int): PairingDecision {
+    fun handleCall(
+        method: String?,
+        secretBase64: String?,
+        callingUid: Int,
+        viewerName: String? = null
+    ): PairingDecision {
         val failure = validateCallerAndMethod(method, callingUid)
             ?: validateGateAndPresence(secretBase64, callingUid)
-        return failure ?: decodeAndPersistSecret(secretBase64.orEmpty(), callingUid)
+        return failure ?: decodeAndPersistSecret(
+            secretBase64 = secretBase64.orEmpty(),
+            viewerName = sanitizeViewerName(viewerName),
+            callingUid = callingUid
+        )
     }
 
     fun logRejectedOperation(operation: String, callingUid: Int) {
@@ -151,7 +162,11 @@ class PairingCallHandler(
         }
     }
 
-    private fun decodeAndPersistSecret(secretBase64: String, callingUid: Int): PairingDecision {
+    private fun decodeAndPersistSecret(
+        secretBase64: String,
+        viewerName: String?,
+        callingUid: Int
+    ): PairingDecision {
         val decoded = try {
             Base64.getDecoder().decode(secretBase64.trim())
         } catch (_: IllegalArgumentException) {
@@ -173,6 +188,7 @@ class PairingCallHandler(
             } else {
                 redactor.registerSecret(decoded)
                 secretStore.putSecret(HostSecretStore.PAIRING_SECRET_ALIAS, decoded)
+                onPairingStored(viewerName, clock())
                 pairingWindow.markPairingCompleted()
                 auditLogger.info("Accepted and stored pairing secret from uid=$callingUid")
                 PairingDecision.Accepted
@@ -207,10 +223,21 @@ class PairingCallHandler(
         const val AUTHORITY = "com.mastersoft.velocast.host.pairing"
         const val METHOD_SET_PAIRING = "setPairing"
         const val EXTRA_SECRET = "secret"
+        const val EXTRA_VIEWER_NAME = "viewer_name"
+        const val MAX_VIEWER_NAME_LENGTH = 64
         const val KEY_OK = "ok"
         const val KEY_STATUS = "status"
         const val STATUS_STORED = "stored"
         const val UID_ROOT = 0
         const val UID_SHELL = 2000
+
+        private val CONTROL_AND_WHITESPACE_REGEX = Regex("[\\p{Cntrl}\\s]+")
+
+        fun sanitizeViewerName(raw: String?): String? = raw
+            ?.replace(CONTROL_AND_WHITESPACE_REGEX, " ")
+            ?.trim()
+            ?.take(MAX_VIEWER_NAME_LENGTH)
+            ?.trimEnd()
+            ?.takeIf { it.isNotEmpty() }
     }
 }

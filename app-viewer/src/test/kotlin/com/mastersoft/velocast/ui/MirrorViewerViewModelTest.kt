@@ -393,4 +393,100 @@ class MirrorViewerViewModelTest {
                 auth.close()
             }
         }
+
+    @Test
+    fun `toolbox VolumeUp and VolumeDown send host key codes even when audio forwarding is off`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val device = sampleDevice(id = "dev-1")
+            val store = InMemoryDeviceStore().apply { upsert(device) }
+            val mirrorGateway = FakeViewerMirrorGateway()
+            val secret = SessionSecrets.generate()
+            val auth = HkdfAuthenticator(secret)
+            val endpoint = ServerEndpoint("127.0.0.1", ProtocolV2.DEFAULT_PORT, auth)
+
+            try {
+                mirrorGateway.sessionGateway.mutableCoordinatorState.value =
+                    CoordinatorState.Active(
+                        device = device,
+                        sessionState = SessionState.Streaming(
+                            endpoint = endpoint,
+                            negotiatedVersion = ProtocolV2.VERSION,
+                            negotiatedFeatures = Features.SECURE_CHANNEL,
+                            audioStatus = AudioPlaybackStatus.Disabled
+                        ),
+                        launchSource = ConnectionLaunchSource.USER_SELECTION
+                    )
+                val vm = MirrorViewerViewModel(device.id, store, mirrorGateway)
+                runCurrent()
+
+                assertFalse(vm.uiState.value.isAudioAvailable)
+                assertTrue(ToolboxAction.VolumeUp in vm.uiState.value.visibleToolboxActions)
+                assertTrue(ToolboxAction.VolumeDown in vm.uiState.value.visibleToolboxActions)
+                assertFalse(ToolboxAction.AudioMute in vm.uiState.value.visibleToolboxActions)
+
+                vm.onToolboxAction(ToolboxAction.VolumeUp)
+                vm.onToolboxAction(ToolboxAction.VolumeDown)
+                assertEquals(
+                    listOf(KeyCodes.VOLUME_UP, KeyCodes.VOLUME_DOWN),
+                    mirrorGateway.sentKeyCodes
+                )
+            } finally {
+                secret.fill(0)
+                auth.close()
+            }
+        }
+
+    @Test
+    fun `toolbox reacts to customized enabled actions and gates AudioMute on audio availability`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val device = sampleDevice(id = "dev-1")
+            val store = InMemoryDeviceStore().apply { upsert(device) }
+            val mirrorGateway = FakeViewerMirrorGateway()
+            val secret = SessionSecrets.generate()
+            val auth = HkdfAuthenticator(secret)
+            val endpoint = ServerEndpoint("127.0.0.1", ProtocolV2.DEFAULT_PORT, auth)
+
+            try {
+                val vm = MirrorViewerViewModel(device.id, store, mirrorGateway)
+                runCurrent()
+
+                val customized = setOf(
+                    ToolboxAction.Back,
+                    ToolboxAction.Home,
+                    ToolboxAction.VolumeUp,
+                    ToolboxAction.VolumeDown,
+                    ToolboxAction.AudioMute
+                )
+                mirrorGateway.mutableEnabledToolboxActions.value = customized
+                runCurrent()
+
+                assertEquals(customized, vm.uiState.value.enabledToolboxActions)
+                assertEquals(
+                    customized - ToolboxAction.AudioMute,
+                    vm.uiState.value.visibleToolboxActions
+                )
+
+                mirrorGateway.sessionGateway.mutableCoordinatorState.value =
+                    CoordinatorState.Active(
+                        device = device,
+                        sessionState = SessionState.Streaming(
+                            endpoint = endpoint,
+                            negotiatedVersion = ProtocolV2.VERSION,
+                            negotiatedFeatures = Features.SECURE_CHANNEL or Features.AUDIO_OPUS,
+                            audioStatus = AudioPlaybackStatus.Playing
+                        ),
+                        launchSource = ConnectionLaunchSource.USER_SELECTION
+                    )
+                runCurrent()
+                assertEquals(customized, vm.uiState.value.visibleToolboxActions)
+
+                mirrorGateway.mutableEnabledToolboxActions.value =
+                    customized - ToolboxAction.AudioMute
+                runCurrent()
+                assertFalse(ToolboxAction.AudioMute in vm.uiState.value.visibleToolboxActions)
+            } finally {
+                secret.fill(0)
+                auth.close()
+            }
+        }
 }

@@ -51,7 +51,8 @@ class MainDispatcherRule(val dispatcher: TestDispatcher = UnconfinedTestDispatch
 
 class FakeHostPrefsGateway(
     override var firstRunCompleted: Boolean = false,
-    override var pairedAtEpochMs: Long? = null
+    override var pairedAtEpochMs: Long? = null,
+    override var pairedViewerName: String? = null
 ) : HostPrefsGateway {
     var markCompletedCalls = 0
     var clearCalls = 0
@@ -68,6 +69,7 @@ class FakeHostPrefsGateway(
     override fun clearAll() {
         firstRunCompleted = false
         pairedAtEpochMs = null
+        pairedViewerName = null
         clearCalls += 1
     }
 }

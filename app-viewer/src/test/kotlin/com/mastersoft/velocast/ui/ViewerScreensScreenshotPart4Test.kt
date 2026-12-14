@@ -7,8 +7,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.mastersoft.velocast.StreamQualityPreset
@@ -16,6 +19,7 @@ import com.mastersoft.velocast.client.LaunchMethod
 import com.mastersoft.velocast.client.SessionError
 import com.mastersoft.velocast.designsystem.components.DiagnosticLogEntry
 import com.mastersoft.velocast.designsystem.components.LogLevel
+import com.mastersoft.velocast.designsystem.components.ToolboxAction
 import com.mastersoft.velocast.designsystem.theme.VeloCastTheme
 import com.mastersoft.velocast.ui.error.ViewerErrorMapper
 import com.mastersoft.velocast.ui.screens.DiagnosticsContent
@@ -111,6 +115,40 @@ class ViewerScreensScreenshotPart4Test {
                 onOpenDiagnostics = {}
             )
         }
+    }
+
+    @Test
+    fun settingsToolboxCustomizationScreenshot() {
+        composeRule.setContent {
+            VeloCastTheme(darkTheme = false, reduceMotion = true) {
+                Surface(modifier = Modifier.size(412.dp, 915.dp)) {
+                    Box {
+                        SettingsContent(
+                            state = SettingsUiState(
+                                enabledToolboxActions = ToolboxAction.entries.toSet() - setOf(
+                                    ToolboxAction.ScreenOff,
+                                    ToolboxAction.Screenshot
+                                ),
+                                toolboxExpanded = true
+                            ),
+                            onPreferenceAction = {},
+                            onUnlockAction = {},
+                            onRequestRevoke = {},
+                            onConfirmRevoke = {},
+                            onOpenPrivacyAndLicences = {},
+                            onReopenOnboarding = {},
+                            onOpenDiagnostics = {}
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("Reset to defaults"))
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage(
+            filePath = "src/test/snapshots/Settings_toolbox_customization.png"
+        )
     }
 
     @Test

@@ -62,6 +62,8 @@ class SharedPreferencesHostStatusStore(private val prefs: SharedPreferences) : H
         )
         val lastSession = prefs.getLong(KEY_LAST_SESSION_MS, MISSING_LONG)
             .takeIf { it != MISSING_LONG }
+        val pairedAt = prefs.getLong(KEY_PAIRED_AT_MS, MISSING_LONG)
+            .takeIf { it != MISSING_LONG }
         val battery = prefs.getInt(KEY_BATTERY_PERCENT, MISSING_INT)
             .takeIf { it != MISSING_INT }
         val shizukuState = decodeShizukuState(prefs.getString(KEY_SHIZUKU_STATE, null))
@@ -77,6 +79,10 @@ class SharedPreferencesHostStatusStore(private val prefs: SharedPreferences) : H
             shizukuState = shizukuState,
             shizukuNextAction = shizukuState.nextAction(),
             isRootAutoStartEnabled = prefs.getBoolean(KEY_ROOT_AUTO_START, false),
+            hasPairedViewer = prefs.getBoolean(KEY_HAS_PAIRED_VIEWER, false),
+            pairedViewerName = prefs.getString(KEY_PAIRED_VIEWER_NAME, null)
+                ?.takeIf { it.isNotBlank() },
+            pairedAtEpochMs = pairedAt,
             lastSessionEpochMs = lastSession,
             batteryPercent = battery,
             isCharging = prefs.getBoolean(KEY_IS_CHARGING, false),
@@ -97,6 +103,9 @@ class SharedPreferencesHostStatusStore(private val prefs: SharedPreferences) : H
             .putString(KEY_METHOD, status.method.name)
             .putString(KEY_SHIZUKU_STATE, encodeShizukuState(status.shizukuState))
             .putBoolean(KEY_ROOT_AUTO_START, status.isRootAutoStartEnabled)
+            .putBoolean(KEY_HAS_PAIRED_VIEWER, status.hasPairedViewer)
+            .putString(KEY_PAIRED_VIEWER_NAME, status.pairedViewerName)
+            .putLong(KEY_PAIRED_AT_MS, status.pairedAtEpochMs ?: MISSING_LONG)
             .putLong(KEY_LAST_SESSION_MS, status.lastSessionEpochMs ?: MISSING_LONG)
             .putInt(KEY_BATTERY_PERCENT, status.batteryPercent ?: MISSING_INT)
             .putBoolean(KEY_IS_CHARGING, status.isCharging)
@@ -146,6 +155,9 @@ class SharedPreferencesHostStatusStore(private val prefs: SharedPreferences) : H
         private const val KEY_METHOD = "method"
         private const val KEY_SHIZUKU_STATE = "shizuku_state"
         private const val KEY_ROOT_AUTO_START = "root_auto_start"
+        private const val KEY_HAS_PAIRED_VIEWER = "has_paired_viewer"
+        private const val KEY_PAIRED_VIEWER_NAME = "paired_viewer_name"
+        private const val KEY_PAIRED_AT_MS = "paired_at_ms"
         private const val KEY_LAST_SESSION_MS = "last_session_ms"
         private const val KEY_BATTERY_PERCENT = "battery_percent"
         private const val KEY_IS_CHARGING = "is_charging"
