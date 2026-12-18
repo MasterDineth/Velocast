@@ -9,11 +9,10 @@ import android.os.Bundle
 import com.mastersoft.velocast.host.status.HostAppServices
 
 /**
- * Provisioning endpoint for receiving the 256-bit `PAIRING_SECRET` over ADB:
- * `content call --uri content://com.mastersoft.velocast.host.pairing --method setPairing --extra secret:s:<base64>`.
- *
- * Accepts calls only when `Binder.getCallingUid()` is `2000` (shell) or `0` (root) AND either a
- * pairing window is open or no secret is currently stored. Rejects and logs everything else.
+ * Provisioning and access-control endpoint invoked over ADB shell / root:
+ * - `setPairing`: stores the 256-bit `PAIRING_SECRET` (shell/root + unlocked + gate)
+ * - `recordSession`: records the latest viewer session timestamp (shell/root + unlocked)
+ * - `checkAccess`: checks whether viewer access has been revoked on the host (shell/root)
  */
 class PairingProvider : ContentProvider() {
 
@@ -37,6 +36,20 @@ class PairingProvider : ContentProvider() {
             PairingDecision.Accepted -> Bundle().apply {
                 putBoolean(PairingCallHandler.KEY_OK, true)
                 putString(PairingCallHandler.KEY_STATUS, PairingCallHandler.STATUS_STORED)
+            }
+
+            is PairingDecision.SessionRecorded -> Bundle().apply {
+                putBoolean(PairingCallHandler.KEY_OK, true)
+                putString(PairingCallHandler.KEY_STATUS, PairingCallHandler.STATUS_RECORDED)
+                putLong(PairingCallHandler.KEY_RECORDED_AT_MS, decision.epochMs)
+            }
+
+            is PairingDecision.AccessChecked -> Bundle().apply {
+                putBoolean(PairingCallHandler.KEY_OK, true)
+                putBoolean(PairingCallHandler.KEY_ALLOWED, decision.allowed)
+                if (decision.reason != null) {
+                    putString(PairingCallHandler.KEY_REASON, decision.reason)
+                }
             }
 
             is PairingDecision.Rejected -> when (decision.reason) {

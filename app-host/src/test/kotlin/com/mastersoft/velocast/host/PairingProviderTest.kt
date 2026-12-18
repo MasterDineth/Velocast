@@ -4,6 +4,7 @@ import com.mastersoft.velocast.host.boot.UserUnlockProbe
 import com.mastersoft.velocast.host.pairing.PairingAuditLogger
 import com.mastersoft.velocast.host.pairing.PairingCallHandler
 import com.mastersoft.velocast.host.pairing.PairingDecision
+import com.mastersoft.velocast.host.pairing.PairingHostHooks
 import com.mastersoft.velocast.host.pairing.PairingRejectReason
 import com.mastersoft.velocast.host.pairing.PairingWindowController
 import com.mastersoft.velocast.protocol.EncryptedFileKeyStore
@@ -247,6 +248,109 @@ class PairingProviderTest {
         )
     }
 
+    @Test
+    fun `recordSession logs timestamp for shell and root and rejects other uids`() {
+        val harness = createHarness()
+        harness.wallClockMs = 910_000L
+
+        val rejectedUids = listOf(1000, 10145, -1, 2001)
+        for (uid in rejectedUids) {
+            val decision = harness.handler.handleCall(
+                method = PairingCallHandler.METHOD_RECORD_SESSION,
+                callingUid = uid
+            )
+            assertEquals(
+                PairingRejectReason.UNAUTHORIZED_UID,
+                (decision as PairingDecision.Rejected).reason
+            )
+        }
+        assertTrue(harness.recordedSessions.isEmpty())
+
+        harness.unlocked = false
+        val lockedDecision = harness.handler.handleCall(
+            method = PairingCallHandler.METHOD_RECORD_SESSION,
+            callingUid = PairingCallHandler.UID_SHELL
+        )
+        assertEquals(
+            PairingRejectReason.USER_LOCKED,
+            (lockedDecision as PairingDecision.Rejected).reason
+        )
+        assertTrue(harness.recordedSessions.isEmpty())
+
+        harness.unlocked = true
+        val shellDecision = harness.handler.handleCall(
+            method = PairingCallHandler.METHOD_RECORD_SESSION,
+            callingUid = PairingCallHandler.UID_SHELL
+        )
+        assertEquals(PairingDecision.SessionRecorded(910_000L), shellDecision)
+
+        harness.wallClockMs = 920_000L
+        val rootDecision = harness.handler.handleCall(
+            method = PairingCallHandler.METHOD_RECORD_SESSION,
+            callingUid = PairingCallHandler.UID_ROOT
+        )
+        assertEquals(PairingDecision.SessionRecorded(920_000L), rootDecision)
+        assertEquals(listOf(910_000L, 920_000L), harness.recordedSessions)
+    }
+
+    @Test
+    fun `checkAccess reflects revocation state clears on fresh setPairing and guards uid`() {
+        val harness = createHarness()
+        val unauthorized = harness.handler.handleCall(
+            method = PairingCallHandler.METHOD_CHECK_ACCESS,
+            callingUid = 10200
+        )
+        assertEquals(
+            PairingRejectReason.UNAUTHORIZED_UID,
+            (unauthorized as PairingDecision.Rejected).reason
+        )
+
+        assertEquals(
+            PairingDecision.AccessChecked(allowed = true, reason = null),
+            harness.handler.handleCall(
+                method = PairingCallHandler.METHOD_CHECK_ACCESS,
+                callingUid = PairingCallHandler.UID_SHELL
+            )
+        )
+
+        harness.revoked = true
+        assertEquals(
+            PairingDecision.AccessChecked(false, PairingCallHandler.REASON_REVOKED),
+            harness.handler.handleCall(
+                method = PairingCallHandler.METHOD_CHECK_ACCESS,
+                callingUid = PairingCallHandler.UID_ROOT
+            )
+        )
+
+        // Failed setPairing must NOT clear revoked state.
+        val invalidSet = harness.handler.handleCall(
+            method = PairingCallHandler.METHOD_SET_PAIRING,
+            secretBase64 = "not-valid-base64!",
+            callingUid = PairingCallHandler.UID_SHELL
+        )
+        assertTrue(invalidSet is PairingDecision.Rejected)
+        assertTrue(harness.revoked)
+
+        // Fresh valid setPairing clears revoked state so checkAccess returns allowed=true again.
+        val secretBytes = ByteArray(ProtocolV2.SECRET_SIZE) { (0x40 + it).toByte() }
+        assertEquals(
+            PairingDecision.Accepted,
+            harness.handler.handleCall(
+                method = PairingCallHandler.METHOD_SET_PAIRING,
+                secretBase64 = Base64.getEncoder().encodeToString(secretBytes),
+                callingUid = PairingCallHandler.UID_SHELL
+            )
+        )
+        assertFalse(harness.revoked)
+        assertEquals(
+            PairingDecision.AccessChecked(allowed = true, reason = null),
+            harness.handler.handleCall(
+                method = PairingCallHandler.METHOD_CHECK_ACCESS,
+                callingUid = PairingCallHandler.UID_SHELL
+            )
+        )
+    }
+
     private fun createHarness(): PairingTestHarness {
         val dir = Files.createTempDirectory("velocast-pairing-test")
         val masterKey = ByteArray(ProtocolV2.SECRET_SIZE) { (0x70 + it).toByte() }
@@ -259,8 +363,10 @@ class PairingProviderTest {
         var elapsedMs = 1_000L
         var wallClockMs = 555_000L
         var unlocked = true
+        var revoked = false
         val logger = RecordingAuditLogger()
         val storedEvents = mutableListOf<Pair<String?, Long>>()
+        val recordedSessions = mutableListOf<Long>()
         val window = PairingWindowController { elapsedMs }
         val handler = PairingCallHandler(
             secretStore = keyStore,
@@ -271,9 +377,16 @@ class PairingProviderTest {
             auditLogger = logger,
             redactor = SecretRedactor(),
             clock = { wallClockMs },
-            onPairingStored = { viewerName, pairedAt ->
-                storedEvents += viewerName to pairedAt
-            }
+            hooks = PairingHostHooks(
+                onPairingStored = { viewerName, pairedAt ->
+                    revoked = false
+                    storedEvents += viewerName to pairedAt
+                },
+                onSessionRecorded = { epochMs ->
+                    recordedSessions += epochMs
+                },
+                isAccessRevoked = { revoked }
+            )
         )
     }
 

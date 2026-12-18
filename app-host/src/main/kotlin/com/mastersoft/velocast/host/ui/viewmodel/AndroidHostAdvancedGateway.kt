@@ -12,11 +12,14 @@ import com.mastersoft.velocast.host.status.HostDeviceIdStore
 import com.mastersoft.velocast.host.status.HostLaunchMethod
 import com.mastersoft.velocast.host.status.HostStatus
 import com.mastersoft.velocast.host.status.HostStatusRepository
+import com.mastersoft.velocast.host.status.LocalSocketServerStatusClient
 import com.mastersoft.velocast.host.status.ServerProcessState
+import com.mastersoft.velocast.host.status.ServerStatusClient
 import com.mastersoft.velocast.launcher.shizuku.ShizukuGuidance
 import com.mastersoft.velocast.launcher.shizuku.ShizukuLauncher
 import com.mastersoft.velocast.launcher.shizuku.ShizukuLauncherException
 import com.mastersoft.velocast.launcher.shizuku.ShizukuState
+import com.mastersoft.velocast.protocol.KeyStore
 import com.mastersoft.velocast.protocol.KeyStoreSecurityException
 import com.mastersoft.velocast.protocol.ProtocolV2
 import com.mastersoft.velocast.protocol.SecretRedactor
@@ -123,13 +126,17 @@ class AndroidHostTrustAndDiagnosticsGateway(
     private val repository: HostStatusRepository,
     private val shizukuLauncher: ShizukuLauncher,
     private val prefs: HostPreferences,
-    private val redactor: SecretRedactor = SecretRedactor()
+    private val redactor: SecretRedactor = SecretRedactor(),
+    private val serverStatusClient: ServerStatusClient = LocalSocketServerStatusClient(),
+    private val secretStoreProvider: () -> KeyStore = {
+        HostSecretStore(context.applicationContext)
+    }
 ) : HostTrustAndDiagnosticsGateway {
     private val appContext = context.applicationContext
     private val deviceIdStore = HostDeviceIdStore(appContext)
 
     override fun hasPairedViewer(): Boolean = try {
-        HostSecretStore(appContext).hasSecret(HostSecretStore.PAIRING_SECRET_ALIAS)
+        secretStoreProvider().hasSecret(HostSecretStore.PAIRING_SECRET_ALIAS)
     } catch (_: GeneralSecurityException) {
         false
     } catch (_: IOException) {
@@ -140,8 +147,9 @@ class AndroidHostTrustAndDiagnosticsGateway(
 
     override suspend fun revokePairedViewer(): Result<Unit> = withContext(Dispatchers.IO) {
         val outcome = try {
-            HostSecretStore(appContext).deleteSecret(HostSecretStore.PAIRING_SECRET_ALIAS)
+            secretStoreProvider().deleteSecret(HostSecretStore.PAIRING_SECRET_ALIAS)
             HostAppServices.pairingWindowController.closeWindow()
+            prefs.accessRevoked = true
             prefs.pairedAtEpochMs = null
             prefs.pairedViewerName = null
             repository.recordPairingUpdated(
@@ -149,6 +157,7 @@ class AndroidHostTrustAndDiagnosticsGateway(
                 viewerName = null,
                 pairedAtEpochMs = null
             )
+            serverStatusClient.requestStop(repository.status.value.port)
             shizukuLauncher.stop()
             if (repository.status.value.method == HostLaunchMethod.ROOT) {
                 DaemonController.stopDaemon(appContext)
@@ -180,9 +189,11 @@ class AndroidHostTrustAndDiagnosticsGateway(
 
     override suspend fun resetAll(): Result<Unit> = withContext(Dispatchers.IO) {
         try {
-            HostSecretStore(appContext).clear()
+            secretStoreProvider().clear()
             HostAppServices.pairingWindowController.closeWindow()
             prefs.clearAll()
+            prefs.accessRevoked = true
+            serverStatusClient.requestStop(repository.status.value.port)
             KeepAliveService.stop(appContext)
             shizukuLauncher.stop()
             if (DaemonController.checkRootAccess(appContext)) {

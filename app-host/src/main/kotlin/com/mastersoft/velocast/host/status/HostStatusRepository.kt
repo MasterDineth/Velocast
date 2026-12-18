@@ -26,6 +26,7 @@ import com.mastersoft.velocast.host.notification.AndroidRegressionNotifier
 import com.mastersoft.velocast.host.notification.RegressionNotifier
 import com.mastersoft.velocast.host.pairing.AndroidPairingAuditLogger
 import com.mastersoft.velocast.host.pairing.PairingCallHandler
+import com.mastersoft.velocast.host.pairing.PairingHostHooks
 import com.mastersoft.velocast.host.pairing.PairingWindowController
 import com.mastersoft.velocast.launcher.root.LibsuPersistentRootShell
 import com.mastersoft.velocast.launcher.root.LocalSocketRootServerStatusQuery
@@ -141,6 +142,13 @@ class HostStatusRepository(
         }
         val shizukuState = shizukuLauncher?.refreshState() ?: previous.shizukuState
         val pairedSnapshot = pairedViewerProvider?.invoke()
+        val lastSessionEpochMs = if (serverState is ServerProcessState.Running &&
+            serverState.activeSession
+        ) {
+            nowMs
+        } else {
+            previous.lastSessionEpochMs
+        }
         return previous.copy(
             readiness = engine.computeReadiness(snapshotStates),
             checklistStates = snapshotStates,
@@ -160,6 +168,7 @@ class HostStatusRepository(
                 .takeIf { pairedSnapshot == null },
             pairedAtEpochMs = pairedSnapshot?.pairedAtEpochMs ?: previous.pairedAtEpochMs
                 .takeIf { pairedSnapshot == null },
+            lastSessionEpochMs = lastSessionEpochMs,
             batteryPercent = battery?.levelPercent ?: previous.batteryPercent,
             isCharging = battery?.isCharging ?: false,
             bootStatus = bootStatusStore.load(),
@@ -371,18 +380,31 @@ object HostAppServices {
             pairingWindow = pairingWindowController,
             userUnlockProbe = AndroidUserUnlockProbe(appContext),
             auditLogger = AndroidPairingAuditLogger(),
-            onPairingStored = { viewerName, pairedAtEpochMs ->
-                val prefs = HostPreferences(appContext)
-                prefs.pairedViewerName = viewerName
-                prefs.pairedAtEpochMs = pairedAtEpochMs
-                val repo = statusRepository(appContext)
-                repo.recordPairingUpdated(
-                    hasPairedViewer = true,
-                    viewerName = viewerName,
-                    pairedAtEpochMs = pairedAtEpochMs
-                )
-                backgroundScope.launch { repo.refresh() }
-            }
+            hooks = PairingHostHooks(
+                onPairingStored = { viewerName, pairedAtEpochMs ->
+                    val prefs = HostPreferences(appContext)
+                    prefs.accessRevoked = false
+                    prefs.pairedViewerName = viewerName
+                    prefs.pairedAtEpochMs = pairedAtEpochMs
+                    val repo = statusRepository(appContext)
+                    repo.recordPairingUpdated(
+                        hasPairedViewer = true,
+                        viewerName = viewerName,
+                        pairedAtEpochMs = pairedAtEpochMs
+                    )
+                    backgroundScope.launch { repo.refresh() }
+                },
+                onSessionRecorded = { epochMs ->
+                    statusRepository(appContext).recordSessionConnected(epochMs)
+                },
+                isAccessRevoked = {
+                    try {
+                        HostPreferences(appContext).accessRevoked
+                    } catch (_: IllegalStateException) {
+                        false
+                    }
+                }
+            )
         )
     }
 

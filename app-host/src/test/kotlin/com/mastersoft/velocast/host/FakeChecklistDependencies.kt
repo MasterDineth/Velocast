@@ -99,13 +99,21 @@ class FakeGuideIntentFactory : GuideIntentFactory {
     }
 }
 
-class FakeServerStatusClient(var nextState: ServerProcessState = ServerProcessState.Stopped) :
-    ServerStatusClient {
+class FakeServerStatusClient(
+    var nextState: ServerProcessState = ServerProcessState.Stopped,
+    var stopResult: Boolean = true
+) : ServerStatusClient {
     val queriedPorts = mutableListOf<Int>()
+    val stopRequestedPorts = mutableListOf<Int>()
 
     override suspend fun queryStatus(port: Int): ServerProcessState {
         queriedPorts += port
         return nextState
+    }
+
+    override suspend fun requestStop(port: Int): Boolean {
+        stopRequestedPorts += port
+        return stopResult
     }
 }
 

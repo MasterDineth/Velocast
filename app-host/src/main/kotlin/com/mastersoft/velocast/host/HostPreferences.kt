@@ -44,6 +44,12 @@ class HostPreferences(private val prefs: SharedPreferences) {
             }
         }
 
+    var accessRevoked: Boolean
+        get() = prefs.getBoolean(KEY_ACCESS_REVOKED, false)
+        set(value) {
+            prefs.edit { putBoolean(KEY_ACCESS_REVOKED, value) }
+        }
+
     fun clearAll() {
         prefs.edit { clear() }
     }
@@ -53,6 +59,7 @@ class HostPreferences(private val prefs: SharedPreferences) {
         private const val KEY_FIRST_RUN_COMPLETED = "first_run_completed"
         private const val KEY_PAIRED_AT_MS = "paired_at_epoch_ms"
         private const val KEY_PAIRED_VIEWER_NAME = "paired_viewer_name"
+        private const val KEY_ACCESS_REVOKED = "access_revoked"
         private const val MISSING_LONG = -1L
     }
 }

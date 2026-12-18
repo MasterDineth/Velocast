@@ -29,7 +29,7 @@ class StatusHomeViewModelTest {
 
     @Test
     fun `maps ready state plain language method battery and copy address event`() = runTest {
-        val statusGateway = FakeHostStatusGateway()
+        val statusGateway = FakeHostStatusGateway(clock = { 999_000L })
         statusGateway.reader.configureAllReady()
         statusGateway.reader.batteryState = BatterySnapshot(levelPercent = 88, isCharging = true)
         statusGateway.serverStatusClient.nextState = ServerProcessState.Running(

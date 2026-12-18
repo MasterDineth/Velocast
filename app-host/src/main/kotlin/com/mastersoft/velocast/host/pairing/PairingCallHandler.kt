@@ -26,8 +26,19 @@ enum class PairingRejectReason {
 sealed interface PairingDecision {
     data object Accepted : PairingDecision
 
+    data class SessionRecorded(val epochMs: Long) : PairingDecision
+
+    data class AccessChecked(val allowed: Boolean, val reason: String? = null) : PairingDecision
+
     data class Rejected(val reason: PairingRejectReason, val message: String) : PairingDecision
 }
+
+/** Host-side callbacks and state readers wired into [PairingCallHandler]. */
+data class PairingHostHooks(
+    val onPairingStored: (viewerName: String?, pairedAtEpochMs: Long) -> Unit = { _, _ -> },
+    val onSessionRecorded: (epochMs: Long) -> Unit = {},
+    val isAccessRevoked: () -> Boolean = { false }
+)
 
 /** Audit logger for [PairingCallHandler] that always scrubs secrets before emission. */
 interface PairingAuditLogger {
@@ -58,10 +69,14 @@ class AndroidPairingAuditLogger(private val redactor: SecretRedactor = SecretRed
 /**
  * Pure-JVM testable decision and persistence handler for [PairingProvider].
  *
- * Accepts `setPairing` with Base64-encoded 32-byte `PAIRING_SECRET` only when:
- * 1. `callingUid` is `2000` (ADB shell) or `0` (root), AND
- * 2. the user is unlocked (so `AndroidKeyStore` and `noBackupFilesDir` are accessible), AND
- * 3. a pairing window is open OR no `PAIRING_SECRET` is stored yet.
+ * Supports:
+ * - `setPairing`: stores Base64-encoded 32-byte `PAIRING_SECRET` when `callingUid` is `2000`
+ *   (shell) or `0` (root), the user is unlocked, and a pairing window is open or no secret is
+ *   stored yet.
+ * - `recordSession`: logs the viewer session timestamp when `callingUid` is `2000` or `0` and the
+ *   user is unlocked.
+ * - `checkAccess`: reports whether viewer access is currently allowed or revoked when `callingUid`
+ *   is `2000` or `0`.
  */
 class PairingCallHandler(
     private val secretStore: KeyStore,
@@ -70,21 +85,28 @@ class PairingCallHandler(
     private val auditLogger: PairingAuditLogger,
     private val redactor: SecretRedactor = SecretRedactor(),
     private val clock: () -> Long = System::currentTimeMillis,
-    private val onPairingStored: (viewerName: String?, pairedAtEpochMs: Long) -> Unit = { _, _ -> }
+    private val hooks: PairingHostHooks = PairingHostHooks()
 ) {
     fun handleCall(
         method: String?,
-        secretBase64: String?,
+        secretBase64: String? = null,
         callingUid: Int,
         viewerName: String? = null
     ): PairingDecision {
-        val failure = validateCallerAndMethod(method, callingUid)
-            ?: validateGateAndPresence(secretBase64, callingUid)
-        return failure ?: decodeAndPersistSecret(
-            secretBase64 = secretBase64.orEmpty(),
-            viewerName = sanitizeViewerName(viewerName),
-            callingUid = callingUid
-        )
+        val uidFailure = validateAuthorizedUid(callingUid)
+        return uidFailure ?: when (method) {
+            METHOD_SET_PAIRING -> handleSetPairing(secretBase64, viewerName, callingUid)
+
+            METHOD_RECORD_SESSION -> handleRecordSession(callingUid)
+
+            METHOD_CHECK_ACCESS -> handleCheckAccess(callingUid)
+
+            else -> reject(
+                PairingRejectReason.UNSUPPORTED_METHOD,
+                callingUid,
+                "Unsupported pairing method '${redactor.redact(method.orEmpty())}'."
+            )
+        }
     }
 
     fun logRejectedOperation(operation: String, callingUid: Int) {
@@ -95,30 +117,67 @@ class PairingCallHandler(
         )
     }
 
-    private fun validateCallerAndMethod(
-        method: String?,
+    private fun handleSetPairing(
+        secretBase64: String?,
+        viewerName: String?,
         callingUid: Int
-    ): PairingDecision.Rejected? = when {
-        callingUid != UID_SHELL && callingUid != UID_ROOT -> reject(
-            PairingRejectReason.UNAUTHORIZED_UID,
-            callingUid,
-            "Pairing secret is accepted only from shell (uid 2000) or root (uid 0); " +
-                "rejected uid=$callingUid."
+    ): PairingDecision {
+        val failure = validateUserUnlocked(
+            callingUid = callingUid,
+            lockedDetail = "Cannot store pairing secret before first device unlock."
+        ) ?: validateGateAndPresence(secretBase64, callingUid)
+        return failure ?: decodeAndPersistSecret(
+            secretBase64 = secretBase64.orEmpty(),
+            viewerName = sanitizeViewerName(viewerName),
+            callingUid = callingUid
         )
+    }
 
-        !userUnlockProbe.isUserUnlocked() -> reject(
-            PairingRejectReason.USER_LOCKED,
-            callingUid,
-            "Cannot store pairing secret before first device unlock."
+    private fun handleRecordSession(callingUid: Int): PairingDecision {
+        val lockFailure = validateUserUnlocked(
+            callingUid = callingUid,
+            lockedDetail = "Cannot record viewer session before first device unlock."
         )
+        return if (lockFailure != null) {
+            lockFailure
+        } else {
+            val nowMs = clock()
+            hooks.onSessionRecorded(nowMs)
+            auditLogger.info("Recorded viewer session timestamp from uid=$callingUid")
+            PairingDecision.SessionRecorded(nowMs)
+        }
+    }
 
-        method != METHOD_SET_PAIRING -> reject(
-            PairingRejectReason.UNSUPPORTED_METHOD,
-            callingUid,
-            "Unsupported pairing method '${redactor.redact(method.orEmpty())}'."
-        )
+    private fun handleCheckAccess(callingUid: Int): PairingDecision {
+        val revoked = hooks.isAccessRevoked()
+        val decision = if (revoked) {
+            PairingDecision.AccessChecked(allowed = false, reason = REASON_REVOKED)
+        } else {
+            PairingDecision.AccessChecked(allowed = true, reason = null)
+        }
+        auditLogger.info("Evaluated checkAccess for uid=$callingUid allowed=${decision.allowed}")
+        return decision
+    }
 
-        else -> null
+    private fun validateAuthorizedUid(callingUid: Int): PairingDecision.Rejected? =
+        if (callingUid != UID_SHELL && callingUid != UID_ROOT) {
+            reject(
+                PairingRejectReason.UNAUTHORIZED_UID,
+                callingUid,
+                "Pairing provider accepts only shell (uid 2000) or root (uid 0); " +
+                    "rejected uid=$callingUid."
+            )
+        } else {
+            null
+        }
+
+    private fun validateUserUnlocked(
+        callingUid: Int,
+        lockedDetail: String
+    ): PairingDecision.Rejected? = if (!userUnlockProbe.isUserUnlocked()) {
+        reject(PairingRejectReason.USER_LOCKED, callingUid, lockedDetail)
+    } else {
+        null
     }
 
     private fun validateGateAndPresence(
@@ -188,7 +247,7 @@ class PairingCallHandler(
             } else {
                 redactor.registerSecret(decoded)
                 secretStore.putSecret(HostSecretStore.PAIRING_SECRET_ALIAS, decoded)
-                onPairingStored(viewerName, clock())
+                hooks.onPairingStored(viewerName, clock())
                 pairingWindow.markPairingCompleted()
                 auditLogger.info("Accepted and stored pairing secret from uid=$callingUid")
                 PairingDecision.Accepted
@@ -222,12 +281,19 @@ class PairingCallHandler(
     companion object {
         const val AUTHORITY = "com.mastersoft.velocast.host.pairing"
         const val METHOD_SET_PAIRING = "setPairing"
+        const val METHOD_RECORD_SESSION = "recordSession"
+        const val METHOD_CHECK_ACCESS = "checkAccess"
         const val EXTRA_SECRET = "secret"
         const val EXTRA_VIEWER_NAME = "viewer_name"
         const val MAX_VIEWER_NAME_LENGTH = 64
         const val KEY_OK = "ok"
         const val KEY_STATUS = "status"
+        const val KEY_ALLOWED = "allowed"
+        const val KEY_REASON = "reason"
+        const val KEY_RECORDED_AT_MS = "recorded_at_ms"
         const val STATUS_STORED = "stored"
+        const val STATUS_RECORDED = "recorded"
+        const val REASON_REVOKED = "REVOKED"
         const val UID_ROOT = 0
         const val UID_SHELL = 2000
 
