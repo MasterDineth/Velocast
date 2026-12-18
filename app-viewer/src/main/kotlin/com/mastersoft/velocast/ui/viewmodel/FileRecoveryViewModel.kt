@@ -40,7 +40,8 @@ class FileRecoveryViewModel(
     notifier: RecoveryTransferNotifier = NoOpRecoveryTransferNotifier,
     thumbnailCacheDir: File? = null,
     private val keepAliveIntervalMs: Long = KEEP_ALIVE_INTERVAL_MS,
-    ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+    ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val disconnectSessionAction: suspend () -> Unit = {}
 ) : ViewModel() {
     internal sealed interface PendingDestinationAction {
         data object StartBatchCopy : PendingDestinationAction
@@ -337,6 +338,23 @@ class FileRecoveryViewModel(
 
             ErrorFixAction.OpenAddDevice ->
                 eventChannel.trySend(FileRecoveryEvent.NavigateToAddDevice(PairingOption.QR))
+
+            ErrorFixAction.RemoveDevice -> {
+                val targetDeviceId = mutableState.value.deviceId
+                keepAliveJob?.cancel()
+                opsRunner.cancelAll(clearCaches = true)
+                thumbCoordinator.clear()
+                transferCoordinator.clearSession()
+                knownExplorerEntries.clear()
+                viewModelScope.launch {
+                    runCatching { disconnectSessionAction() }
+                    if (targetDeviceId.isNotBlank()) {
+                        deviceStore.delete(targetDeviceId)
+                    }
+                    mutableState.update { it.copy(error = null) }
+                    eventChannel.send(FileRecoveryEvent.DeviceRemoved)
+                }
+            }
 
             ErrorFixAction.OpenRescueGuide ->
                 eventChannel.trySend(FileRecoveryEvent.NavigateToRescueGuide)

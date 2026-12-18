@@ -207,7 +207,12 @@ private fun ViewerNavGraph(
             onShowMessage = onShowMessage,
             onNotifyDiagnosticsCopied = onNotifyDiagnosticsCopied
         )
-        fileRecoveryDestination(navController, dependencies, onNotifyDiagnosticsCopied)
+        fileRecoveryDestination(
+            navController = navController,
+            dependencies = dependencies,
+            onShowMessage = onShowMessage,
+            onNotifyDiagnosticsCopied = onNotifyDiagnosticsCopied
+        )
         utilityDestinations(
             navController = navController,
             dependencies = dependencies,
@@ -364,6 +369,7 @@ private fun NavGraphBuilder.connectingAndViewerDestinations(
                 )
             }
         )
+        val deviceRemovedMessage = stringResource(R.string.device_removed_feedback)
         ConnectingScreen(
             viewModel = vm,
             onStreamingReady = { deviceId ->
@@ -377,7 +383,8 @@ private fun NavGraphBuilder.connectingAndViewerDestinations(
                 navController.navigate(AddDeviceRoute(option.name))
             },
             onNavigateToSettings = { navigateTopLevel(navController, TopLevelTab.Settings) },
-            onShowDiagnosticsCopied = onNotifyDiagnosticsCopied
+            onShowDiagnosticsCopied = onNotifyDiagnosticsCopied,
+            onDeviceRemoved = { onShowMessage(deviceRemovedMessage) }
         )
     }
     composable<ViewerRoute> { entry ->
@@ -409,11 +416,13 @@ private fun NavGraphBuilder.connectingAndViewerDestinations(
 private fun NavGraphBuilder.fileRecoveryDestination(
     navController: NavHostController,
     dependencies: ViewerAppDependencies,
+    onShowMessage: (String) -> Unit,
     onNotifyDiagnosticsCopied: () -> Unit
 ) {
     composable<FileRecoveryRoute> { entry ->
         val route = entry.toRoute<FileRecoveryRoute>()
         val cacheDir = LocalContext.current.cacheDir
+        val deviceRemovedMessage = stringResource(R.string.device_removed_feedback)
         val vm: FileRecoveryViewModel = viewModel(
             factory = singleFactory {
                 FileRecoveryViewModel(
@@ -425,7 +434,8 @@ private fun NavGraphBuilder.fileRecoveryDestination(
                         dependencies.diagnosticsGateway.recordEvent(cat, msg, lvl)
                     },
                     notifier = dependencies.recoveryTransferNotifier,
-                    thumbnailCacheDir = File(cacheDir, SESSION_THUMB_CACHE_DIR)
+                    thumbnailCacheDir = File(cacheDir, SESSION_THUMB_CACHE_DIR),
+                    disconnectSessionAction = { dependencies.sessionGateway.disconnect() }
                 )
             }
         )
@@ -435,7 +445,9 @@ private fun NavGraphBuilder.fileRecoveryDestination(
             onNavigateToAddDevice = { option ->
                 navController.navigate(AddDeviceRoute(option.name))
             },
-            onShowDiagnosticsCopied = onNotifyDiagnosticsCopied
+            onShowDiagnosticsCopied = onNotifyDiagnosticsCopied,
+            onReturnToDevices = { returnToDevices(navController) },
+            onDeviceRemoved = { onShowMessage(deviceRemovedMessage) }
         )
     }
 }

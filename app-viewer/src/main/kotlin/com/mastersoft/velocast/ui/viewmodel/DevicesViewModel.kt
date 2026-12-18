@@ -154,6 +154,17 @@ class DevicesViewModel(
             ErrorFixAction.OpenAddDevice ->
                 eventChannel.trySend(DevicesEvent.NavigateToAddDevice)
 
+            ErrorFixAction.RemoveDevice -> {
+                val active = sessionGateway.coordinatorState.value as? CoordinatorState.Active
+                val activeDeviceId = active?.device?.id
+                viewModelScope.launch {
+                    sessionGateway.disconnect()
+                    if (activeDeviceId != null) {
+                        deviceStore.delete(activeDeviceId)
+                    }
+                }
+            }
+
             ErrorFixAction.CopyDiagnostics -> onCopyDiagnostics()
 
             ErrorFixAction.Retry -> sessionGateway.retryNow()

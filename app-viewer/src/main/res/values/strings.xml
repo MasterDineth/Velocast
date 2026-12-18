@@ -668,6 +668,14 @@
     <string name="error_cause_not_paired">This device is not paired yet.</string>
     <!-- Primary fix label for NOT_PAIRED. -->
     <string name="error_fix_not_paired">Pair device</string>
+    <!-- Error catalogue message when the host app explicitly revoked viewer access. -->
+    <string name="error_cause_access_revoked">Access was revoked on the host device.</string>
+    <!-- Primary fix label when host access was revoked. -->
+    <string name="error_fix_repair_device">Re-pair device</string>
+    <!-- Companion action label to remove a revoked device from the viewer. -->
+    <string name="error_fix_remove_device">Remove device</string>
+    <!-- Brief snackbar confirmation shown after removing a revoked device. -->
+    <string name="device_removed_feedback">Device removed.</string>
     <!-- Error catalogue message for SERVER_START_FAILED. -->
     <string name="error_cause_server_start_failed">Could not start the mirror service.</string>
     <!-- Primary fix label for SERVER_START_FAILED. -->

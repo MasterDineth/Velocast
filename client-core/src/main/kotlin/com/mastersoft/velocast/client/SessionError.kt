@@ -52,6 +52,13 @@ sealed class SessionError(val code: ErrorCode, val causeKey: String, val detail:
         override fun toString(): String = "NotPaired(detail=$detail)"
     }
 
+    class AccessRevoked(detail: String? = null) :
+        SessionError(ErrorCode.NOT_PAIRED, "error_access_revoked", detail) {
+        override fun equals(other: Any?): Boolean = other is AccessRevoked && detail == other.detail
+        override fun hashCode(): Int = 31 * causeKey.hashCode() + (detail?.hashCode() ?: 0)
+        override fun toString(): String = "AccessRevoked(detail=$detail)"
+    }
+
     class ServerStartFailed(detail: String? = null) :
         SessionError(ErrorCode.SERVER_START_FAILED, "error_server_start_failed", detail) {
         override fun equals(other: Any?): Boolean =

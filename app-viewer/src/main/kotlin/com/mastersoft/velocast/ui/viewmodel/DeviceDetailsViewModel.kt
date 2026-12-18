@@ -169,6 +169,12 @@ class DeviceDetailsViewModel(
             ErrorFixAction.OpenAddDevice ->
                 eventChannel.trySend(DeviceDetailsEvent.NavigateBackToDevices)
 
+            ErrorFixAction.RemoveDevice -> viewModelScope.launch {
+                sessionGateway.disconnect()
+                deviceStore.delete(deviceId)
+                eventChannel.send(DeviceDetailsEvent.NavigateBackToDevices)
+            }
+
             ErrorFixAction.GiveUp -> viewModelScope.launch { sessionGateway.disconnect() }
         }
     }

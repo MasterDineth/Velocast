@@ -137,7 +137,7 @@ sealed interface MirrorViewerEvent {
  */
 class MirrorViewerViewModel(
     private val deviceId: String,
-    deviceStore: DeviceStore,
+    private val deviceStore: DeviceStore,
     private val mirrorGateway: ViewerMirrorGateway,
     private val copyDiagnosticsAction: () -> Unit = {},
     private val nowMs: () -> Long = System::currentTimeMillis
@@ -355,6 +355,8 @@ class MirrorViewerViewModel(
             ErrorFixAction.OpenAddDevice ->
                 eventChannel.trySend(MirrorViewerEvent.NavigateToAddDevice(PairingOption.QR))
 
+            ErrorFixAction.RemoveDevice -> disconnectSession(deleteDevice = true)
+
             ErrorFixAction.OpenUnlockHelper ->
                 eventChannel.trySend(MirrorViewerEvent.NavigateToSettings)
 
@@ -397,7 +399,7 @@ class MirrorViewerViewModel(
         }
     }
 
-    private fun disconnectSession() {
+    private fun disconnectSession(deleteDevice: Boolean = false) {
         stateMapper.cancelCountdown()
         viewModelScope.launch {
             try {
@@ -407,6 +409,12 @@ class MirrorViewerViewModel(
             } catch (_: Exception) {
                 // Best-effort teardown; always navigate back to Devices.
             } finally {
+                if (deleteDevice) {
+                    deviceStore.delete(deviceId)
+                    eventChannel.trySend(
+                        MirrorViewerEvent.ShowMessage(R.string.device_removed_feedback)
+                    )
+                }
                 eventChannel.send(MirrorViewerEvent.ReturnToDevices)
             }
         }

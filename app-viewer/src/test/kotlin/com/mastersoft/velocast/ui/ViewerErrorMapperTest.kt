@@ -72,6 +72,36 @@ class ViewerErrorMapperTest {
         assertNotNull(details)
         assertFalse(details!!.contains(secretHex))
     }
+
+    @Test
+    fun mapsAccessRevokedWithRepairAndRemoveDeviceOnlyForExplicitRevocation() {
+        val fromSession = ViewerErrorMapper.map(SessionError.AccessRevoked("revoked on host"))
+        assertEquals(R.string.error_cause_access_revoked, fromSession.causeMessageRes)
+        assertEquals(R.string.error_fix_repair_device, fromSession.fixLabelRes)
+        assertEquals(ErrorFixAction.OpenAddDevice, fromSession.fixAction)
+        assertEquals(R.string.error_fix_remove_device, fromSession.companionLabelRes)
+        assertEquals(ErrorFixAction.RemoveDevice, fromSession.companionAction)
+        assertTrue(fromSession.details?.contains("NOT_PAIRED") == true)
+
+        val fromAdb = ViewerErrorMapper.map(AdbFailure.AccessRevoked("revoked on host"))
+        assertEquals(fromSession, fromAdb)
+
+        val notPaired = ViewerErrorMapper.map(SessionError.NotPaired())
+        assertEquals(R.string.error_cause_not_paired, notPaired.causeMessageRes)
+        assertEquals(R.string.error_fix_not_paired, notPaired.fixLabelRes)
+        assertEquals(ErrorFixAction.OpenAddDevice, notPaired.fixAction)
+        assertEquals(null, notPaired.companionAction)
+        assertEquals(null, notPaired.secondaryAction)
+
+        val notPairedAdb = ViewerErrorMapper.map(AdbFailure.NotPaired("never paired"))
+        assertEquals(R.string.error_cause_not_paired, notPairedAdb.causeMessageRes)
+        assertEquals(null, notPairedAdb.companionAction)
+
+        val debuggingOff = ViewerErrorMapper.map(SessionError.DebuggingOff())
+        assertFalse(debuggingOff.fixAction == ErrorFixAction.RemoveDevice)
+        assertFalse(debuggingOff.companionAction == ErrorFixAction.RemoveDevice)
+        assertFalse(debuggingOff.secondaryAction == ErrorFixAction.RemoveDevice)
+    }
 }
 
 private fun expectedErrorMappings(): List<Pair<SessionError, Triple<Int, Int, ErrorFixAction>>> =

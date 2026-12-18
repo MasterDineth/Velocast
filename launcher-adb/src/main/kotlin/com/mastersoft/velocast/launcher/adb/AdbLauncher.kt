@@ -191,7 +191,11 @@ class AdbLauncher(
             }
 
             onPhase(LaunchPhase.STARTING_SERVER)
-            HostPairingBridge.verifyAccessOrThrow(adbClient, onDiagnostics)
+            try {
+                HostPairingBridge.verifyAccessOrThrow(adbClient, onDiagnostics)
+            } catch (e: AdbClientException) {
+                throw SessionErrorException(e.failure.toSessionError(), e)
+            }
             RemoteServerJarSync.ensureSynced(
                 adbClient = adbClient,
                 jarSource = jarSource,
@@ -363,7 +367,7 @@ internal data class ChannelSelection(
     val connectHost: String
 )
 
-internal object HostPairingBridge {
+object HostPairingBridge {
     const val PAIRING_URI = "content://com.mastersoft.velocast.host.pairing"
     const val METHOD_CHECK_ACCESS = "checkAccess"
     const val METHOD_RECORD_SESSION = "recordSession"
@@ -377,7 +381,10 @@ internal object HostPairingBridge {
     private val REASON_REVOKED_REGEX =
         Regex("\\breason\\s*=\\s*REVOKED\\b", RegexOption.IGNORE_CASE)
 
-    suspend fun verifyAccessOrThrow(adbClient: AdbClient, onDiagnostics: (String, String) -> Unit) {
+    suspend fun verifyAccessOrThrow(
+        adbClient: AdbClient,
+        onDiagnostics: (String, String) -> Unit = { _, _ -> }
+    ) {
         val result = try {
             adbClient.shell(CHECK_ACCESS_COMMAND)
         } catch (_: AdbClientException) {
@@ -387,7 +394,7 @@ internal object HostPairingBridge {
         }
         if (result != null && isExplicitlyRevoked(result)) {
             onDiagnostics(CATEGORY_HOST_ACCESS, "Host rejected connection: access revoked")
-            throw SessionErrorException(AdbFailure.NotPaired(REVOKED_DETAIL).toSessionError())
+            throw AdbClientException(AdbFailure.AccessRevoked(REVOKED_DETAIL))
         }
     }
 

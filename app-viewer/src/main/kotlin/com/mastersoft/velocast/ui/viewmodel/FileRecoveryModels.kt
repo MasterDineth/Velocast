@@ -268,6 +268,7 @@ sealed interface FileRecoveryEvent {
     data object NavigateToRescueGuide : FileRecoveryEvent
     data class NavigateToAddDevice(val option: PairingOption) : FileRecoveryEvent
     data object ShowDiagnosticsCopied : FileRecoveryEvent
+    data object DeviceRemoved : FileRecoveryEvent
 }
 
 internal fun formatByteSize(bytes: Long): String {

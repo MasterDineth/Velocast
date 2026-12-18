@@ -44,6 +44,7 @@ data class ConnectingUiState(
 sealed interface ConnectingEvent {
     data class NavigateToViewer(val deviceId: String) : ConnectingEvent
     data object ReturnToDevices : ConnectingEvent
+    data object DeviceRemoved : ConnectingEvent
     data object NavigateToRescueGuide : ConnectingEvent
     data class NavigateToAddDevice(val option: PairingOption) : ConnectingEvent
     data object NavigateToSettings : ConnectingEvent
@@ -112,6 +113,8 @@ class ConnectingViewModel(
                 eventChannel.trySend(ConnectingEvent.NavigateToAddDevice(PairingOption.QR))
             }
 
+            ErrorFixAction.RemoveDevice -> removeRevokedDevice()
+
             ErrorFixAction.OpenUnlockHelper -> {
                 timeoutJob?.cancel()
                 eventChannel.trySend(ConnectingEvent.NavigateToSettings)
@@ -132,6 +135,15 @@ class ConnectingViewModel(
     fun onCopyDiagnostics() {
         sessionGateway.copyDiagnostics()
         eventChannel.trySend(ConnectingEvent.ShowDiagnosticsCopied)
+    }
+
+    private fun removeRevokedDevice() {
+        timeoutJob?.cancel()
+        viewModelScope.launch {
+            sessionGateway.disconnect()
+            deviceStore.delete(deviceId)
+            eventChannel.send(ConnectingEvent.DeviceRemoved)
+        }
     }
 
     private fun retryConnection() {
@@ -258,7 +270,7 @@ class ConnectingViewModel(
         val method = deviceStore.get(deviceId)?.method ?: device?.method
         return when (sessionState) {
             is SessionState.Handshaking ->
-                SessionError.AuthExpired("Timed out authenticating with the old phone")
+                SessionError.AuthExpired("Timed out authenticating with the host device")
 
             is SessionState.StartingServer ->
                 SessionError.ServerStartFailed("Timed out starting the mirror service")
@@ -266,7 +278,7 @@ class ConnectingViewModel(
             else -> if (method == LaunchMethod.ADB_USB) {
                 SessionError.DebuggingOff("Timed out waiting for USB debugging")
             } else {
-                SessionError.DifferentNetwork("Timed out reaching the old phone on Wi-Fi")
+                SessionError.DifferentNetwork("Timed out reaching the host device on Wi-Fi")
             }
         }
     }

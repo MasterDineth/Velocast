@@ -17,6 +17,7 @@ import com.mastersoft.velocast.launcher.adb.AdbFailure
 import com.mastersoft.velocast.launcher.adb.AdbSyncEntry
 import com.mastersoft.velocast.launcher.adb.AdbSyncPullResult
 import com.mastersoft.velocast.launcher.adb.AdbTransportKind
+import com.mastersoft.velocast.launcher.adb.HostPairingBridge
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
@@ -238,10 +239,11 @@ class AdbFileRecoveryGateway(
     override suspend fun fetchThumbnail(deviceId: String, item: RecoverableFileItem): ByteArray? =
         withContext(ioDispatcher) {
             val client = AdbDeviceConnector.ensureConnected(
-                connectMutex,
-                deviceStore,
-                adbClientProvider,
-                deviceId
+                mutex = connectMutex,
+                deviceStore = deviceStore,
+                adbClientProvider = adbClientProvider,
+                deviceId = deviceId,
+                verifyAccessIfAlreadyConnected = false
             )
             RecoveryThumbnailCodec.fetchPreviewBytes(
                 cacheDir = context.cacheDir,
@@ -528,14 +530,22 @@ private object AdbDeviceConnector {
         mutex: Mutex,
         deviceStore: DeviceStore,
         adbClientProvider: () -> AdbClient,
-        deviceId: String
-    ): AdbClient = ensureConnectedWithInfo(mutex, deviceStore, adbClientProvider, deviceId).first
+        deviceId: String,
+        verifyAccessIfAlreadyConnected: Boolean = true
+    ): AdbClient = ensureConnectedWithInfo(
+        mutex = mutex,
+        deviceStore = deviceStore,
+        adbClientProvider = adbClientProvider,
+        deviceId = deviceId,
+        verifyAccessIfAlreadyConnected = verifyAccessIfAlreadyConnected
+    ).first
 
     suspend fun ensureConnectedWithInfo(
         mutex: Mutex,
         deviceStore: DeviceStore,
         adbClientProvider: () -> AdbClient,
-        deviceId: String
+        deviceId: String,
+        verifyAccessIfAlreadyConnected: Boolean = true
     ): Pair<AdbClient, Boolean> = mutex.withLock {
         val device = deviceStore.get(deviceId)
             ?: throw AdbClientException(AdbFailure.NotPaired("Saved device not found"))
@@ -543,7 +553,9 @@ private object AdbDeviceConnector {
         val current = client.connectedDevice
         val alreadyMatches = current != null && matchesDevice(current, device)
         if (!alreadyMatches) {
-            connectForDevice(client, device)
+            connectForDevice(client, device, deviceStore)
+        } else if (verifyAccessIfAlreadyConnected) {
+            verifyHostAccessOrDisconnect(client)
         }
         client to (alreadyMatches && current.transportKind == AdbTransportKind.WIFI)
     }
@@ -558,18 +570,28 @@ private object AdbDeviceConnector {
             ?: throw AdbClientException(AdbFailure.NotPaired("Saved device not found"))
         val client = adbClientProvider()
         runCatching { client.disconnect() }
-        connectForDevice(client, device)
+        connectForDevice(client, device, deviceStore)
         client
     }
 
-    fun matchesDevice(connected: AdbConnectedDevice, device: Device): Boolean = matchesDevice(
-        transportKind = connected.transportKind,
-        connectedHost = connected.host,
-        connectedUsbSerial = connected.usbSerialNumber,
-        device = device
-    )
+    fun matchesDevice(connected: AdbConnectedDevice, device: Device): Boolean = when {
+        connected.transportKind == AdbTransportKind.USB && device.method == LaunchMethod.ADB_USB ->
+            device.lastAddress.isNullOrBlank() || device.lastAddress == connected.usbSerialNumber
 
-    private suspend fun connectForDevice(client: AdbClient, device: Device) {
+        connected.transportKind == AdbTransportKind.WIFI &&
+            device.method == LaunchMethod.ADB_WIFI -> {
+            val (host, _) = parseHostPort(device.lastAddress)
+            host != null && host == connected.host
+        }
+
+        else -> false
+    }
+
+    private suspend fun connectForDevice(
+        client: AdbClient,
+        device: Device,
+        deviceStore: DeviceStore
+    ) {
         val (host, port) = parseHostPort(device.lastAddress)
         when (device.method) {
             LaunchMethod.ADB_USB -> client.usb.connect(serialOrDeviceName = device.lastAddress)
@@ -577,7 +599,8 @@ private object AdbDeviceConnector {
             LaunchMethod.ADB_WIFI -> {
                 if (host != null) client.recordKnownPairedHost(host)
                 try {
-                    client.connect(host = host, port = port)
+                    val connected = connectWifiWithMdnsFallback(client, host, port)
+                    persistDiscoveredWifiAddress(deviceStore, device, connected)
                 } catch (wifiFailure: AdbClientException) {
                     if (client.usb.attachedDevices().isNotEmpty()) {
                         client.usb.connect()
@@ -592,27 +615,55 @@ private object AdbDeviceConnector {
                     client.usb.connect()
                 } else {
                     if (host != null) client.recordKnownPairedHost(host)
-                    client.connect(host = host, port = port)
+                    val connected = connectWifiWithMdnsFallback(client, host, port)
+                    persistDiscoveredWifiAddress(deviceStore, device, connected)
                 }
+            }
+        }
+        verifyHostAccessOrDisconnect(client)
+    }
+
+    private suspend fun connectWifiWithMdnsFallback(
+        client: AdbClient,
+        host: String?,
+        port: Int?
+    ): AdbConnectedDevice = try {
+        client.connect(host = host, port = port)
+    } catch (directError: AdbClientException) {
+        val retryable = directError.failure is AdbFailure.DebuggingOff ||
+            directError.failure is AdbFailure.TransportError
+        if (port == null || !retryable) throw directError
+        try {
+            client.connect(host = host, port = null)
+        } catch (sameHostError: AdbClientException) {
+            val sameHostRetryable = sameHostError.failure is AdbFailure.DebuggingOff ||
+                sameHostError.failure is AdbFailure.TransportError
+            if (host == null || !sameHostRetryable) throw sameHostError
+            client.connect(host = null, port = null)
+        }
+    }
+
+    private fun persistDiscoveredWifiAddress(
+        deviceStore: DeviceStore,
+        device: Device,
+        connected: AdbConnectedDevice
+    ) {
+        if (connected.transportKind == AdbTransportKind.WIFI && connected.port > 0) {
+            val discoveredAddress = "${connected.host}:${connected.port}"
+            if (discoveredAddress != device.lastAddress) {
+                val latest = deviceStore.get(device.id) ?: device
+                deviceStore.upsert(latest.copy(lastAddress = discoveredAddress))
             }
         }
     }
 
-    private fun matchesDevice(
-        transportKind: AdbTransportKind,
-        connectedHost: String,
-        connectedUsbSerial: String?,
-        device: Device
-    ): Boolean = when {
-        transportKind == AdbTransportKind.USB && device.method == LaunchMethod.ADB_USB ->
-            device.lastAddress.isNullOrBlank() || device.lastAddress == connectedUsbSerial
-
-        transportKind == AdbTransportKind.WIFI && device.method == LaunchMethod.ADB_WIFI -> {
-            val (host, _) = parseHostPort(device.lastAddress)
-            host != null && host == connectedHost
+    private suspend fun verifyHostAccessOrDisconnect(client: AdbClient) {
+        try {
+            HostPairingBridge.verifyAccessOrThrow(client)
+        } catch (e: AdbClientException) {
+            runCatching { client.disconnect() }
+            throw e
         }
-
-        else -> false
     }
 
     private fun parseHostPort(address: String?): Pair<String?, Int?> {

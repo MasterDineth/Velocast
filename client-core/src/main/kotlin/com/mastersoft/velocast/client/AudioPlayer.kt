@@ -13,7 +13,9 @@ import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -312,7 +314,8 @@ class AudioPlayer(
     val jitterBuffer: AudioJitterBuffer = AudioJitterBuffer(),
     private val decoderFactory: () -> OpusDecoderBackend = { AsyncMediaCodecOpusDecoder() },
     private val trackSinkFactory: () -> AudioTrackSink = { AndroidLowLatencyAudioTrackSink() },
-    private val onStateChanged: (AudioPlaybackStatus, Boolean) -> Unit = { _, _ -> }
+    private val onStateChanged: (AudioPlaybackStatus, Boolean) -> Unit = { _, _ -> },
+    private val consumerDispatcher: CoroutineDispatcher = Dispatchers.Default
 ) : Closeable {
     private val lock = Any()
     private val closed = AtomicBoolean(false)
@@ -328,7 +331,7 @@ class AudioPlayer(
     val status: StateFlow<AudioPlaybackStatus> = mutableStatus.asStateFlow()
 
     init {
-        consumerJob = scope.launch {
+        consumerJob = scope.launch(consumerDispatcher) {
             while (true) {
                 val frame = jitterBuffer.receiveNext() ?: break
                 try {

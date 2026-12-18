@@ -523,6 +523,7 @@ class AdbLauncherTest {
             launcher.start()
             fail("Expected SessionErrorException(NOT_PAIRED) when host access is revoked")
         } catch (e: SessionErrorException) {
+            assertTrue(e.error is SessionError.AccessRevoked)
             assertEquals(ErrorCode.NOT_PAIRED, e.error.code)
             assertEquals(HostPairingBridge.REVOKED_DETAIL, e.error.detail)
             assertEquals(0, fakeAdb.pushCount.get())
