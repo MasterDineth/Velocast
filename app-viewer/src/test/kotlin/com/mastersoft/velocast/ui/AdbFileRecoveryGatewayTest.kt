@@ -30,6 +30,8 @@ import com.mastersoft.velocast.launcher.adb.AdbSyncPullResult
 import com.mastersoft.velocast.launcher.adb.AdbSyncVerificationStatus
 import com.mastersoft.velocast.launcher.adb.AdbTransportKind
 import com.mastersoft.velocast.launcher.adb.DiscoveredAdbService
+import com.mastersoft.velocast.launcher.adb.HostPairingBridge
+import com.mastersoft.velocast.protocol.ErrorCode
 import com.mastersoft.velocast.ui.viewmodel.AdbFileRecoveryGateway
 import com.mastersoft.velocast.ui.viewmodel.RecoverableFileItem
 import com.mastersoft.velocast.ui.viewmodel.RecoverableMediaKind
@@ -46,6 +48,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -152,6 +155,118 @@ class AdbFileRecoveryGatewayTest {
         assertEquals(listOf("true"), fakeClient.shellCommands)
     }
 
+    @Test
+    fun `blocks file recovery with AccessRevoked and disconnects when host reports REVOKED`() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val store = InMemoryDeviceStore().apply { upsert(wifiDevice()) }
+            val fakeSync = StaleSocketFakeSyncClient(validPngBytes())
+            val fakeClient = StaleSocketFakeAdbClient(fakeSync).apply {
+                shellHandler = { cmd ->
+                    if (cmd == HostPairingBridge.CHECK_ACCESS_COMMAND) {
+                        AdbShellResult(
+                            exitCode = 0,
+                            stdout = "Result: Bundle[{allowed=false, ok=true, reason=REVOKED}]\n"
+                        )
+                    } else {
+                        AdbShellResult(exitCode = 0, stdout = "")
+                    }
+                }
+            }
+            val gateway = AdbFileRecoveryGateway(
+                context = context,
+                deviceStore = store,
+                prefs = MirrorPreferences(context),
+                adbClientProvider = { fakeClient },
+                ioDispatcher = dispatcher
+            )
+
+            try {
+                gateway.scanMediaFolders("dev-wifi")
+                fail("Expected AdbClientException(AccessRevoked)")
+            } catch (e: AdbClientException) {
+                assertTrue(e.failure is AdbFailure.AccessRevoked)
+                assertEquals(ErrorCode.NOT_PAIRED, e.failure.errorCode)
+                assertEquals(HostPairingBridge.REVOKED_DETAIL, e.failure.detail)
+                assertEquals(1, fakeClient.disconnectCount)
+                assertEquals(0, fakeSync.listRecursiveCalls)
+            }
+        }
+
+    @Test
+    fun `stale wifi port falls back to mDNS discovery and updates saved lastAddress`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val store = InMemoryDeviceStore().apply { upsert(wifiDevice()) }
+        val fakeSync = StaleSocketFakeSyncClient(validPngBytes())
+        val fakeClient = StaleSocketFakeAdbClient(fakeSync).apply {
+            connectHandler = { host, port ->
+                if (port != null) {
+                    throw AdbClientException(AdbFailure.DebuggingOff("stale port $port"))
+                }
+                AdbConnectedDevice(
+                    host = host ?: "192.168.1.50",
+                    port = 41999,
+                    banner = "device::",
+                    transportKind = AdbTransportKind.WIFI
+                )
+            }
+        }
+        val gateway = AdbFileRecoveryGateway(
+            context = context,
+            deviceStore = store,
+            prefs = MirrorPreferences(context),
+            adbClientProvider = { fakeClient },
+            ioDispatcher = dispatcher
+        )
+
+        val folders = gateway.scanMediaFolders("dev-wifi")
+        assertEquals(1, folders.size)
+        assertEquals(
+            listOf("192.168.1.50" to 37123, "192.168.1.50" to null),
+            fakeClient.connectCalls
+        )
+        assertEquals("192.168.1.50:41999", store.get("dev-wifi")?.lastAddress)
+    }
+
+    @Test
+    fun `stale wifi host falls back to network-wide mDNS discovery and updates host and port`() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val store = InMemoryDeviceStore().apply { upsert(wifiDevice()) }
+            val fakeSync = StaleSocketFakeSyncClient(validPngBytes())
+            val fakeClient = StaleSocketFakeAdbClient(fakeSync).apply {
+                connectHandler = { host, port ->
+                    if (port != null || host != null) {
+                        throw AdbClientException(AdbFailure.TransportError("host IP changed"))
+                    }
+                    AdbConnectedDevice(
+                        host = "192.168.1.88",
+                        port = 42111,
+                        banner = "device::",
+                        transportKind = AdbTransportKind.WIFI
+                    )
+                }
+            }
+            val gateway = AdbFileRecoveryGateway(
+                context = context,
+                deviceStore = store,
+                prefs = MirrorPreferences(context),
+                adbClientProvider = { fakeClient },
+                ioDispatcher = dispatcher
+            )
+
+            val entries = gateway.listDirectory("dev-wifi", "/sdcard")
+            assertEquals(1, entries.size)
+            assertEquals(
+                listOf("192.168.1.50" to 37123, "192.168.1.50" to null, null to null),
+                fakeClient.connectCalls
+            )
+            assertEquals("192.168.1.88:42111", store.get("dev-wifi")?.lastAddress)
+        }
+
     private fun wifiDevice(): Device = Device(
         id = "dev-wifi",
         displayName = "Old Pixel",
@@ -178,6 +293,7 @@ private class StaleSocketFakeSyncClient(private val samplePng: ByteArray) : AdbS
     var failNextListRecursive: Throwable? = null
     var failNextMeasure: Throwable? = null
     var failNextPull: Throwable? = null
+    var listRecursiveCalls: Int = 0
 
     private val regEntry = AdbSyncEntry(
         name = "IMG_1.png",
@@ -203,6 +319,7 @@ private class StaleSocketFakeSyncClient(private val samplePng: ByteArray) : AdbS
         maxEntries: Int,
         skipHiddenDirs: Boolean
     ): List<AdbSyncEntry> {
+        listRecursiveCalls += 1
         failNextListRecursive?.let { err ->
             failNextListRecursive = null
             throw err
@@ -272,7 +389,10 @@ private class StaleSocketFakeAdbClient(override val sync: AdbSyncClient) : AdbCl
 
     var connectCount: Int = 0
     var disconnectCount: Int = 0
+    val connectCalls = ArrayList<Pair<String?, Int?>>()
     val shellCommands = ArrayList<String>()
+    var connectHandler: ((String?, Int?) -> AdbConnectedDevice)? = null
+    var shellHandler: ((String) -> AdbShellResult)? = null
 
     override fun ensureKeyIdentity(alias: String): AdbKeyIdentity =
         throw UnsupportedOperationException()
@@ -294,7 +414,8 @@ private class StaleSocketFakeAdbClient(override val sync: AdbSyncClient) : AdbCl
 
     override suspend fun connect(host: String?, port: Int?, keyAlias: String): AdbConnectedDevice {
         connectCount += 1
-        val connected = AdbConnectedDevice(
+        connectCalls += host to port
+        val connected = connectHandler?.invoke(host, port) ?: AdbConnectedDevice(
             host = host ?: "192.168.1.50",
             port = port ?: 37123,
             banner = "device::",
@@ -306,7 +427,7 @@ private class StaleSocketFakeAdbClient(override val sync: AdbSyncClient) : AdbCl
 
     override suspend fun shell(command: String): AdbShellResult {
         shellCommands += command
-        return AdbShellResult(exitCode = 0, stdout = "")
+        return shellHandler?.invoke(command) ?: AdbShellResult(exitCode = 0, stdout = "")
     }
 
     override suspend fun push(file: File, remotePath: String, mode: Int) = Unit

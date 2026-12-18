@@ -195,7 +195,7 @@ private object ChecklistItemFactory {
             titleRes = R.string.checklist_wifi_connected_title,
             reasonRes = R.string.checklist_wifi_connected_reason,
             guideTarget = GuideTarget.WIFI_SETTINGS,
-            needsUserReason = "Connect this old phone to Wi-Fi in Settings.",
+            needsUserReason = "Connect this device to Wi-Fi in Settings.",
             reader = { settingsReader.readWifiState().isConnected }
         )
     )
@@ -383,7 +383,7 @@ private object ChecklistItemFactory {
             } else {
                 FixResult.NeedsUserAction(
                     guideIntent = null,
-                    reason = "Plug the old phone into a charger for long standby."
+                    reason = "Plug this device into a charger for long standby."
                 )
             }
         }

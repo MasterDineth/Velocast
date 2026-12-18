@@ -3,7 +3,12 @@ package com.mastersoft.velocast.client
 import com.mastersoft.velocast.protocol.AudioConfig
 import com.mastersoft.velocast.protocol.FrameFlags
 import com.mastersoft.velocast.protocol.MessageType
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -83,12 +88,14 @@ class AudioJitterBufferAndPlayerTest {
         val fakeSink = FakeAudioTrackSink()
         val fakeDecoder = FakeOpusDecoder()
         val clock = FakeAudioClock(nowUs = 1_000_000L)
-        val playerScope = TestScope(StandardTestDispatcher(testScheduler))
+        val testDispatcher = StandardTestDispatcher(testScheduler)
+        val playerScope = TestScope(testDispatcher)
         val player = AudioPlayer(
             scope = playerScope,
             jitterBuffer = AudioJitterBuffer(clock = clock),
             decoderFactory = { fakeDecoder },
-            trackSinkFactory = { fakeSink }
+            trackSinkFactory = { fakeSink },
+            consumerDispatcher = testDispatcher
         )
 
         player.onSessionNegotiated(audioEnabled = true)
@@ -116,6 +123,44 @@ class AudioJitterBufferAndPlayerTest {
         fakeDecoder.triggerError("codec failure")
         assertEquals(AudioPlaybackStatus.Unavailable, player.status.value)
         player.close()
+    }
+
+    @Test
+    fun audioPlayerConsumesPacketsOnDedicatedConsumerDispatcher() = runTest {
+        val executor = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "audio-consumer-test-thread")
+        }
+        val dedicatedDispatcher = executor.asCoroutineDispatcher()
+        val consumedThread = AtomicReference<String?>()
+        val packetConsumed = CountDownLatch(1)
+        val fakeSink = FakeAudioTrackSink()
+        val fakeDecoder = FakeOpusDecoder(
+            onFeed = {
+                consumedThread.set(Thread.currentThread().name)
+                packetConsumed.countDown()
+            }
+        )
+        val clock = FakeAudioClock(nowUs = 1_000_000L)
+        val playerScope = TestScope(StandardTestDispatcher(testScheduler))
+        val player = AudioPlayer(
+            scope = playerScope,
+            jitterBuffer = AudioJitterBuffer(clock = clock),
+            decoderFactory = { fakeDecoder },
+            trackSinkFactory = { fakeSink },
+            consumerDispatcher = dedicatedDispatcher
+        )
+        try {
+            player.onAudioConfig(AudioConfig(48_000, 2, AudioConfig.buildOpusHead()))
+            player.onAudioFrame(audioFrame(seq = 1, ptsUs = 20_000L, receivedAtUs = clock.nowUs))
+            assertTrue(packetConsumed.await(2, TimeUnit.SECONDS))
+            assertTrue(
+                "Expected dedicated consumer thread, got ${consumedThread.get()}",
+                consumedThread.get()?.startsWith("audio-consumer-test-thread") == true
+            )
+        } finally {
+            player.close()
+            dedicatedDispatcher.close()
+        }
     }
 
     private fun audioFrame(
@@ -163,7 +208,7 @@ class AudioJitterBufferAndPlayerTest {
         override fun close() = Unit
     }
 
-    private class FakeOpusDecoder : OpusDecoderBackend {
+    private class FakeOpusDecoder(private val onFeed: () -> Unit = {}) : OpusDecoderBackend {
         var fedPackets = 0
         private var onPcmCallback: ((ByteArray, Int) -> Unit)? = null
         private var onErrorCallback: ((String) -> Unit)? = null
@@ -179,6 +224,7 @@ class AudioJitterBufferAndPlayerTest {
 
         override fun feedPacket(data: ByteArray, length: Int, ptsUs: Long) {
             fedPackets++
+            onFeed()
             onPcmCallback?.invoke(ByteArray(3840), 3840)
         }
 

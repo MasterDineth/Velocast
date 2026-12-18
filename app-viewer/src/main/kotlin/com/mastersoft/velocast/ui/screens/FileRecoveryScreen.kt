@@ -67,7 +67,9 @@ fun FileRecoveryScreen(
     onNavigateToRescueGuide: () -> Unit,
     onNavigateToAddDevice: (PairingOption) -> Unit,
     onShowDiagnosticsCopied: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onReturnToDevices: () -> Unit = {},
+    onDeviceRemoved: () -> Unit = {}
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -96,9 +98,17 @@ fun FileRecoveryScreen(
         viewModel.events.collect { event ->
             when (event) {
                 FileRecoveryEvent.LaunchOpenDocumentTree -> folderPickerLauncher.launch(null)
+
                 FileRecoveryEvent.NavigateToRescueGuide -> onNavigateToRescueGuide()
+
                 is FileRecoveryEvent.NavigateToAddDevice -> onNavigateToAddDevice(event.option)
+
                 FileRecoveryEvent.ShowDiagnosticsCopied -> onShowDiagnosticsCopied()
+
+                FileRecoveryEvent.DeviceRemoved -> {
+                    onDeviceRemoved()
+                    onReturnToDevices()
+                }
             }
         }
     }

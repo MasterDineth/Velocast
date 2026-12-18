@@ -58,6 +58,13 @@ sealed class AdbFailure(val errorCode: ErrorCode, val causeKey: String, detail: 
         override fun toString(): String = "NotPaired(detail=$detail)"
     }
 
+    class AccessRevoked(detail: String? = null) :
+        AdbFailure(ErrorCode.NOT_PAIRED, "error_access_revoked", detail) {
+        override fun equals(other: Any?): Boolean = other is AccessRevoked && detail == other.detail
+        override fun hashCode(): Int = HASH_PRIME * causeKey.hashCode() + (detail?.hashCode() ?: 0)
+        override fun toString(): String = "AccessRevoked(detail=$detail)"
+    }
+
     class WrongPairingCode(detail: String? = null) :
         AdbFailure(ErrorCode.AUTH_FAILED, "error_wrong_pairing_code", detail) {
         override fun equals(other: Any?): Boolean =
@@ -74,7 +81,10 @@ sealed class AdbFailure(val errorCode: ErrorCode, val causeKey: String, detail: 
         override fun toString(): String = "TransportError(code=$errorCode, detail=$detail)"
     }
 
-    fun toSessionError(): SessionError = SessionError.fromErrorCode(errorCode, detail)
+    fun toSessionError(): SessionError = when (this) {
+        is AccessRevoked -> SessionError.AccessRevoked(detail)
+        else -> SessionError.fromErrorCode(errorCode, detail)
+    }
 
     private companion object {
         const val HASH_PRIME = 31

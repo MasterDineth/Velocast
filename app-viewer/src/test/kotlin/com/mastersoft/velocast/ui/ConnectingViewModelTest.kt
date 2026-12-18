@@ -151,4 +151,38 @@ class ConnectingViewModelTest {
             assertEquals(1, sessionGateway.disconnectCalls)
             assertEquals(ConnectingEvent.ReturnToDevices, vm.events.first())
         }
+
+    @Test
+    fun `access revoked shows repair and remove without auto-delete and remove deletes device`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val device = sampleDevice(id = "dev-revoked", displayName = "Pixel 4a")
+            val store = InMemoryDeviceStore().apply { upsert(device) }
+            val sessionGateway = FakeViewerSessionGateway()
+            val vm = ConnectingViewModel(device.id, store, sessionGateway)
+            runCurrent()
+
+            sessionGateway.mutableCoordinatorState.value = CoordinatorState.Active(
+                device = device,
+                sessionState = SessionState.Failed(SessionError.AccessRevoked("revoked")),
+                launchSource = ConnectionLaunchSource.USER_SELECTION
+            )
+            runCurrent()
+
+            val error = vm.uiState.value.activeError
+            assertNotNull(error)
+            assertEquals(R.string.error_cause_access_revoked, error?.causeMessageRes)
+            assertEquals(ErrorFixAction.OpenAddDevice, error?.fixAction)
+            assertEquals(ErrorFixAction.RemoveDevice, error?.companionAction)
+            assertNotNull(
+                "Device must never be auto-deleted on revocation",
+                store.get("dev-revoked")
+            )
+
+            vm.onErrorFix(ErrorFixAction.RemoveDevice)
+            runCurrent()
+
+            assertEquals(1, sessionGateway.disconnectCalls)
+            assertNull(store.get("dev-revoked"))
+            assertEquals(ConnectingEvent.DeviceRemoved, vm.events.first())
+        }
 }

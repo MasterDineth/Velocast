@@ -50,10 +50,10 @@ Enforced by `:verifyModuleDependencies` (`build.gradle.kts`):
 
 ### `:launcher-adb` (`launcher-adb/src/main/kotlin/com/mastersoft/velocast/launcher/adb/`)
 - `AdbClient.kt`, `AdbConnectionSession.kt`, `AdbWireProtocol.kt`, `AdbTlsSupport.kt`, `AdbPairingProtocol.kt`, `Spake25519.kt`, `AdbQrPayload.kt` — Wireless Debugging SPAKE2+ pairing & `STLS` TLS 1.3 client.
-- `AdbKeyStore.kt`, `AndroidPubkeyCodec.kt`, `AdbSecretScrubber.kt`, `AdbErrors.kt` — Keystore ADB RSA key persistence, error mapping, log scrubbing.
+- `AdbKeyStore.kt`, `AndroidPubkeyCodec.kt`, `AdbSecretScrubber.kt`, `AdbErrors.kt` — Keystore ADB RSA key persistence, error mapping (`AdbFailure.AccessRevoked`), log scrubbing.
 - `AdbDiscovery.kt`, `AndroidNsdBackend.kt`, `LocalNetworkPermissionGate.kt` — `_adb-tls-pairing._tcp` / `_adb-tls-connect._tcp` NSD + API 37 permission gate.
 - `AdbUsbTransport.kt`, `AndroidUsbHostBackend.kt`, `AdbUsbController.kt`, `AdbUsbState.kt` — USB OTG bulk ADB transport and hotplug/auth state machine.
-- `AdbLauncher.kt`, `AdbTunnelSocket.kt`, `AdbServerJarSource.kt`, `PrepareRunner.kt`, `AdbSyncService.kt` — `ServerLauncher` (Wi-Fi + USB OTG tunnel fallback), SHA-256 push, 5-step `PrepareRunner`, ADB `sync:` (`LIST`/`STAT`/`RECV`) pull/resume and `du -sk` / `listRecursive` directory sizing (`AdbSyncClient`, `AdbDirectoryUsage`).
+- `AdbLauncher.kt`, `AdbTunnelSocket.kt`, `AdbServerJarSource.kt`, `PrepareRunner.kt`, `AdbSyncService.kt` — `ServerLauncher` (Wi-Fi + USB OTG tunnel fallback), `HostPairingBridge` (host access-revocation check), SHA-256 push, 5-step `PrepareRunner`, ADB `sync:` (`LIST`/`STAT`/`RECV`) pull/resume and `du -sk` / `listRecursive` directory sizing (`AdbSyncClient`, `AdbDirectoryUsage`).
 
 ### `:launcher-shizuku` (`launcher-shizuku/src/main/kotlin/com/mastersoft/velocast/launcher/shizuku/`)
 - `ShizukuLauncher.kt`, `ShizukuFacade.kt`, `AndroidShizukuFacade.kt`, `ShizukuState.kt` — Shizuku state machine (`NotInstalled`, `NotRunning`, `PermissionNeeded`, `Ready`) and `UserService` binding.

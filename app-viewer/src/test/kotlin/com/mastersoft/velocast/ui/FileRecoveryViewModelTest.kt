@@ -3,6 +3,7 @@
 package com.mastersoft.velocast.ui
 
 import com.mastersoft.velocast.FeatureFlags
+import com.mastersoft.velocast.R
 import com.mastersoft.velocast.RecoveryTransferNotifier
 import com.mastersoft.velocast.client.InMemoryDeviceStore
 import com.mastersoft.velocast.designsystem.components.LogLevel
@@ -1158,6 +1159,48 @@ class FileRecoveryExplorerMediaTest {
             } finally {
                 cacheDir.deleteRecursively()
             }
+        }
+
+    @Test
+    fun `access revoked in file recovery shows repair and remove and remove deletes device`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val store = InMemoryDeviceStore().apply {
+                upsert(sampleDevice(id = "dev-revoked", displayName = "Pixel 4a"))
+            }
+            val gateway = FakeFileRecoveryGateway().apply {
+                scanFailure = AdbClientException(
+                    AdbFailure.AccessRevoked("Access was revoked on the host device.")
+                )
+            }
+            var disconnectCalls = 0
+            val vm = FileRecoveryViewModel(
+                deviceId = "dev-revoked",
+                deviceStore = store,
+                gateway = gateway,
+                disconnectSessionAction = { disconnectCalls += 1 }
+            )
+            runCurrent()
+
+            vm.onAction(FileRecoveryAction.LoadFiles)
+            advanceUntilIdle()
+
+            val error = vm.uiState.value.error
+            assertNotNull(error)
+            assertEquals(R.string.error_cause_access_revoked, error?.causeMessageRes)
+            assertEquals(ErrorFixAction.OpenAddDevice, error?.fixAction)
+            assertEquals(ErrorFixAction.RemoveDevice, error?.companionAction)
+            assertNotNull(
+                "Device must never be auto-deleted on revocation",
+                store.get("dev-revoked")
+            )
+
+            vm.onAction(FileRecoveryAction.ErrorFix(ErrorFixAction.RemoveDevice))
+            advanceUntilIdle()
+
+            assertEquals(1, disconnectCalls)
+            assertNull(store.get("dev-revoked"))
+            assertNull(vm.uiState.value.error)
+            assertEquals(FileRecoveryEvent.DeviceRemoved, vm.events.first())
         }
 }
 

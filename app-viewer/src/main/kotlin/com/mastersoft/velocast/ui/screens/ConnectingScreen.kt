@@ -45,7 +45,8 @@ fun ConnectingScreen(
     onNavigateToAddDevice: (PairingOption) -> Unit,
     onNavigateToSettings: () -> Unit,
     onShowDiagnosticsCopied: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onDeviceRemoved: () -> Unit = {}
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val haptics = rememberVeloCastHaptics()
@@ -59,10 +60,20 @@ fun ConnectingScreen(
         viewModel.events.collect { event ->
             when (event) {
                 is ConnectingEvent.NavigateToViewer -> onStreamingReady(event.deviceId)
+
                 ConnectingEvent.ReturnToDevices -> onReturnToDevices()
+
+                ConnectingEvent.DeviceRemoved -> {
+                    onDeviceRemoved()
+                    onReturnToDevices()
+                }
+
                 ConnectingEvent.NavigateToRescueGuide -> onNavigateToRescueGuide()
+
                 is ConnectingEvent.NavigateToAddDevice -> onNavigateToAddDevice(event.option)
+
                 ConnectingEvent.NavigateToSettings -> onNavigateToSettings()
+
                 ConnectingEvent.ShowDiagnosticsCopied -> onShowDiagnosticsCopied()
             }
         }

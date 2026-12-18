@@ -14,6 +14,7 @@ enum class ErrorFixAction {
     ConnectUsb,
     Retry,
     OpenAddDevice,
+    RemoveDevice,
     CopyDiagnostics,
     WakeDevice,
     OpenUnlockHelper,
@@ -111,6 +112,14 @@ private val ErrorCatalogByCode: Map<ErrorCode, ErrorCatalogSpec> = mapOf(
     )
 )
 
+private val AccessRevokedSpec = ErrorCatalogSpec(
+    causeRes = R.string.error_cause_access_revoked,
+    fixRes = R.string.error_fix_repair_device,
+    action = ErrorFixAction.OpenAddDevice,
+    companionRes = R.string.error_fix_remove_device,
+    companionAction = ErrorFixAction.RemoveDevice
+)
+
 private val FallbackProtocolSpec = ErrorCatalogSpec(
     causeRes = R.string.error_cause_protocol_violation,
     fixRes = R.string.error_fix_protocol_violation,
@@ -123,7 +132,10 @@ private val FallbackProtocolSpec = ErrorCatalogSpec(
  */
 object ViewerErrorMapper {
     fun map(error: SessionError): ViewerErrorUiModel {
-        val spec = ErrorCatalogByCode[error.code] ?: FallbackProtocolSpec
+        val spec = when (error) {
+            is SessionError.AccessRevoked -> AccessRevokedSpec
+            else -> ErrorCatalogByCode[error.code] ?: FallbackProtocolSpec
+        }
         return ViewerErrorUiModel(
             causeMessageRes = spec.causeRes,
             fixLabelRes = spec.fixRes,
