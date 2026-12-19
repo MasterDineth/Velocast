@@ -14,6 +14,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.mastersoft.velocast.client.RecordingState
 import com.mastersoft.velocast.client.SessionError
 import com.mastersoft.velocast.client.UnlockAttemptState
 import com.mastersoft.velocast.designsystem.components.HudCorner
@@ -207,6 +208,31 @@ class ViewerScreensScreenshotPart3Test {
                     deviceId = "dev-1",
                     deviceName = "Pixel 4a",
                     isPaused = true
+                ),
+                onToolboxOffsetChanged = {},
+                onToolboxAction = {},
+                onKeyboardAction = {},
+                onSessionAction = {},
+                onErrorFix = {},
+                onCopyDiagnostics = {},
+                videoSurface = { FakeMirrorSurfaceBox() }
+            )
+        }
+    }
+
+    @Test
+    fun mirrorViewerRecordingBadgeScreenshot() {
+        captureScreen("MirrorViewer_recording_badge") {
+            MirrorViewerContent(
+                state = MirrorViewerUiState(
+                    deviceId = "dev-1",
+                    deviceName = "Pixel 4a",
+                    isStreaming = true,
+                    recordingState = RecordingState.Recording(
+                        startedAtMs = 1_000L,
+                        includesAudio = true
+                    ),
+                    recordingElapsedMs = 3_000L
                 ),
                 onToolboxOffsetChanged = {},
                 onToolboxAction = {},

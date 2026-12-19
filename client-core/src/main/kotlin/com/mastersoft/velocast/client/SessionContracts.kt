@@ -228,7 +228,9 @@ data class SessionConfig(
             audioForwardingEnabled: Boolean = false
         ): Int {
             var mask = DEFAULT_WANTED_FEATURES
-            if (codecPreference != ClientCodecPreference.H264_ONLY && hwHevcSupported) {
+            val requestHevc = codecPreference == ClientCodecPreference.PREFER_H265 ||
+                (codecPreference == ClientCodecPreference.AUTO && hwHevcSupported)
+            if (requestHevc) {
                 mask = mask or Features.HEVC
             }
             if (audioForwardingEnabled) {

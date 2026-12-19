@@ -24,6 +24,7 @@ import com.mastersoft.velocast.protocol.KeyCodes
 import com.mastersoft.velocast.protocol.ProtocolV2
 import com.mastersoft.velocast.protocol.SessionSecrets
 import com.mastersoft.velocast.protocol.VideoSize
+import com.mastersoft.velocast.ui.screens.formatRecordingDuration
 import com.mastersoft.velocast.ui.viewmodel.MirrorKeyboardAction
 import com.mastersoft.velocast.ui.viewmodel.MirrorSessionAction
 import com.mastersoft.velocast.ui.viewmodel.MirrorViewerEvent
@@ -535,6 +536,49 @@ class MirrorViewerViewModelTest {
             mirrorGateway.mutableRecordingState.value = RecordingState.Idle
             runCurrent()
             assertFalse(vm.uiState.value.isRecordingActive)
+            assertEquals(0L, vm.uiState.value.recordingElapsedMs)
+        }
+
+    @Test
+    fun `recording timer starts at 00_00 even when clock origins differ by hours`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val device = sampleDevice(id = "dev-1")
+            val store = InMemoryDeviceStore().apply { upsert(device) }
+            val mirrorGateway = FakeViewerMirrorGateway()
+            // Simulate elapsedRealtime vs nanoTime differing by 39h 46m 42s (143_202_000 ms).
+            val recorderNanoOriginMs = 1_000L
+            var viewModelClockMs = 143_203_000L
+            val vm = MirrorViewerViewModel(
+                deviceId = device.id,
+                deviceStore = store,
+                mirrorGateway = mirrorGateway,
+                monotonicNowMs = { viewModelClockMs }
+            )
+            runCurrent()
+
+            mirrorGateway.mutableRecordingState.value = RecordingState.Recording(
+                startedAtMs = recorderNanoOriginMs,
+                includesAudio = true
+            )
+            runCurrent()
+
+            assertEquals(0L, vm.uiState.value.recordingElapsedMs)
+            assertEquals("00:00", formatRecordingDuration(vm.uiState.value.recordingElapsedMs))
+
+            viewModelClockMs += 1_000L
+            advanceTimeBy(1_000L)
+            runCurrent()
+            assertEquals(1_000L, vm.uiState.value.recordingElapsedMs)
+            assertEquals("00:01", formatRecordingDuration(vm.uiState.value.recordingElapsedMs))
+
+            viewModelClockMs += 1_000L
+            advanceTimeBy(1_000L)
+            runCurrent()
+            assertEquals(2_000L, vm.uiState.value.recordingElapsedMs)
+            assertEquals("00:02", formatRecordingDuration(vm.uiState.value.recordingElapsedMs))
+
+            mirrorGateway.mutableRecordingState.value = RecordingState.Idle
+            runCurrent()
             assertEquals(0L, vm.uiState.value.recordingElapsedMs)
         }
 

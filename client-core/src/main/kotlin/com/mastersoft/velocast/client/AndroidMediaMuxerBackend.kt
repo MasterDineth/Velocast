@@ -1,16 +1,15 @@
 package com.mastersoft.velocast.client
 
 import android.media.MediaCodec
+import android.media.MediaCodecInfo
 import android.media.MediaFormat
 import android.media.MediaMuxer
 import android.os.Build
-import com.mastersoft.velocast.protocol.AudioConfig
 import com.mastersoft.velocast.protocol.Codec
 import java.io.ByteArrayOutputStream
 import java.io.Closeable
 import java.io.FileDescriptor
 import java.nio.ByteBuffer
-import java.nio.ByteOrder
 
 /** Immutable video track configuration snapshot captured from `CONFIG` + `VIDEO_SIZE` (`S18C`). */
 class RecordingVideoConfig(val codec: Codec, val width: Int, val height: Int, csd: ByteArray) {
@@ -38,12 +37,44 @@ class RecordingVideoConfig(val codec: Codec, val width: Int, val height: Int, cs
     }
 }
 
+/** Immutable AAC-LC (`audio/mp4a-latm`) audio track configuration for [MuxerBackend] (`S18C`). */
+class RecordingAudioConfig(
+    val sampleRateHz: Int,
+    val channelCount: Int,
+    csd0: ByteArray,
+    val bitrateBps: Int = DEFAULT_AAC_BITRATE_BPS
+) {
+    val csd0: ByteArray = csd0.copyOf()
+
+    override fun equals(other: Any?): Boolean = other is RecordingAudioConfig &&
+        sampleRateHz == other.sampleRateHz &&
+        channelCount == other.channelCount &&
+        bitrateBps == other.bitrateBps &&
+        csd0.contentEquals(other.csd0)
+
+    override fun hashCode(): Int {
+        var result = sampleRateHz
+        result = HASH_PRIME * result + channelCount
+        result = HASH_PRIME * result + bitrateBps
+        result = HASH_PRIME * result + csd0.contentHashCode()
+        return result
+    }
+
+    override fun toString(): String = "RecordingAudioConfig(sampleRateHz=$sampleRateHz, " +
+        "channelCount=$channelCount, bitrateBps=$bitrateBps, csd0=${csd0.size}B)"
+
+    companion object {
+        const val DEFAULT_AAC_BITRATE_BPS = 128_000
+        private const val HASH_PRIME = 31
+    }
+}
+
 /**
  * Platform-isolated MP4 muxer backend (`MediaMuxer` in production, test double in JVM unit tests).
  */
 interface MuxerBackend : Closeable {
     fun addVideoTrack(config: RecordingVideoConfig): Int
-    fun addAudioTrack(config: AudioConfig): Int
+    fun addAudioTrack(config: RecordingAudioConfig): Int
     fun start()
     fun writeSampleData(
         trackIndex: Int,
@@ -214,20 +245,18 @@ class AndroidMediaMuxerBackend private constructor(
         return muxer.addTrack(format)
     }
 
-    override fun addAudioTrack(config: AudioConfig): Int {
-        if (sdkInt < Build.VERSION_CODES.Q) {
-            throw UnsupportedOperationException(
-                "Opus in MP4 requires Android 10 (API 29) or higher"
-            )
-        }
+    override fun addAudioTrack(config: RecordingAudioConfig): Int {
         val format = MediaFormat.createAudioFormat(
-            MediaFormat.MIMETYPE_AUDIO_OPUS,
+            MediaFormat.MIMETYPE_AUDIO_AAC,
             config.sampleRateHz,
             config.channelCount
         ).apply {
-            setByteBuffer("csd-0", ByteBuffer.wrap(config.csd))
-            setByteBuffer("csd-1", longLeBuffer(OPUS_PRE_SKIP_NS))
-            setByteBuffer("csd-2", longLeBuffer(OPUS_SEEK_PRE_ROLL_NS))
+            setInteger(
+                MediaFormat.KEY_AAC_PROFILE,
+                MediaCodecInfo.CodecProfileLevel.AACObjectLC
+            )
+            setInteger(MediaFormat.KEY_BIT_RATE, config.bitrateBps)
+            setByteBuffer("csd-0", ByteBuffer.wrap(config.csd0))
         }
         return muxer.addTrack(format)
     }
@@ -275,16 +304,5 @@ class AndroidMediaMuxerBackend private constructor(
         } finally {
             onClose()
         }
-    }
-
-    private companion object {
-        const val LONG_BYTES = 8
-        const val OPUS_PRE_SKIP_NS = 6_500_000L
-        const val OPUS_SEEK_PRE_ROLL_NS = 80_000_000L
-
-        fun longLeBuffer(value: Long): ByteBuffer = ByteBuffer.allocate(LONG_BYTES)
-            .order(ByteOrder.LITTLE_ENDIAN)
-            .putLong(value)
-            .apply { flip() }
     }
 }

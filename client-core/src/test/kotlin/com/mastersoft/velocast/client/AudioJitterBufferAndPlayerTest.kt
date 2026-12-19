@@ -126,6 +126,40 @@ class AudioJitterBufferAndPlayerTest {
     }
 
     @Test
+    fun audioPlayerPcmTapReceivesUnattenuatedDecodedPcmEvenWhenViewerIsMuted() = runTest {
+        val fakeSink = FakeAudioTrackSink()
+        val fakeDecoder = FakeOpusDecoder()
+        val clock = FakeAudioClock(nowUs = 1_000_000L)
+        val testDispatcher = StandardTestDispatcher(testScheduler)
+        val playerScope = TestScope(testDispatcher)
+        val tappedLengths = mutableListOf<Int>()
+        val tappedPts = mutableListOf<Long>()
+        val player = AudioPlayer(
+            scope = playerScope,
+            jitterBuffer = AudioJitterBuffer(clock = clock),
+            decoderFactory = { fakeDecoder },
+            trackSinkFactory = { fakeSink },
+            consumerDispatcher = testDispatcher,
+            initialPcmTap = AudioPcmTap { _, length, ptsUs ->
+                tappedLengths += length
+                tappedPts += ptsUs
+            }
+        )
+
+        player.setMuted(true)
+        player.onAudioConfig(AudioConfig(48_000, 2, AudioConfig.buildOpusHead()))
+        assertEquals(AudioPlaybackStatus.Muted, player.status.value)
+
+        player.onAudioFrame(audioFrame(seq = 1, ptsUs = 42_000L, receivedAtUs = clock.nowUs))
+        runCurrent()
+
+        assertEquals(0, fakeSink.writtenBytes)
+        assertEquals(listOf(3840), tappedLengths)
+        assertEquals(listOf(42_000L), tappedPts)
+        player.close()
+    }
+
+    @Test
     fun audioPlayerConsumesPacketsOnDedicatedConsumerDispatcher() = runTest {
         val executor = Executors.newSingleThreadExecutor { runnable ->
             Thread(runnable, "audio-consumer-test-thread")
@@ -210,12 +244,13 @@ class AudioJitterBufferAndPlayerTest {
 
     private class FakeOpusDecoder(private val onFeed: () -> Unit = {}) : OpusDecoderBackend {
         var fedPackets = 0
-        private var onPcmCallback: ((ByteArray, Int) -> Unit)? = null
+        private var onPcmCallback: DecodedPcmConsumer? = null
         private var onErrorCallback: ((String) -> Unit)? = null
+        private val decodedSample = ByteArray(3840) { 0x11 }
 
         override fun configure(
             config: AudioConfig,
-            onPcm: (pcm: ByteArray, length: Int) -> Unit,
+            onPcm: DecodedPcmConsumer,
             onError: (reason: String) -> Unit
         ) {
             onPcmCallback = onPcm
@@ -225,7 +260,7 @@ class AudioJitterBufferAndPlayerTest {
         override fun feedPacket(data: ByteArray, length: Int, ptsUs: Long) {
             fedPackets++
             onFeed()
-            onPcmCallback?.invoke(ByteArray(3840), 3840)
+            onPcmCallback?.onPcm(decodedSample, decodedSample.size, ptsUs)
         }
 
         fun triggerError(reason: String) {

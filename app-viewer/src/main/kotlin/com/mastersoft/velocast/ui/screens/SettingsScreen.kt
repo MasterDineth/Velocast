@@ -122,6 +122,9 @@ fun SettingsContent(
         item(key = "mirror_toolbox") {
             ToolboxCustomizationSection(state = state, onPreferenceAction = onPreferenceAction)
         }
+        item(key = "stream_and_recording") {
+            StreamAndRecordingSection(state = state, onPreferenceAction = onPreferenceAction)
+        }
         item(key = "unlock_helper") {
             UnlockHelperSection(devices = state.pairedDevices, onUnlockAction = onUnlockAction)
         }

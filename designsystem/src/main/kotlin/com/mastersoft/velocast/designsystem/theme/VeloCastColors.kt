@@ -86,7 +86,9 @@ val LightVeloCastSemanticColors = VeloCastSemanticColors(
     infoContainer = Color(0xFFCFFAFE),
     onInfoContainer = Color(0xFF083A4A),
     hudScrim = Color(0xD90F172A),
-    onHudScrim = Color(0xFFF8FAFC)
+    onHudScrim = Color(0xFFF8FAFC),
+    recordingBadge = Color(0xFFE53935),
+    onRecordingBadge = Color(0xFFFFFFFF)
 )
 
 val DarkVeloCastSemanticColors = VeloCastSemanticColors(
@@ -103,7 +105,9 @@ val DarkVeloCastSemanticColors = VeloCastSemanticColors(
     infoContainer = Color(0xFF094557),
     onInfoContainer = Color(0xFFD4F3FB),
     hudScrim = Color(0xD9090E1A),
-    onHudScrim = Color(0xFFF8FAFC)
+    onHudScrim = Color(0xFFF8FAFC),
+    recordingBadge = Color(0xFFE53935),
+    onRecordingBadge = Color(0xFFFFFFFF)
 )
 
 val LocalVeloCastColors = staticCompositionLocalOf { LightVeloCastSemanticColors }

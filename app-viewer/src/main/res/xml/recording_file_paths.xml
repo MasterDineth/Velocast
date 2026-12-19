@@ -2,8 +2,8 @@
 <paths>
     <external-files-path
         name="recordings"
-        path="Movies/VeloCast/" />
+        path="Movies/" />
     <files-path
         name="recordings_internal"
-        path="VeloCast/" />
+        path="Movies/" />
 </paths>

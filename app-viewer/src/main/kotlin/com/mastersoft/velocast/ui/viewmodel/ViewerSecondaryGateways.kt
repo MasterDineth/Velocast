@@ -10,6 +10,7 @@ import com.mastersoft.velocast.DiagnosticsExporter
 import com.mastersoft.velocast.FeatureFlags
 import com.mastersoft.velocast.HudBitrateUnit
 import com.mastersoft.velocast.MirrorPreferences
+import com.mastersoft.velocast.StreamCodecPreference
 import com.mastersoft.velocast.StreamQualityPreset
 import com.mastersoft.velocast.ViewerDiagnosticsSnapshot
 import com.mastersoft.velocast.ViewerDiagnosticsTracker
@@ -55,6 +56,11 @@ data class ViewerSettingsPrefs(
     val autoConnectEnabled: Boolean = true,
     val keepOldPhoneAwake: Boolean = true,
     val qualityPreset: StreamQualityPreset = StreamQualityPreset.AUTO,
+    val streamCodecPreference: StreamCodecPreference = StreamCodecPreference.AUTO,
+    val customBitrateMbps: Int? = null,
+    val streamResolutionScale: Float = 1.0f,
+    val recordingIncludeAudio: Boolean = true,
+    val recordingSubfolder: String = MediaStoreRecordingOutput.DEFAULT_SUBFOLDER,
     val hudEnabled: Boolean = false,
     val hudCorner: HudCorner = HudCorner.TopEnd,
     val hudShowFps: Boolean = true,
@@ -110,6 +116,8 @@ interface ViewerMirrorGateway {
 
 /** Screen recording controller exposed via [ViewerMirrorGateway.recording] (`S18C`). */
 interface MirrorRecordingController {
+    val recordingSubfolder: String
+        get() = MediaStoreRecordingOutput.DEFAULT_SUBFOLDER
     val state: StateFlow<RecordingState>
         get() = DEFAULT_RECORDING_STATE_FLOW
     val results: Flow<RecordingResult>
@@ -132,6 +140,15 @@ interface ToolboxCustomizationController {
     fun resetToDefaults() = Unit
 }
 
+/** Stream encoder & MP4 recording preferences controller (`S18C`). */
+interface StreamAndRecordingSettingsController {
+    fun setStreamCodecPreference(preference: StreamCodecPreference) = Unit
+    fun setCustomBitrateMbps(bitrateMbps: Int?) = Unit
+    fun setStreamResolutionScale(scale: Float) = Unit
+    fun setRecordingIncludeAudio(enabled: Boolean) = Unit
+    fun setRecordingSubfolder(subfolder: String) = Unit
+}
+
 /** Gateway backing `SettingsViewModel` (`S13B`). */
 interface ViewerSettingsGateway {
     val preferencesFlow: StateFlow<ViewerSettingsPrefs>
@@ -141,6 +158,8 @@ interface ViewerSettingsGateway {
         get() = object : FeatureFlagController {}
     val toolboxCustomization: ToolboxCustomizationController
         get() = object : ToolboxCustomizationController {}
+    val streamAndRecording: StreamAndRecordingSettingsController
+        get() = object : StreamAndRecordingSettingsController {}
     fun setAutoConnectEnabled(enabled: Boolean)
     fun setKeepOldPhoneAwake(enabled: Boolean)
     fun setQualityPreset(preset: StreamQualityPreset)
@@ -274,6 +293,9 @@ class CoordinatorMirrorGateway(
     }
 
     override val recording: MirrorRecordingController = object : MirrorRecordingController {
+        override val recordingSubfolder: String
+            get() = prefs.recordingSubfolder
+
         override val state: StateFlow<RecordingState> = coordinator.state
             .flatMapLatest { state ->
                 val session =
@@ -289,7 +311,14 @@ class CoordinatorMirrorGateway(
 
         override fun startRecording(): Boolean {
             val session = activeSessionProvider() ?: return false
-            return session.startRecording(MediaStoreRecordingOutput.create(appContext))
+            val target = MediaStoreRecordingOutput.create(
+                context = appContext,
+                subfolder = prefs.recordingSubfolder
+            )
+            return session.startRecording(
+                outputTarget = target,
+                includeAudio = prefs.recordingIncludeAudio
+            )
         }
 
         override fun stopRecording() {
@@ -356,6 +385,40 @@ class PreferencesViewerSettingsGateway(
             }
         }
 
+    override val streamAndRecording: StreamAndRecordingSettingsController =
+        object : StreamAndRecordingSettingsController {
+            override fun setStreamCodecPreference(preference: StreamCodecPreference) {
+                prefs.streamCodecPreference = preference
+                mutablePrefs.value = readViewerSettingsPrefs(prefs)
+            }
+
+            override fun setCustomBitrateMbps(bitrateMbps: Int?) {
+                prefs.customBitrateMbps = bitrateMbps
+                scope.launch {
+                    activeSessionProvider()?.reconfigureStream(prefs.resolveStreamConfig())
+                }
+                mutablePrefs.value = readViewerSettingsPrefs(prefs)
+            }
+
+            override fun setStreamResolutionScale(scale: Float) {
+                prefs.streamResolutionScale = scale
+                scope.launch {
+                    activeSessionProvider()?.reconfigureStream(prefs.resolveStreamConfig())
+                }
+                mutablePrefs.value = readViewerSettingsPrefs(prefs)
+            }
+
+            override fun setRecordingIncludeAudio(enabled: Boolean) {
+                prefs.recordingIncludeAudio = enabled
+                mutablePrefs.value = readViewerSettingsPrefs(prefs)
+            }
+
+            override fun setRecordingSubfolder(subfolder: String) {
+                prefs.recordingSubfolder = subfolder
+                mutablePrefs.value = readViewerSettingsPrefs(prefs)
+            }
+        }
+
     override fun setAutoConnectEnabled(enabled: Boolean) {
         sessionGateway.setAutoConnectEnabled(enabled)
         mutablePrefs.value = readViewerSettingsPrefs(prefs)
@@ -368,8 +431,9 @@ class PreferencesViewerSettingsGateway(
 
     override fun setQualityPreset(preset: StreamQualityPreset) {
         prefs.qualityPreset = preset
+        prefs.clearStreamOverrides()
         scope.launch {
-            activeSessionProvider()?.reconfigureStream(preset.toStreamConfig())
+            activeSessionProvider()?.reconfigureStream(prefs.resolveStreamConfig())
         }
         mutablePrefs.value = readViewerSettingsPrefs(prefs)
     }
@@ -431,6 +495,11 @@ private fun readViewerSettingsPrefs(prefs: MirrorPreferences): ViewerSettingsPre
         autoConnectEnabled = prefs.autoConnectEnabled,
         keepOldPhoneAwake = prefs.keepScreenAwake,
         qualityPreset = prefs.qualityPreset,
+        streamCodecPreference = prefs.streamCodecPreference,
+        customBitrateMbps = prefs.customBitrateMbps,
+        streamResolutionScale = prefs.streamResolutionScale,
+        recordingIncludeAudio = prefs.recordingIncludeAudio,
+        recordingSubfolder = prefs.recordingSubfolder,
         hudEnabled = prefs.hudEnabled,
         hudCorner = prefs.hudCorner,
         hudShowFps = prefs.hudShowFps,

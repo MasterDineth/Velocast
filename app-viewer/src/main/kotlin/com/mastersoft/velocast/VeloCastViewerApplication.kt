@@ -146,9 +146,10 @@ class VeloCastViewerApplication : Application() {
             config = SessionConfig(
                 reconnect = reconnectConfig,
                 wantedFeatures = SessionConfig.defaultWantedFeatures(
+                    codecPreference = prefs.streamCodecPreference.toClientCodecPreference(),
                     audioForwardingEnabled = FeatureFlags.isAudioForwardingEnabled(prefs)
                 ),
-                initialStreamConfig = prefs.qualityPreset.toStreamConfig(),
+                initialStreamConfig = prefs.resolveStreamConfig(),
                 targetId = device.id
             ),
             unlockPinStore = unlockPinStore,

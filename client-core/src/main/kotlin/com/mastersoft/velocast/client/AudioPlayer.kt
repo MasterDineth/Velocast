@@ -41,13 +41,22 @@ interface AudioTrackSink : Closeable {
     fun play()
 }
 
+/** Zero-allocation callback receiving decoded 16-bit PCM frames with microsecond PTS. */
+fun interface DecodedPcmConsumer {
+    fun onPcm(pcm: ByteArray, length: Int, ptsUs: Long)
+}
+
+/**
+ * Optional zero-allocation PCM16 tap invoked on decoded audio *before* viewer mute attenuation
+ * (`S18C`).
+ */
+fun interface AudioPcmTap {
+    fun onPcm(pcm: ByteArray, length: Int, ptsUs: Long)
+}
+
 /** Async Opus decoder backend (backed by Android `MediaCodec` or a test double). */
 interface OpusDecoderBackend : Closeable {
-    fun configure(
-        config: AudioConfig,
-        onPcm: (pcm: ByteArray, length: Int) -> Unit,
-        onError: (reason: String) -> Unit
-    )
+    fun configure(config: AudioConfig, onPcm: DecodedPcmConsumer, onError: (reason: String) -> Unit)
 
     fun feedPacket(data: ByteArray, length: Int, ptsUs: Long)
     fun flush()
@@ -153,7 +162,7 @@ class AsyncMediaCodecOpusDecoder : OpusDecoderBackend {
 
     override fun configure(
         config: AudioConfig,
-        onPcm: (pcm: ByteArray, length: Int) -> Unit,
+        onPcm: DecodedPcmConsumer,
         onError: (reason: String) -> Unit
     ) {
         close()
@@ -248,7 +257,7 @@ class AsyncMediaCodecOpusDecoder : OpusDecoderBackend {
         .apply { flip() }
 
     private fun createCallback(
-        onPcm: (pcm: ByteArray, length: Int) -> Unit,
+        onPcm: DecodedPcmConsumer,
         onError: (reason: String) -> Unit
     ): MediaCodec.Callback = object : MediaCodec.Callback() {
         override fun onInputBufferAvailable(mc: MediaCodec, index: Int) {
@@ -275,7 +284,7 @@ class AsyncMediaCodecOpusDecoder : OpusDecoderBackend {
                             pcmScratch = ByteArray(size)
                         }
                         outBuf.get(pcmScratch, 0, size)
-                        onPcm(pcmScratch, size)
+                        onPcm.onPcm(pcmScratch, size, info.presentationTimeUs)
                     }
                 }
             } catch (_: IllegalStateException) {
@@ -315,7 +324,8 @@ class AudioPlayer(
     private val decoderFactory: () -> OpusDecoderBackend = { AsyncMediaCodecOpusDecoder() },
     private val trackSinkFactory: () -> AudioTrackSink = { AndroidLowLatencyAudioTrackSink() },
     private val onStateChanged: (AudioPlaybackStatus, Boolean) -> Unit = { _, _ -> },
-    private val consumerDispatcher: CoroutineDispatcher = Dispatchers.Default
+    private val consumerDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    initialPcmTap: AudioPcmTap? = null
 ) : Closeable {
     private val lock = Any()
     private val closed = AtomicBoolean(false)
@@ -323,6 +333,9 @@ class AudioPlayer(
     private var trackSink: AudioTrackSink? = null
     private var consumerJob: Job? = null
     private var configured = false
+
+    @Volatile
+    var pcmTap: AudioPcmTap? = initialPcmTap
 
     private val mutableMuted = MutableStateFlow(false)
     val isMuted: StateFlow<Boolean> = mutableMuted.asStateFlow()
@@ -436,7 +449,10 @@ class AudioPlayer(
         val dec = decoderFactory()
         dec.configure(
             config = config,
-            onPcm = { pcm, len -> sink.writePcm(pcm, 0, len) },
+            onPcm = DecodedPcmConsumer { pcm, len, ptsUs ->
+                pcmTap?.onPcm(pcm, len, ptsUs)
+                sink.writePcm(pcm, 0, len)
+            },
             onError = { onAudioUnavailable() }
         )
         trackSink = sink
