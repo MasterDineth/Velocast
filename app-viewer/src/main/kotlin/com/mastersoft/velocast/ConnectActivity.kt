@@ -124,13 +124,9 @@ class ConnectActivity : AppCompatActivity() {
                 adbClientProvider = app.activeFileRecoveryAdbClient
             ),
             recoveryTransferNotifier = AndroidRecoveryTransferNotifier(app),
-            appVersion = resolveAppVersion()
+            appVersion = BuildConfig.VERSION_NAME
         )
     }
-
-    private fun resolveAppVersion(): String = runCatching {
-        packageManager.getPackageInfo(packageName, 0).versionName
-    }.getOrNull().orEmpty().ifBlank { DEFAULT_APP_VERSION }
 
     private fun requestNotificationsIfPermitted() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -199,6 +195,5 @@ class ConnectActivity : AppCompatActivity() {
 
     private companion object {
         const val CLIP_DIAGNOSTICS_LABEL = "VeloCast diagnostics"
-        const val DEFAULT_APP_VERSION = "2.0.0"
     }
 }

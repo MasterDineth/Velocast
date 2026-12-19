@@ -136,7 +136,7 @@ class ViewerNavigationTest {
 
         composeRule.onNodeWithText("Settings").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("Auto-connect on launch").assertIsDisplayed()
+        composeRule.onNodeWithText("Connection & Stream").assertIsDisplayed()
 
         composeRule.onNodeWithText("Devices").performClick()
         composeRule.waitForIdle()
@@ -450,8 +450,9 @@ class ViewerNavigationTest {
 
         composeRule.onNode(hasScrollAction()).performTouchInput {
             swipeUp()
-            swipeUp()
         }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("App & Legal").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Privacy & licences").performClick()
         composeRule.waitForIdle()

@@ -2,6 +2,7 @@
 
 package com.mastersoft.velocast.ui
 
+import com.mastersoft.velocast.BuildConfig
 import com.mastersoft.velocast.HudBitrateUnit
 import com.mastersoft.velocast.StreamCodecPreference
 import com.mastersoft.velocast.StreamQualityPreset
@@ -137,7 +138,7 @@ class SettingsViewModelTest {
         }
 
     @Test
-    fun `revoke paired phone disconnects active session removes PIN and removes device`() =
+    fun `revoke paired device disconnects active session removes PIN and removes device`() =
         runTest(mainDispatcherRule.dispatcher) {
             val device = sampleDevice(id = "dev-1", displayName = "Pixel 4a")
             val store = InMemoryDeviceStore().apply { upsert(device) }
@@ -309,5 +310,27 @@ class SettingsViewModelTest {
             assertEquals(0.75f, vm.uiState.value.streamResolutionScale, 0.001f)
             assertFalse(vm.uiState.value.recordingIncludeAudio)
             assertEquals("Field Tests", vm.uiState.value.recordingSubfolder)
+        }
+
+    @Test
+    fun `primaryPairedDevice picks latest lastSeen and version defaults to BuildConfig`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val older = sampleDevice(id = "dev-old", displayName = "Older Pixel", lastSeen = 1_000L)
+            val recent = sampleDevice(
+                id = "dev-new",
+                displayName = "REDMI Note 10 Pro",
+                model = "M2101K6G",
+                lastSeen = 5_000L
+            )
+            val store = InMemoryDeviceStore().apply {
+                upsert(older)
+                upsert(recent)
+            }
+            val vm = SettingsViewModel(store, FakeViewerSettingsGateway())
+            runCurrent()
+
+            assertEquals(BuildConfig.VERSION_NAME, vm.uiState.value.appVersion)
+            assertEquals("dev-new", vm.uiState.value.primaryPairedDevice?.id)
+            assertEquals("REDMI Note 10 Pro", vm.uiState.value.primaryPairedDevice?.displayName)
         }
 }

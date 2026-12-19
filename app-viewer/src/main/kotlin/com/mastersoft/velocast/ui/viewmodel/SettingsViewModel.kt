@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mastersoft.velocast.BuildConfig
 import com.mastersoft.velocast.FeatureFlags
 import com.mastersoft.velocast.HudBitrateUnit
 import com.mastersoft.velocast.R
@@ -28,7 +29,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** Paired device summary rendered in Settings Unlock helper & Paired phones sections. */
+/** Paired device summary rendered in Settings Hub, Unlock helper, and Paired devices sections. */
 @Immutable
 data class PairedDeviceSettingsItem(
     val id: String,
@@ -37,7 +38,8 @@ data class PairedDeviceSettingsItem(
     val method: LaunchMethod,
     val hasUnlockPin: Boolean,
     val unlockPinEnabled: Boolean,
-    val requireUserAuth: Boolean
+    val requireUserAuth: Boolean,
+    val lastSeen: Long = 0L
 )
 
 /** Dialog state for Unlock helper setup/removal (`S13B`). */
@@ -91,8 +93,11 @@ data class SettingsUiState(
     val advancedExpanded: Boolean = false,
     val revokeDialogDevice: PairedDeviceSettingsItem? = null,
     val unlockSetupDialog: UnlockSetupDialogState? = null,
-    val appVersion: String = "2.0.0"
-)
+    val appVersion: String = BuildConfig.VERSION_NAME
+) {
+    val primaryPairedDevice: PairedDeviceSettingsItem?
+        get() = pairedDevices.maxByOrNull { it.lastSeen }
+}
 
 /** Preference toggles and choices grouped for concise ViewModel dispatch. */
 sealed interface SettingsPreferenceAction {
@@ -144,14 +149,14 @@ sealed interface SettingsEvent {
 }
 
 /**
- * ViewModel for Viewer Settings (`S13B`), managing preferences, honest telemetry/preview (`FUN-12`),
- * Keystore-backed Unlock helper `PinPad` setup (with zeroized `CharArray` buffer), paired-phone
- * revocation, and About/licences.
+ * ViewModel for Viewer Settings (`S13B`, `S18C`), managing preferences, honest telemetry/preview
+ * (`FUN-12`), Keystore-backed Unlock helper `PinPad` setup (with zeroized `CharArray` buffer),
+ * paired-device revocation, and About/licences.
  */
 class SettingsViewModel(
     private val deviceStore: DeviceStore,
     private val settingsGateway: ViewerSettingsGateway,
-    private val appVersion: String = "2.0.0"
+    private val appVersion: String = BuildConfig.VERSION_NAME
 ) : ViewModel() {
     private val mutableUiExtras = MutableStateFlow(SettingsUiExtras())
     private val unlockCoordinator = UnlockPinSetupCoordinator(
@@ -356,7 +361,8 @@ class SettingsViewModel(
             method = device.method,
             hasUnlockPin = hasPin,
             unlockPinEnabled = enabled,
-            requireUserAuth = authPolicy is UnlockPinAuthPolicy.RequireUserAuthentication
+            requireUserAuth = authPolicy is UnlockPinAuthPolicy.RequireUserAuthentication,
+            lastSeen = device.lastSeen
         )
     }
 

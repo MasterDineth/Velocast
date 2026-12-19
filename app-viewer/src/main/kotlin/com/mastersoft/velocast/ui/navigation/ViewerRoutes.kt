@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import com.mastersoft.velocast.BuildConfig
 import com.mastersoft.velocast.NoOpRecoveryTransferNotifier
 import com.mastersoft.velocast.R
 import com.mastersoft.velocast.RecoveryTransferNotifier
@@ -71,6 +72,21 @@ data object RescueGuideRoute
 data object SettingsRoute
 
 @Serializable
+data object SettingsConnectionStreamRoute
+
+@Serializable
+data object SettingsRecordingOverlayRoute
+
+@Serializable
+data object SettingsDevicesSecurityRoute
+
+@Serializable
+data object SettingsDataDiagnosticsRoute
+
+@Serializable
+data object SettingsAppLegalRoute
+
+@Serializable
 data object DiagnosticsRoute
 
 @Serializable
@@ -116,7 +132,7 @@ data class ViewerAppDependencies(
     val diagnosticsGateway: ViewerDiagnosticsGateway,
     val fileRecoveryGateway: FileRecoveryGateway = NoOpFileRecoveryGateway,
     val recoveryTransferNotifier: RecoveryTransferNotifier = NoOpRecoveryTransferNotifier,
-    val appVersion: String = "2.0.0"
+    val appVersion: String = BuildConfig.VERSION_NAME
 )
 
 private object NoOpFileRecoveryGateway : FileRecoveryGateway {

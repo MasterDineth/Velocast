@@ -63,7 +63,7 @@ internal fun SettingsDialogs(
     }
 
     if (revokeDevice != null) {
-        RevokePairedPhoneDialog(
+        RevokePairedDeviceDialog(
             deviceName = revokeDevice.displayName,
             onConfirm = onConfirmRevoke,
             onDismiss = onDismissRevoke
@@ -225,7 +225,7 @@ private fun RemoveUnlockPinDialog(
 }
 
 @Composable
-private fun RevokePairedPhoneDialog(
+private fun RevokePairedDeviceDialog(
     deviceName: String,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
