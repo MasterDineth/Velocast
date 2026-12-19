@@ -43,6 +43,7 @@ import com.mastersoft.velocast.designsystem.components.Hud
 import com.mastersoft.velocast.designsystem.components.ToolboxAction
 import com.mastersoft.velocast.designsystem.components.ToolboxSheet
 import com.mastersoft.velocast.designsystem.theme.Spacing
+import com.mastersoft.velocast.recording.MediaStoreRecordingOutput
 import com.mastersoft.velocast.screenshot.MirrorScreenshotCapturer
 import com.mastersoft.velocast.ui.error.ErrorFixAction
 import com.mastersoft.velocast.ui.navigation.DoubleBackHandler
@@ -164,7 +165,11 @@ private fun MirrorViewerEventsEffect(
                 MirrorViewerEvent.RequestLegacyStoragePermission -> requestLegacyStoragePermission()
 
                 is MirrorViewerEvent.ShowRecordingSaved -> {
-                    val savedMsg = context.getString(R.string.viewer_recording_saved)
+                    val relativePath = MediaStoreRecordingOutput.buildRelativePath(event.subfolder)
+                    val savedMsg = context.getString(
+                        R.string.viewer_recording_saved_to,
+                        relativePath
+                    )
                     val openLabel = context.getString(R.string.viewer_recording_action_open)
                     val openFailedMsg = context.getString(R.string.viewer_recording_open_failed)
                     if (onShowMessageWithAction != null && event.uriString.isNotBlank()) {

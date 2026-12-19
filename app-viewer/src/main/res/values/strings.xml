@@ -335,6 +335,8 @@
     <string name="viewer_screenshot_failed">Could not save screenshot: %1$s</string>
     <!-- Snackbar shown when an MP4 screen recording finishes saving. -->
     <string name="viewer_recording_saved">Saved recording to Movies/VeloCast</string>
+    <!-- Snackbar shown when an MP4 screen recording finishes saving; %1$s is the relative Movies folder. -->
+    <string name="viewer_recording_saved_to">Saved recording to %1$s</string>
     <!-- Snackbar action button to open a saved MP4 screen recording. -->
     <string name="viewer_recording_action_open">Open</string>
     <!-- Snackbar shown when screen recording fails; %1$s is the reason. -->
@@ -475,6 +477,48 @@
     <string name="settings_toolbox_action_added">Shown in toolbox</string>
     <!-- Accessibility state description when a toolbox control is disabled in Settings. -->
     <string name="settings_toolbox_action_removed">Hidden from toolbox</string>
+    <!-- Settings section heading for stream encoder tuning and MP4 screen recording preferences. -->
+    <string name="settings_stream_recording_section">Stream &amp; recording</string>
+    <!-- Settings subtitle explaining stream encoder and MP4 recording options. -->
+    <string name="settings_stream_recording_subtitle">Tune video codec, resolution, bitrate, and MP4 recording options.</string>
+    <!-- Settings choice title for video codec preference. -->
+    <string name="settings_codec_title">Video codec</string>
+    <!-- Settings supporting text for video codec preference. -->
+    <string name="settings_codec_subtitle">Applies on the next session and determines the zero-reencode MP4 video track.</string>
+    <!-- Video codec option: Auto. -->
+    <string name="settings_codec_auto">Auto</string>
+    <!-- Video codec option: H.264 (AVC). -->
+    <string name="settings_codec_h264">H.264</string>
+    <!-- Video codec option: HEVC (H.265). -->
+    <string name="settings_codec_hevc">HEVC</string>
+    <!-- Settings choice title for stream resolution scale. -->
+    <string name="settings_scale_title">Resolution scale</string>
+    <!-- Settings supporting text for stream resolution scale. -->
+    <string name="settings_scale_subtitle">Lower scale improves smoothness on busy Wi-Fi and reduces recording file size.</string>
+    <!-- Resolution scale option: Native (100%). -->
+    <string name="settings_scale_native">Native</string>
+    <!-- Resolution scale percentage option; %1$d is percentage (e.g. 75, 50). -->
+    <string name="settings_scale_percent">%1$d%%</string>
+    <!-- Settings choice title for custom bitrate override. -->
+    <string name="settings_bitrate_override_title">Bitrate</string>
+    <!-- Settings supporting text for custom bitrate override. -->
+    <string name="settings_bitrate_override_subtitle">Override the active quality preset bitrate for live mirroring and recordings.</string>
+    <!-- Bitrate option using the selected quality preset default. -->
+    <string name="settings_bitrate_preset">Preset</string>
+    <!-- Custom bitrate option formatted in Mbps; %1$d is integer Mbps. -->
+    <string name="settings_bitrate_mbps_option">%1$d Mbps</string>
+    <!-- Settings toggle title for recording forwarded device audio into MP4 files. -->
+    <string name="settings_recording_audio_title">Record device audio</string>
+    <!-- Settings toggle subtitle for recording forwarded device audio. -->
+    <string name="settings_recording_audio_subtitle">Include AAC audio in MP4 recordings when audio forwarding is active.</string>
+    <!-- Settings field heading for MP4 recording subfolder under Movies/. -->
+    <string name="settings_recording_folder_title">Recording folder</string>
+    <!-- Settings live preview showing sanitized destination path; %1$s is Movies/<subfolder>. -->
+    <string name="settings_recording_folder_preview">Saves to %1$s</string>
+    <!-- Text field label for MP4 subfolder name under Movies/. -->
+    <string name="settings_recording_folder_label">Subfolder in Movies</string>
+    <!-- Button label to save custom MP4 recording subfolder name. -->
+    <string name="settings_recording_folder_apply">Apply folder</string>
     <!-- Settings toggle title for optional HUD. -->
     <string name="settings_hud_title">Performance HUD</string>
     <!-- Settings toggle supporting text for optional HUD. -->

@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.mastersoft.velocast.FeatureFlags
 import com.mastersoft.velocast.HudBitrateUnit
 import com.mastersoft.velocast.R
+import com.mastersoft.velocast.StreamCodecPreference
 import com.mastersoft.velocast.StreamQualityPreset
 import com.mastersoft.velocast.client.DeviceStore
 import com.mastersoft.velocast.client.LaunchMethod
@@ -16,6 +17,7 @@ import com.mastersoft.velocast.client.UnlockPinStore
 import com.mastersoft.velocast.designsystem.components.HudCorner
 import com.mastersoft.velocast.designsystem.components.ToolboxAction
 import com.mastersoft.velocast.protocol.KeyStoreSecurityException
+import com.mastersoft.velocast.recording.MediaStoreRecordingOutput
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -67,6 +69,12 @@ data class SettingsUiState(
     val autoConnectEnabled: Boolean = true,
     val keepOldPhoneAwake: Boolean = true,
     val qualityPreset: StreamQualityPreset = StreamQualityPreset.AUTO,
+    val streamCodecPreference: StreamCodecPreference = StreamCodecPreference.AUTO,
+    val customBitrateMbps: Int? = null,
+    val streamResolutionScale: Float = 1.0f,
+    val recordingIncludeAudio: Boolean = true,
+    val recordingSubfolder: String = MediaStoreRecordingOutput.DEFAULT_SUBFOLDER,
+    val streamAndRecordingExpanded: Boolean = false,
     val hudEnabled: Boolean = false,
     val hudCorner: HudCorner = HudCorner.TopEnd,
     val hudShowFps: Boolean = true,
@@ -104,6 +112,13 @@ sealed interface SettingsPreferenceAction {
         SettingsPreferenceAction
     data object ResetToolboxActions : SettingsPreferenceAction
     data object ToggleToolboxSection : SettingsPreferenceAction
+    data class SetStreamCodecPreference(val preference: StreamCodecPreference) :
+        SettingsPreferenceAction
+    data class SetCustomBitrateMbps(val bitrateMbps: Int?) : SettingsPreferenceAction
+    data class SetStreamResolutionScale(val scale: Float) : SettingsPreferenceAction
+    data class SetRecordingIncludeAudio(val enabled: Boolean) : SettingsPreferenceAction
+    data class SetRecordingSubfolder(val subfolder: String) : SettingsPreferenceAction
+    data object ToggleStreamAndRecordingSection : SettingsPreferenceAction
     data object ToggleAdvanced : SettingsPreferenceAction
 }
 
@@ -168,6 +183,12 @@ class SettingsViewModel(
                     autoConnectEnabled = prefs.autoConnectEnabled,
                     keepOldPhoneAwake = prefs.keepOldPhoneAwake,
                     qualityPreset = prefs.qualityPreset,
+                    streamCodecPreference = prefs.streamCodecPreference,
+                    customBitrateMbps = prefs.customBitrateMbps,
+                    streamResolutionScale = prefs.streamResolutionScale,
+                    recordingIncludeAudio = prefs.recordingIncludeAudio,
+                    recordingSubfolder = prefs.recordingSubfolder,
+                    streamAndRecordingExpanded = extras.streamAndRecordingExpanded,
                     hudEnabled = prefs.hudEnabled,
                     hudCorner = prefs.hudCorner,
                     hudShowFps = prefs.hudShowFps,
@@ -223,10 +244,39 @@ class SettingsViewModel(
             SettingsPreferenceAction.ToggleToolboxSection ->
                 mutableUiExtras.update { it.copy(toolboxExpanded = !it.toolboxExpanded) }
 
+            SettingsPreferenceAction.ToggleStreamAndRecordingSection ->
+                mutableUiExtras.update {
+                    it.copy(streamAndRecordingExpanded = !it.streamAndRecordingExpanded)
+                }
+
             SettingsPreferenceAction.ToggleAdvanced ->
                 mutableUiExtras.update { it.copy(advancedExpanded = !it.advancedExpanded) }
 
-            else -> applyHudPreferenceAction(action)
+            else -> {
+                applyHudPreferenceAction(action)
+                applyStreamAndRecordingAction(action)
+            }
+        }
+    }
+
+    private fun applyStreamAndRecordingAction(action: SettingsPreferenceAction) {
+        when (action) {
+            is SettingsPreferenceAction.SetStreamCodecPreference ->
+                settingsGateway.streamAndRecording.setStreamCodecPreference(action.preference)
+
+            is SettingsPreferenceAction.SetCustomBitrateMbps ->
+                settingsGateway.streamAndRecording.setCustomBitrateMbps(action.bitrateMbps)
+
+            is SettingsPreferenceAction.SetStreamResolutionScale ->
+                settingsGateway.streamAndRecording.setStreamResolutionScale(action.scale)
+
+            is SettingsPreferenceAction.SetRecordingIncludeAudio ->
+                settingsGateway.streamAndRecording.setRecordingIncludeAudio(action.enabled)
+
+            is SettingsPreferenceAction.SetRecordingSubfolder ->
+                settingsGateway.streamAndRecording.setRecordingSubfolder(action.subfolder)
+
+            else -> Unit
         }
     }
 
@@ -313,6 +363,7 @@ class SettingsViewModel(
     private data class SettingsUiExtras(
         val advancedExpanded: Boolean = false,
         val toolboxExpanded: Boolean = false,
+        val streamAndRecordingExpanded: Boolean = false,
         val revokeDeviceId: String? = null,
         val unlockDialog: UnlockSetupDialogState? = null,
         val refreshTick: Int = 0

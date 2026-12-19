@@ -7,6 +7,7 @@ import com.mastersoft.velocast.protocol.Codec
 import com.mastersoft.velocast.protocol.CodecConfig
 import com.mastersoft.velocast.protocol.FrameFlags
 import com.mastersoft.velocast.protocol.MessageType
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
@@ -15,6 +16,7 @@ import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -30,7 +32,7 @@ class SessionRecorderTest {
     private class FakeMuxerBackend(private val audioTrackError: RuntimeException? = null) :
         MuxerBackend {
         var videoConfig: RecordingVideoConfig? = null
-        var audioConfig: AudioConfig? = null
+        var audioConfig: RecordingAudioConfig? = null
         var started = false
         var stopped = false
         var closed = false
@@ -41,7 +43,7 @@ class SessionRecorderTest {
             return 0
         }
 
-        override fun addAudioTrack(config: AudioConfig): Int {
+        override fun addAudioTrack(config: RecordingAudioConfig): Int {
             audioTrackError?.let { throw it }
             audioConfig = config
             return 1
@@ -69,6 +71,61 @@ class SessionRecorderTest {
 
         override fun stop() {
             stopped = true
+        }
+
+        override fun close() {
+            closed = true
+        }
+    }
+
+    private class FakeAacEncoderBackend(
+        private val startError: RuntimeException? = null,
+        private val emitTrailingOnFinish: Boolean = false
+    ) : AacEncoderBackend {
+        var startedSampleRateHz = 0
+        var startedChannelCount = 0
+        var startedBitrateBps = 0
+        var encodedCalls = 0
+        var finishCalled = false
+        var closed = false
+        val csd0 = byteArrayOf(0x11, 0x90.toByte())
+
+        override fun start(
+            sampleRateHz: Int,
+            channelCount: Int,
+            bitrateBps: Int
+        ): RecordingAudioConfig {
+            startError?.let { throw it }
+            startedSampleRateHz = sampleRateHz
+            startedChannelCount = channelCount
+            startedBitrateBps = bitrateBps
+            return RecordingAudioConfig(
+                sampleRateHz = sampleRateHz,
+                channelCount = channelCount,
+                csd0 = csd0,
+                bitrateBps = bitrateBps
+            )
+        }
+
+        override fun encode(
+            pcm: ByteArray,
+            offset: Int,
+            length: Int,
+            ptsUs: Long,
+            onSample: EncodedAacSampleConsumer
+        ) {
+            encodedCalls += 1
+            val fakeAacFrame =
+                byteArrayOf(0xAA.toByte(), encodedCalls.toByte(), (length and 0xFF).toByte())
+            onSample.onEncodedSample(fakeAacFrame, 0, fakeAacFrame.size, ptsUs)
+        }
+
+        override fun finish(lastPtsUs: Long, onSample: EncodedAacSampleConsumer) {
+            finishCalled = true
+            if (emitTrailingOnFinish) {
+                val tail = byteArrayOf(0xEE.toByte())
+                onSample.onEncodedSample(tail, 0, tail.size, lastPtsUs + 21_333L)
+            }
         }
 
         override fun close() {
@@ -123,17 +180,6 @@ class SessionRecorderTest {
         payloadLength = payload.size
     )
 
-    private fun audioFrame(ptsUs: Long, payload: ByteArray = byteArrayOf(9, 8, 7)): ReceivedFrame =
-        ReceivedFrame(
-            type = MessageType.AUDIO,
-            flags = 0,
-            seq = 1,
-            ptsUs = ptsUs,
-            captureUs = ptsUs,
-            payload = payload,
-            payloadLength = payload.size
-        )
-
     @Test
     fun `waits for first keyframe and normalizes monotonic PTS from zero`() = runBlocking {
         val clock = FakeClock(nowMs = 5_000L)
@@ -141,7 +187,7 @@ class SessionRecorderTest {
         val recorder = SessionRecorder(
             clock = clock,
             onRequestKeyframe = { keyframeReasons += it },
-            opusSupported = true
+            aacEncoderFactory = { FakeAacEncoderBackend() }
         )
         try {
             recorder.onVideoSize(1080, 2400)
@@ -155,11 +201,11 @@ class SessionRecorderTest {
             assertEquals(RecordingState.Starting, recorder.state.value)
             assertEquals(listOf("screen_recording"), keyframeReasons)
 
-            // Non-keyframe and audio before keyframe must be ignored.
+            // Non-keyframe and PCM audio before keyframe must be ignored.
             recorder.onVideoFrame(videoFrame(ptsUs = 900_000L, keyframe = false))
-            recorder.onAudioFrame(audioFrame(ptsUs = 950_000L))
+            recorder.onAudioPcm(ByteArray(3840), 3840, ptsUs = 950_000L)
 
-            // First keyframe anchors basePtsUs = 1_000_000L.
+            // First keyframe anchors videoBasePtsUs = 1_000_000L.
             recorder.onVideoFrame(videoFrame(ptsUs = 1_000_000L, keyframe = true))
             val recordingState = withTimeout(2_000L) {
                 recorder.state.first { it is RecordingState.Recording }
@@ -199,82 +245,162 @@ class SessionRecorderTest {
     }
 
     @Test
-    fun `muxes video and Opus audio tracks when audio config is active`() = runBlocking {
-        val clock = FakeClock(nowMs = 20_000L)
-        val recorder = SessionRecorder(clock = clock, opusSupported = true)
-        try {
-            val audioCfg = AudioConfig(48_000, 2, AudioConfig.buildOpusHead(48_000, 2))
-            recorder.onVideoSize(1080, 1920)
-            recorder.onCodecConfig(CodecConfig(Codec.H265, avcCsd))
-            recorder.setAudioForwardingActive(true)
-            recorder.onAudioConfig(audioCfg)
+    fun `encodes AAC-LC audio and normalizes independent video and audio PTS bases from zero`() =
+        runBlocking {
+            val clock = FakeClock(nowMs = 20_000L)
+            val fakeAac = FakeAacEncoderBackend(emitTrailingOnFinish = true)
+            val recorder = SessionRecorder(
+                clock = clock,
+                aacEncoderFactory = { fakeAac }
+            )
+            try {
+                val audioCfg = AudioConfig(48_000, 2, AudioConfig.buildOpusHead(48_000, 2))
+                recorder.onVideoSize(1080, 1920)
+                recorder.onCodecConfig(CodecConfig(Codec.H265, avcCsd))
+                recorder.setAudioForwardingActive(true)
+                recorder.onAudioConfig(audioCfg)
 
-            val target = FakeRecordingTarget()
-            val resultDeferred = async(start = CoroutineStart.UNDISPATCHED) {
-                recorder.results.first()
+                val target = FakeRecordingTarget()
+                val resultDeferred = async(start = CoroutineStart.UNDISPATCHED) {
+                    recorder.results.first()
+                }
+                assertTrue(recorder.startRecording(target, includeAudio = true))
+
+                // Video PTS uses a 20-hour host uptime origin (72_000_000_000 us),
+                // while audio PTS uses a 15-second session origin (15_000_000 us).
+                val videoOriginUs = 72_000_000_000L
+                val audioOriginUs = 15_000_000L
+
+                recorder.onVideoFrame(videoFrame(ptsUs = videoOriginUs, keyframe = true))
+                val pcmChunk = ByteArray(3840) { 0x2A }
+                recorder.onAudioPcm(pcmChunk, pcmChunk.size, ptsUs = audioOriginUs)
+                recorder.onAudioPcm(pcmChunk, pcmChunk.size, ptsUs = audioOriginUs + 20_000L)
+                // Duplicate audio PTS must stay strictly monotonic.
+                recorder.onAudioPcm(pcmChunk, pcmChunk.size, ptsUs = audioOriginUs + 20_000L)
+                recorder.onVideoFrame(
+                    videoFrame(ptsUs = videoOriginUs + 33_333L, keyframe = false)
+                )
+
+                clock.nowMs = 21_000L
+                recorder.stopRecording().await()
+                val saved = withTimeout(2_000L) { resultDeferred.await() } as RecordingResult.Saved
+
+                assertTrue(saved.includesAudio)
+                assertEquals(48_000, fakeAac.startedSampleRateHz)
+                assertEquals(2, fakeAac.startedChannelCount)
+                assertEquals(128_000, fakeAac.startedBitrateBps)
+                assertTrue(fakeAac.finishCalled)
+                assertTrue(fakeAac.closed)
+
+                val muxedAudioCfg = target.muxer.audioConfig
+                assertNotNull(muxedAudioCfg)
+                assertEquals(48_000, muxedAudioCfg?.sampleRateHz)
+                assertEquals(2, muxedAudioCfg?.channelCount)
+                assertEquals(128_000, muxedAudioCfg?.bitrateBps)
+                assertArrayEquals(fakeAac.csd0, muxedAudioCfg?.csd0)
+
+                val videoSamples = target.muxer.samples.filter { it.trackIndex == 0 }
+                val audioSamples = target.muxer.samples.filter { it.trackIndex == 1 }
+                assertEquals(listOf(0L, 33_333L), videoSamples.map { it.ptsUs })
+                assertEquals(listOf(0L, 20_000L, 20_001L, 41_334L), audioSamples.map { it.ptsUs })
+            } finally {
+                recorder.close()
             }
-            assertTrue(recorder.startRecording(target))
-
-            recorder.onVideoFrame(videoFrame(ptsUs = 2_000_000L, keyframe = true))
-            recorder.onAudioFrame(audioFrame(ptsUs = 2_005_000L))
-            recorder.onAudioFrame(audioFrame(ptsUs = 2_005_000L))
-            recorder.onVideoFrame(videoFrame(ptsUs = 2_033_333L, keyframe = false))
-
-            clock.nowMs = 21_000L
-            recorder.stopRecording().await()
-            val saved = withTimeout(2_000L) { resultDeferred.await() } as RecordingResult.Saved
-
-            assertTrue(saved.includesAudio)
-            assertEquals(audioCfg, target.muxer.audioConfig)
-            val videoSamples = target.muxer.samples.filter { it.trackIndex == 0 }
-            val audioSamples = target.muxer.samples.filter { it.trackIndex == 1 }
-            assertEquals(listOf(0L, 33_333L), videoSamples.map { it.ptsUs })
-            assertEquals(listOf(5_000L, 5_001L), audioSamples.map { it.ptsUs })
-        } finally {
-            recorder.close()
         }
-    }
 
     @Test
-    fun `falls back to video-only when Opus audio track is unsupported`() = runBlocking {
-        val recorder = SessionRecorder(clock = FakeClock(), opusSupported = true)
-        try {
-            val audioCfg = AudioConfig(48_000, 2, AudioConfig.buildOpusHead(48_000, 2))
-            recorder.onVideoSize(720, 1280)
-            recorder.onCodecConfig(CodecConfig(Codec.H264, avcCsd))
-            recorder.setAudioForwardingActive(true)
-            recorder.onAudioConfig(audioCfg)
-
-            val muxer = FakeMuxerBackend(
-                audioTrackError = IllegalArgumentException("audio/opus unsupported")
+    fun `includeAudio false produces video-only MP4 even when audio forwarding is active`() =
+        runBlocking {
+            var encoderFactoryCalls = 0
+            val recorder = SessionRecorder(
+                clock = FakeClock(),
+                aacEncoderFactory = {
+                    encoderFactoryCalls += 1
+                    FakeAacEncoderBackend()
+                }
             )
-            val target = FakeRecordingTarget(muxer = muxer)
-            val resultDeferred = async(start = CoroutineStart.UNDISPATCHED) {
-                recorder.results.first()
+            try {
+                val audioCfg = AudioConfig(48_000, 2, AudioConfig.buildOpusHead(48_000, 2))
+                recorder.onVideoSize(1080, 1920)
+                recorder.onCodecConfig(CodecConfig(Codec.H264, avcCsd))
+                recorder.setAudioForwardingActive(true)
+                recorder.onAudioConfig(audioCfg)
+
+                val target = FakeRecordingTarget()
+                val resultDeferred = async(start = CoroutineStart.UNDISPATCHED) {
+                    recorder.results.first()
+                }
+                assertTrue(recorder.startRecording(target, includeAudio = false))
+
+                recorder.onVideoFrame(videoFrame(ptsUs = 1_000_000L, keyframe = true))
+                recorder.onAudioPcm(ByteArray(3840), 3840, ptsUs = 500_000L)
+                recorder.onVideoFrame(videoFrame(ptsUs = 1_016_666L, keyframe = false))
+
+                recorder.stopRecording().await()
+                val saved = withTimeout(2_000L) { resultDeferred.await() } as RecordingResult.Saved
+
+                assertFalse(saved.includesAudio)
+                assertEquals(0, encoderFactoryCalls)
+                assertNull(target.muxer.audioConfig)
+                assertTrue(target.muxer.samples.all { it.trackIndex == 0 })
+                assertEquals(listOf(0L, 16_666L), target.muxer.samples.map { it.ptsUs })
+            } finally {
+                recorder.close()
             }
-            assertTrue(recorder.startRecording(target))
-
-            recorder.onVideoFrame(videoFrame(ptsUs = 500_000L, keyframe = true))
-            recorder.onAudioFrame(audioFrame(ptsUs = 510_000L))
-            recorder.onVideoFrame(videoFrame(ptsUs = 533_000L, keyframe = false))
-
-            recorder.stopRecording().await()
-            val saved = withTimeout(2_000L) { resultDeferred.await() } as RecordingResult.Saved
-
-            assertFalse(saved.includesAudio)
-            assertEquals(1, target.commitCount)
-            assertEquals(0, target.discardCount)
-            assertTrue(muxer.samples.all { it.trackIndex == 0 })
-            assertEquals(2, muxer.samples.size)
-        } finally {
-            recorder.close()
         }
-    }
+
+    @Test
+    fun `degrades gracefully to video-only MP4 and logs warning when AAC encoder creation fails`() =
+        runBlocking {
+            val warnings = CopyOnWriteArrayList<String>()
+            val failingEncoder = FakeAacEncoderBackend(
+                startError = IllegalStateException("audio/mp4a-latm encoder unavailable")
+            )
+            val recorder = SessionRecorder(
+                clock = FakeClock(),
+                aacEncoderFactory = { failingEncoder },
+                onWarning = { warnings += it }
+            )
+            try {
+                val audioCfg = AudioConfig(48_000, 2, AudioConfig.buildOpusHead(48_000, 2))
+                recorder.onVideoSize(720, 1280)
+                recorder.onCodecConfig(CodecConfig(Codec.H264, avcCsd))
+                recorder.setAudioForwardingActive(true)
+                recorder.onAudioConfig(audioCfg)
+
+                val target = FakeRecordingTarget()
+                val resultDeferred = async(start = CoroutineStart.UNDISPATCHED) {
+                    recorder.results.first()
+                }
+                assertTrue(recorder.startRecording(target, includeAudio = true))
+
+                recorder.onVideoFrame(videoFrame(ptsUs = 500_000L, keyframe = true))
+                recorder.onAudioPcm(ByteArray(3840), 3840, ptsUs = 510_000L)
+                recorder.onVideoFrame(videoFrame(ptsUs = 533_000L, keyframe = false))
+
+                recorder.stopRecording().await()
+                val saved = withTimeout(2_000L) { resultDeferred.await() } as RecordingResult.Saved
+
+                assertFalse(saved.includesAudio)
+                assertTrue(failingEncoder.closed)
+                assertEquals(1, warnings.size)
+                assertTrue(warnings.single().contains("video-only"))
+                assertEquals(1, target.commitCount)
+                assertEquals(0, target.discardCount)
+                assertTrue(target.muxer.samples.all { it.trackIndex == 0 })
+                assertEquals(2, target.muxer.samples.size)
+            } finally {
+                recorder.close()
+            }
+        }
 
     @Test
     fun `auto-finalizes cleanly on mid-session resolution change and session disconnect`() =
         runBlocking {
-            val recorder = SessionRecorder(clock = FakeClock(), opusSupported = false)
+            val recorder = SessionRecorder(
+                clock = FakeClock(),
+                aacEncoderFactory = { FakeAacEncoderBackend() }
+            )
             try {
                 recorder.onVideoSize(1080, 2400)
                 recorder.onCodecConfig(CodecConfig(Codec.H264, avcCsd))
@@ -317,7 +443,10 @@ class SessionRecorderTest {
 
     @Test
     fun `discards empty recording cleanly when stopped before first keyframe`() = runBlocking {
-        val recorder = SessionRecorder(clock = FakeClock(), opusSupported = true)
+        val recorder = SessionRecorder(
+            clock = FakeClock(),
+            aacEncoderFactory = { FakeAacEncoderBackend() }
+        )
         try {
             recorder.onVideoSize(1080, 2400)
             recorder.onCodecConfig(CodecConfig(Codec.H264, avcCsd))

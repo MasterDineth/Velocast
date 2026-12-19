@@ -110,7 +110,7 @@ class PipelineZeroAllocTest {
     @Test
     fun `idle session recorder allocates zero bytes per video and audio frame`() {
         val pool = FrameBufferPool(capacity = 4, initialBufferBytes = 1024)
-        val recorder = SessionRecorder(opusSupported = false)
+        val recorder = SessionRecorder()
         val allocPerFrame = try {
             measureIdleRecorderAllocPerFrame(frames = 200, pool = pool, recorder = recorder)
         } finally {
@@ -223,15 +223,19 @@ class PipelineZeroAllocTest {
         recorder: SessionRecorder
     ): Long {
         val sample = pool.acquireVideoFrame(256)
+        val pcmSample = ByteArray(3840)
+        val tap = AudioPcmTap { pcm, len, ptsUs ->
+            recorder.onAudioPcm(pcm, len, ptsUs)
+        }
         return try {
             for (i in 1..40) {
                 recorder.onVideoFrame(sample)
-                recorder.onAudioFrame(sample)
+                tap.onPcm(pcmSample, pcmSample.size, i * 20_000L)
             }
             val start = currentThreadAllocatedBytes()
             for (i in 1..frames) {
                 recorder.onVideoFrame(sample)
-                recorder.onAudioFrame(sample)
+                tap.onPcm(pcmSample, pcmSample.size, i * 20_000L)
             }
             ((currentThreadAllocatedBytes() - start).coerceAtLeast(0L)) / frames
         } finally {

@@ -3,6 +3,7 @@
 package com.mastersoft.velocast.ui
 
 import com.mastersoft.velocast.HudBitrateUnit
+import com.mastersoft.velocast.StreamCodecPreference
 import com.mastersoft.velocast.StreamQualityPreset
 import com.mastersoft.velocast.client.InMemoryDeviceStore
 import com.mastersoft.velocast.client.InMemoryUnlockPinStore
@@ -275,5 +276,38 @@ class SettingsViewModelTest {
                 ToolboxAction.entries.toSet(),
                 gateway.mutablePrefs.value.enabledToolboxActions
             )
+        }
+
+    @Test
+    fun `stream and recording preferences update codec scale bitrate audio and sanitized folder`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val gateway = FakeViewerSettingsGateway()
+            val vm = SettingsViewModel(InMemoryDeviceStore(), gateway)
+            runCurrent()
+
+            assertEquals(StreamCodecPreference.AUTO, vm.uiState.value.streamCodecPreference)
+            assertNull(vm.uiState.value.customBitrateMbps)
+            assertEquals(1.0f, vm.uiState.value.streamResolutionScale, 0.001f)
+            assertTrue(vm.uiState.value.recordingIncludeAudio)
+            assertEquals("VeloCast", vm.uiState.value.recordingSubfolder)
+
+            vm.onPreferenceAction(SettingsPreferenceAction.ToggleStreamAndRecordingSection)
+            vm.onPreferenceAction(
+                SettingsPreferenceAction.SetStreamCodecPreference(StreamCodecPreference.H264)
+            )
+            vm.onPreferenceAction(SettingsPreferenceAction.SetCustomBitrateMbps(12))
+            vm.onPreferenceAction(SettingsPreferenceAction.SetStreamResolutionScale(0.75f))
+            vm.onPreferenceAction(SettingsPreferenceAction.SetRecordingIncludeAudio(false))
+            vm.onPreferenceAction(
+                SettingsPreferenceAction.SetRecordingSubfolder("Movies/../Field Tests")
+            )
+            runCurrent()
+
+            assertTrue(vm.uiState.value.streamAndRecordingExpanded)
+            assertEquals(StreamCodecPreference.H264, vm.uiState.value.streamCodecPreference)
+            assertEquals(12, vm.uiState.value.customBitrateMbps)
+            assertEquals(0.75f, vm.uiState.value.streamResolutionScale, 0.001f)
+            assertFalse(vm.uiState.value.recordingIncludeAudio)
+            assertEquals("Field Tests", vm.uiState.value.recordingSubfolder)
         }
 }

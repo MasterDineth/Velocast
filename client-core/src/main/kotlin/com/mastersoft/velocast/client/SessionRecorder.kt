@@ -1,6 +1,6 @@
 package com.mastersoft.velocast.client
 
-import android.os.Build
+import android.util.Log
 import com.mastersoft.velocast.protocol.AudioConfig
 import com.mastersoft.velocast.protocol.Codec
 import com.mastersoft.velocast.protocol.CodecConfig
@@ -39,17 +39,30 @@ sealed interface RecordingResult {
     data class Failed(val reason: String) : RecordingResult
 }
 
+/** Best-effort Logcat warning logger safe under pure-JVM unit tests. */
+internal fun defaultLogRecorderWarning(message: String) {
+    try {
+        Log.w(RECORDER_LOG_TAG, message)
+    } catch (_: RuntimeException) {
+        // Ignore unmocked android.util.Log in pure-JVM unit tests.
+    }
+}
+
+private const val RECORDER_LOG_TAG = "SessionRecorder"
+
 /**
- * Zero-reencode MP4 screen recorder muxing incoming H.264/HEVC video frames (and optional Opus
- * audio frames when active on API 29+) directly onto a dedicated single-thread writer (`S18C`).
+ * Zero-reencode MP4 screen recorder muxing incoming H.264/HEVC video frames directly and encoding
+ * optional tapped PCM16 audio into universal AAC-LC (`audio/mp4a-latm`) on a dedicated single-thread
+ * writer (`S18C`).
  *
- * When [state] is [RecordingState.Idle], [onVideoFrame] and [onAudioFrame] return after a single
+ * When [state] is [RecordingState.Idle], [onVideoFrame] and [onAudioPcm] return after a single
  * volatile read with zero allocations or payload copies.
  */
 class SessionRecorder(
     clock: SessionClock = SystemSessionClock,
     private val onRequestKeyframe: (reason: String) -> Unit = {},
-    opusSupported: Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q,
+    aacEncoderFactory: () -> AacEncoderBackend = { AndroidMediaCodecAacEncoder() },
+    onWarning: (message: String) -> Unit = ::defaultLogRecorderWarning,
     queueCapacity: Int = DEFAULT_QUEUE_CAPACITY
 ) : Closeable {
     private val closed = AtomicBoolean(false)
@@ -63,7 +76,8 @@ class SessionRecorder(
         MuxerWriterWorker(
             queue = queue,
             clock = clock,
-            opusSupported = opusSupported,
+            aacEncoderFactory = aacEncoderFactory,
+            onWarning = onWarning,
             onStarted = gate::onWriterStarted,
             onFinished = gate::onWriterFinished
         ),
@@ -79,10 +93,10 @@ class SessionRecorder(
     /** Updates the cached video codec CSD, auto-finalizing if codec or dimensions changed mid-clip. */
     fun onCodecConfig(config: CodecConfig) = gate.onCodecConfig(config)
 
-    /** Marks whether Opus audio forwarding is negotiated and healthy for the current session. */
+    /** Marks whether audio forwarding is negotiated and healthy for the current session. */
     fun setAudioForwardingActive(active: Boolean) = gate.setAudioForwardingActive(active)
 
-    /** Caches the latest Opus audio configuration for subsequent recordings. */
+    /** Caches the latest forwarded audio configuration for subsequent recordings. */
     fun onAudioConfig(config: AudioConfig) = gate.onAudioConfig(config)
 
     /**
@@ -108,21 +122,24 @@ class SessionRecorder(
     }
 
     /**
-     * Hot-path audio frame hook called before [AudioPlayer.onAudioFrame].
-     * Performs zero allocations when not recording.
+     * Hot-path decoded PCM16 audio tap invoked before viewer mute attenuation.
+     * Performs zero allocations when not recording or when audio recording is disabled.
      */
-    fun onAudioFrame(frame: ReceivedFrame) {
-        if (!gate.capturing || !gate.keyframeSeen) return
-        val length = frame.payloadLength
-        if (length > 0) {
-            val copy = frame.payload.copyOfRange(0, length)
-            queue.offer(RecorderEvent.AudioSample(gate.activeToken, copy, frame.ptsUs))
+    fun onAudioPcm(pcm: ByteArray, length: Int, ptsUs: Long) {
+        if (!gate.capturingAudio || !gate.keyframeSeen) return
+        val safeLength = minOf(length, pcm.size)
+        if (safeLength > 0) {
+            val copy = pcm.copyOfRange(0, safeLength)
+            queue.offer(RecorderEvent.PcmAudioSample(gate.activeToken, copy, ptsUs))
         }
     }
 
-    /** Starts a new recording targeting [target], requesting a keyframe from the host. */
-    fun startRecording(target: RecordingOutputTarget): Boolean {
-        val started = !closed.get() && gate.tryStart(target)
+    /**
+     * Starts a new recording targeting [target], requesting a keyframe from the host.
+     * When [includeAudio] is `false`, produces a video-only MP4 even if audio forwarding is active.
+     */
+    fun startRecording(target: RecordingOutputTarget, includeAudio: Boolean = true): Boolean {
+        val started = !closed.get() && gate.tryStart(target, includeAudio)
         if (started) {
             onRequestKeyframe(KEYFRAME_REASON_RECORDING)
         }
@@ -172,6 +189,9 @@ private class RecordingCaptureGate(private val queue: ArrayBlockingQueue<Recorde
     var capturing: Boolean = false
 
     @Volatile
+    var capturingAudio: Boolean = false
+
+    @Volatile
     var keyframeSeen: Boolean = false
 
     @Volatile
@@ -207,7 +227,7 @@ private class RecordingCaptureGate(private val queue: ArrayBlockingQueue<Recorde
         synchronized(lock) { configCache.updateAudioConfig(config) }
     }
 
-    fun tryStart(target: RecordingOutputTarget): Boolean {
+    fun tryStart(target: RecordingOutputTarget, includeAudio: Boolean): Boolean {
         val startEvent: RecorderEvent.Start? = synchronized(lock) {
             if (mutableState.value !is RecordingState.Idle) {
                 null
@@ -217,18 +237,20 @@ private class RecordingCaptureGate(private val queue: ArrayBlockingQueue<Recorde
                     safeDiscard(target)
                     null
                 } else {
+                    val audioConfig = if (includeAudio) configCache.snapshotAudioConfig() else null
                     val token = tokenCounter.incrementAndGet()
                     activeToken = token
                     activeVideoConfig = videoConfig
                     pendingFinalize = null
                     keyframeSeen = false
+                    capturingAudio = audioConfig != null
                     capturing = true
                     mutableState.value = RecordingState.Starting
                     RecorderEvent.Start(
                         token = token,
                         target = target,
                         videoConfig = videoConfig,
-                        audioConfig = configCache.snapshotAudioConfig()
+                        audioConfig = audioConfig
                     )
                 }
             }
@@ -251,6 +273,7 @@ private class RecordingCaptureGate(private val queue: ArrayBlockingQueue<Recorde
     fun onWriterStarted(token: Long, startedAtMs: Long, includesAudio: Boolean) {
         synchronized(lock) {
             if (token == activeToken && mutableState.value is RecordingState.Starting) {
+                capturingAudio = includesAudio
                 mutableState.value = RecordingState.Recording(startedAtMs, includesAudio)
             }
         }
@@ -261,6 +284,7 @@ private class RecordingCaptureGate(private val queue: ArrayBlockingQueue<Recorde
         synchronized(lock) {
             if (token == activeToken) {
                 capturing = false
+                capturingAudio = false
                 keyframeSeen = false
                 activeVideoConfig = null
                 mutableState.value = RecordingState.Idle
@@ -283,6 +307,7 @@ private class RecordingCaptureGate(private val queue: ArrayBlockingQueue<Recorde
 
             else -> {
                 capturing = false
+                capturingAudio = false
                 keyframeSeen = false
                 mutableState.value = RecordingState.Finalizing
                 val deferred = CompletableDeferred<Unit>()
@@ -385,7 +410,7 @@ private sealed interface RecorderEvent {
         val isKeyframe: Boolean
     ) : RecorderEvent
 
-    data class AudioSample(val token: Long, val data: ByteArray, val ptsUs: Long) : RecorderEvent
+    data class PcmAudioSample(val token: Long, val data: ByteArray, val ptsUs: Long) : RecorderEvent
 
     data class Finalize(val token: Long, val done: CompletableDeferred<Unit>) : RecorderEvent
     data object Shutdown : RecorderEvent
@@ -398,20 +423,25 @@ private class ActiveMuxerContext(
     val audioConfig: AudioConfig?
 ) {
     var muxer: MuxerBackend? = null
+    var aacEncoder: AacEncoderBackend? = null
     var videoTrack: Int = -1
     var audioTrack: Int = -1
     var started: Boolean = false
-    var basePtsUs: Long = 0L
     var startedAtMs: Long = 0L
+    var videoBasePtsUs: Long = 0L
     var lastVideoPtsUs: Long = -1L
-    var lastAudioPtsUs: Long = -1L
     var videoFramesWritten: Int = 0
+    var audioBaseInitialized: Boolean = false
+    var audioBasePtsUs: Long = 0L
+    var lastAudioInputPtsUs: Long = -1L
+    var lastAudioMuxPtsUs: Long = -1L
 }
 
 private class MuxerWriterWorker(
     private val queue: ArrayBlockingQueue<RecorderEvent>,
     private val clock: SessionClock,
-    private val opusSupported: Boolean,
+    private val aacEncoderFactory: () -> AacEncoderBackend,
+    private val onWarning: (String) -> Unit,
     private val onStarted: (token: Long, startedAtMs: Long, includesAudio: Boolean) -> Unit,
     private val onFinished: (token: Long, result: RecordingResult?) -> Unit
 ) : Runnable {
@@ -431,7 +461,7 @@ private class MuxerWriterWorker(
 
                 is RecorderEvent.VideoSample -> handleVideoSample(event)
 
-                is RecorderEvent.AudioSample -> handleAudioSample(event)
+                is RecorderEvent.PcmAudioSample -> handleAudioSample(event)
 
                 is RecorderEvent.Finalize -> handleFinalize(event)
 
@@ -458,7 +488,7 @@ private class MuxerWriterWorker(
         if (ctx == null || ctx.token != sample.token) return
         val ready = ctx.started || (sample.isKeyframe && openAndStartMuxer(ctx, sample.ptsUs))
         if (!ready) return
-        val ptsUs = nextMonotonicPts(sample.ptsUs, ctx.basePtsUs, ctx.lastVideoPtsUs)
+        val ptsUs = nextMonotonicPts(sample.ptsUs, ctx.videoBasePtsUs, ctx.lastVideoPtsUs)
         ctx.lastVideoPtsUs = ptsUs
         try {
             ctx.muxer?.writeSampleData(
@@ -477,26 +507,37 @@ private class MuxerWriterWorker(
         }
     }
 
-    private fun handleAudioSample(sample: RecorderEvent.AudioSample) {
+    private fun handleAudioSample(sample: RecorderEvent.PcmAudioSample) {
         val ctx = active
-        val matchingActive = ctx != null && ctx.token == sample.token && ctx.started
-        if (!matchingActive || ctx.audioTrack < 0) return
-        val ptsUs = nextMonotonicPts(sample.ptsUs, ctx.basePtsUs, ctx.lastAudioPtsUs)
-        ctx.lastAudioPtsUs = ptsUs
-        try {
-            ctx.muxer?.writeSampleData(
-                trackIndex = ctx.audioTrack,
-                data = sample.data,
-                offset = 0,
-                size = sample.data.size,
-                ptsUs = ptsUs,
-                isKeyframe = false
-            )
-        } catch (e: IllegalStateException) {
-            failActive(ctx, e.message ?: "Audio write failed")
-        } catch (e: IllegalArgumentException) {
-            failActive(ctx, e.message ?: "Audio write failed")
+        val encoder = ctx?.aacEncoder
+        val matchingActive = ctx != null &&
+            ctx.token == sample.token &&
+            ctx.started &&
+            ctx.audioTrack >= 0 &&
+            encoder != null
+        if (!matchingActive) return
+        if (!ctx.audioBaseInitialized) {
+            ctx.audioBasePtsUs = sample.ptsUs
+            ctx.audioBaseInitialized = true
         }
+        val inputPtsUs =
+            nextMonotonicPts(sample.ptsUs, ctx.audioBasePtsUs, ctx.lastAudioInputPtsUs)
+        ctx.lastAudioInputPtsUs = inputPtsUs
+        try {
+            encoder.encode(sample.data, 0, sample.data.size, inputPtsUs) { data, off, size, pts ->
+                writeEncodedAudioSample(ctx, data, off, size, pts)
+            }
+        } catch (e: IllegalStateException) {
+            disableActiveAudioEncoder(ctx, e.message)
+        } catch (e: IllegalArgumentException) {
+            disableActiveAudioEncoder(ctx, e.message)
+        }
+    }
+
+    private fun disableActiveAudioEncoder(ctx: ActiveMuxerContext, detail: String?) {
+        safeCloseEncoder(ctx.aacEncoder)
+        ctx.aacEncoder = null
+        onWarning("AAC audio encoding stopped mid-recording: ${detail ?: "codec error"}")
     }
 
     private fun handleFinalize(event: RecorderEvent.Finalize) {
@@ -508,14 +549,14 @@ private class MuxerWriterWorker(
         }
     }
 
-    private fun openAndStartMuxer(ctx: ActiveMuxerContext, firstPtsUs: Long): Boolean = try {
+    private fun openAndStartMuxer(ctx: ActiveMuxerContext, firstVideoPtsUs: Long): Boolean = try {
         val muxer = ctx.target.openMuxer()
         ctx.muxer = muxer
         ctx.videoTrack = muxer.addVideoTrack(ctx.videoConfig)
-        ctx.audioTrack = tryAddAudioTrack(muxer, ctx.audioConfig)
+        ctx.audioTrack = trySetupAacAudioTrack(ctx, muxer, ctx.audioConfig)
         muxer.start()
         ctx.started = true
-        ctx.basePtsUs = firstPtsUs
+        ctx.videoBasePtsUs = firstVideoPtsUs
         ctx.startedAtMs = clock.monotonicMillis()
         onStarted(ctx.token, ctx.startedAtMs, ctx.audioTrack >= 0)
         true
@@ -533,20 +574,42 @@ private class MuxerWriterWorker(
         false
     }
 
-    private fun tryAddAudioTrack(muxer: MuxerBackend, audioConfig: AudioConfig?): Int =
-        if (audioConfig == null || !opusSupported) {
+    private fun trySetupAacAudioTrack(
+        ctx: ActiveMuxerContext,
+        muxer: MuxerBackend,
+        audioConfig: AudioConfig?
+    ): Int {
+        if (audioConfig == null) return -1
+        var encoder: AacEncoderBackend? = null
+        return try {
+            val created = aacEncoderFactory()
+            encoder = created
+            val trackConfig = created.start(
+                sampleRateHz = audioConfig.sampleRateHz,
+                channelCount = audioConfig.channelCount,
+                bitrateBps = RecordingAudioConfig.DEFAULT_AAC_BITRATE_BPS
+            )
+            val trackIndex = muxer.addAudioTrack(trackConfig)
+            ctx.aacEncoder = created
+            trackIndex
+        } catch (e: IOException) {
+            safeCloseEncoder(encoder)
+            onWarning("AAC audio encoder unavailable, recording video-only: ${e.message}")
             -1
-        } else {
-            try {
-                muxer.addAudioTrack(audioConfig)
-            } catch (_: IllegalArgumentException) {
-                -1
-            } catch (_: UnsupportedOperationException) {
-                -1
-            } catch (_: IllegalStateException) {
-                -1
-            }
+        } catch (e: IllegalStateException) {
+            safeCloseEncoder(encoder)
+            onWarning("AAC audio track setup failed, recording video-only: ${e.message}")
+            -1
+        } catch (e: IllegalArgumentException) {
+            safeCloseEncoder(encoder)
+            onWarning("AAC audio format unsupported, recording video-only: ${e.message}")
+            -1
+        } catch (e: UnsupportedOperationException) {
+            safeCloseEncoder(encoder)
+            onWarning("AAC audio track unsupported, recording video-only: ${e.message}")
+            -1
         }
+    }
 
     private fun finalizeCurrent(done: CompletableDeferred<Unit>?) {
         val ctx = active
@@ -558,6 +621,7 @@ private class MuxerWriterWorker(
         val result: RecordingResult? = if (ctx.started && ctx.videoFramesWritten > 0) {
             commitCompletedRecording(ctx)
         } else {
+            safeCloseEncoder(ctx.aacEncoder)
             safeCloseMuxer(ctx.muxer)
             safeDiscard(ctx.target)
             null
@@ -567,6 +631,7 @@ private class MuxerWriterWorker(
     }
 
     private fun commitCompletedRecording(ctx: ActiveMuxerContext): RecordingResult = try {
+        flushAudioEncoderBeforeStop(ctx, onWarning)
         ctx.muxer?.stop()
         safeCloseMuxer(ctx.muxer)
         ctx.target.commit()
@@ -594,6 +659,8 @@ private class MuxerWriterWorker(
 
     private fun failActive(ctx: ActiveMuxerContext, reason: String) {
         active = null
+        safeCloseEncoder(ctx.aacEncoder)
+        ctx.aacEncoder = null
         safeCloseMuxer(ctx.muxer)
         safeDiscard(ctx.target)
         onFinished(ctx.token, RecordingResult.Failed(reason))
@@ -601,6 +668,43 @@ private class MuxerWriterWorker(
 
     private companion object {
         const val MICROS_PER_MILLI = 1_000L
+    }
+}
+
+private fun writeEncodedAudioSample(
+    ctx: ActiveMuxerContext,
+    data: ByteArray,
+    offset: Int,
+    size: Int,
+    encodedPtsUs: Long
+) {
+    val muxPtsUs = nextMonotonicPts(encodedPtsUs, 0L, ctx.lastAudioMuxPtsUs)
+    ctx.lastAudioMuxPtsUs = muxPtsUs
+    ctx.muxer?.writeSampleData(
+        trackIndex = ctx.audioTrack,
+        data = data,
+        offset = offset,
+        size = size,
+        ptsUs = muxPtsUs,
+        isKeyframe = false
+    )
+}
+
+private fun flushAudioEncoderBeforeStop(ctx: ActiveMuxerContext, onWarning: (String) -> Unit) {
+    val encoder = ctx.aacEncoder ?: return
+    ctx.aacEncoder = null
+    try {
+        if (ctx.audioTrack >= 0 && ctx.audioBaseInitialized) {
+            encoder.finish(ctx.lastAudioInputPtsUs.coerceAtLeast(0L)) { data, off, size, pts ->
+                writeEncodedAudioSample(ctx, data, off, size, pts)
+            }
+        }
+    } catch (e: IllegalStateException) {
+        onWarning("AAC audio drain on finalize failed: ${e.message}")
+    } catch (e: IllegalArgumentException) {
+        onWarning("AAC audio drain on finalize failed: ${e.message}")
+    } finally {
+        safeCloseEncoder(encoder)
     }
 }
 
@@ -621,6 +725,17 @@ private fun nextMonotonicPts(samplePtsUs: Long, basePtsUs: Long, lastPtsUs: Long
         lastPtsUs + 1L
     } else {
         normalized
+    }
+}
+
+private fun safeCloseEncoder(encoder: AacEncoderBackend?) {
+    if (encoder == null) return
+    try {
+        encoder.close()
+    } catch (_: IOException) {
+        // Best-effort close.
+    } catch (_: RuntimeException) {
+        // Best-effort close.
     }
 }
 

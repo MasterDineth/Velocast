@@ -22,5 +22,10 @@ data class VeloCastSemanticColors(
     val infoContainer: Color,
     val onInfoContainer: Color,
     val hudScrim: Color,
-    val onHudScrim: Color
+    val onHudScrim: Color,
+    val recordingBadge: Color = Color(DEFAULT_RECORDING_BADGE_HEX),
+    val onRecordingBadge: Color = Color(DEFAULT_ON_RECORDING_BADGE_HEX)
 )
+
+private const val DEFAULT_RECORDING_BADGE_HEX = 0xFFE53935
+private const val DEFAULT_ON_RECORDING_BADGE_HEX = 0xFFFFFFFF

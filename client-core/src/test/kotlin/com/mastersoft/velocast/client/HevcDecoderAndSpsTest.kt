@@ -58,11 +58,16 @@ class HevcDecoderAndSpsTest {
             codecPreference = ClientCodecPreference.AUTO,
             hwHevcSupported = true
         )
+        val featuresPreferHevc = SessionConfig.defaultWantedFeatures(
+            codecPreference = ClientCodecPreference.PREFER_H265,
+            hwHevcSupported = false
+        )
         val featuresH264Only = SessionConfig.defaultWantedFeatures(
             codecPreference = ClientCodecPreference.H264_ONLY,
             hwHevcSupported = true
         )
         assertTrue((featuresWithHw and Features.HEVC) != 0)
+        assertTrue((featuresPreferHevc and Features.HEVC) != 0)
         assertEquals(0, featuresH264Only and Features.HEVC)
     }
 

@@ -45,7 +45,8 @@ class ClientMediaSession(
     unlockTimings: UnlockTimings = UnlockTimings(),
     val clipboardSync: ClipboardSyncController? = null,
     audioDecoderFactory: () -> OpusDecoderBackend = { AsyncMediaCodecOpusDecoder() },
-    audioTrackSinkFactory: () -> AudioTrackSink = { AndroidLowLatencyAudioTrackSink() }
+    audioTrackSinkFactory: () -> AudioTrackSink = { AndroidLowLatencyAudioTrackSink() },
+    aacEncoderFactory: () -> AacEncoderBackend = { AndroidMediaCodecAacEncoder() }
 ) {
     val metrics = SessionMetrics(clock = clock)
     val viewportMapper = ViewportMapper()
@@ -68,19 +69,30 @@ class ClientMediaSession(
         onFrameSkipped = { metrics.recordSkippedNonKeyframe() }
     )
 
+    val recorder: SessionRecorder = SessionRecorder(
+        clock = clock,
+        onRequestKeyframe = { reason -> requestKeyframe(reason) },
+        aacEncoderFactory = aacEncoderFactory,
+        onWarning = { warning ->
+            defaultLogRecorderWarning(warning)
+            metrics.recordDiagnosticsEvent("RECORD", warning)
+        }
+    )
+
     val audioPlayer: AudioPlayer = AudioPlayer(
         scope = scope,
         jitterBuffer = AudioJitterBuffer(clock = clock),
         decoderFactory = audioDecoderFactory,
         trackSinkFactory = audioTrackSinkFactory,
         onStateChanged = { audioStatus, muted ->
+            if (audioStatus == AudioPlaybackStatus.Unavailable) {
+                recorder.setAudioForwardingActive(false)
+            }
             sessionEngineRef?.updateAudioState(audioStatus, muted)
+        },
+        initialPcmTap = AudioPcmTap { pcm, length, ptsUs ->
+            recorder.onAudioPcm(pcm, length, ptsUs)
         }
-    )
-
-    val recorder: SessionRecorder = SessionRecorder(
-        clock = clock,
-        onRequestKeyframe = { reason -> requestKeyframe(reason) }
     )
 
     @Volatile
@@ -129,7 +141,6 @@ class ClientMediaSession(
         }
 
         override fun onAudioFrame(frame: ReceivedFrame) {
-            recorder.onAudioFrame(frame)
             audioPlayer.onAudioFrame(frame)
         }
 
@@ -357,9 +368,14 @@ fun ClientMediaSession.toggleAudioMute() {
     audioPlayer.toggleMute()
 }
 
-/** Starts zero-reencode MP4 screen recording to [outputTarget] (`S18C`). */
-fun ClientMediaSession.startRecording(outputTarget: RecordingOutputTarget): Boolean =
-    recorder.startRecording(outputTarget)
+/**
+ * Starts zero-reencode MP4 screen recording to [outputTarget] (`S18C`).
+ * When [includeAudio] is `false`, omits the AAC audio track even if audio forwarding is active.
+ */
+fun ClientMediaSession.startRecording(
+    outputTarget: RecordingOutputTarget,
+    includeAudio: Boolean = true
+): Boolean = recorder.startRecording(outputTarget, includeAudio)
 
 /** Stops and finalizes the active screen recording, if any (`S18C`). */
 fun ClientMediaSession.stopRecording() {

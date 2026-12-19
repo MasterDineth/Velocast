@@ -1,6 +1,5 @@
 package com.mastersoft.velocast.ui.viewmodel
 
-import android.os.SystemClock
 import android.view.Surface
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
@@ -16,6 +15,7 @@ import com.mastersoft.velocast.client.RecordingResult
 import com.mastersoft.velocast.client.RecordingState
 import com.mastersoft.velocast.client.SessionMetricsSnapshot
 import com.mastersoft.velocast.client.SessionState
+import com.mastersoft.velocast.client.SystemSessionClock
 import com.mastersoft.velocast.client.TouchPipeline
 import com.mastersoft.velocast.client.UnlockAttemptState
 import com.mastersoft.velocast.designsystem.components.HudCorner
@@ -23,6 +23,7 @@ import com.mastersoft.velocast.designsystem.components.ToolboxAction
 import com.mastersoft.velocast.protocol.DeviceAction
 import com.mastersoft.velocast.protocol.KeyCodes
 import com.mastersoft.velocast.protocol.VideoSize
+import com.mastersoft.velocast.recording.MediaStoreRecordingOutput
 import com.mastersoft.velocast.screenshot.ScreenshotSaveResult
 import com.mastersoft.velocast.ui.error.ErrorFixAction
 import com.mastersoft.velocast.ui.error.ViewerErrorMapper
@@ -135,8 +136,11 @@ sealed interface MirrorViewerEvent {
     data class NavigateToAddDevice(val option: PairingOption) : MirrorViewerEvent
     data class RequestScreenshotCapture(val videoSize: VideoSize?) : MirrorViewerEvent
     data object RequestLegacyStoragePermission : MirrorViewerEvent
-    data class ShowRecordingSaved(val displayName: String, val uriString: String) :
-        MirrorViewerEvent
+    data class ShowRecordingSaved(
+        val displayName: String,
+        val uriString: String,
+        val subfolder: String = MediaStoreRecordingOutput.DEFAULT_SUBFOLDER
+    ) : MirrorViewerEvent
     data class ShowMessage(@StringRes val messageRes: Int, val arg: String? = null) :
         MirrorViewerEvent
     data object ShowDiagnosticsCopied : MirrorViewerEvent
@@ -153,7 +157,7 @@ class MirrorViewerViewModel(
     private val mirrorGateway: ViewerMirrorGateway,
     private val copyDiagnosticsAction: () -> Unit = {},
     private val nowMs: () -> Long = System::currentTimeMillis,
-    private val monotonicNowMs: () -> Long = SystemClock::elapsedRealtime
+    private val monotonicNowMs: () -> Long = SystemSessionClock::monotonicMillis
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(
         MirrorViewerUiState(
@@ -466,6 +470,7 @@ private class MirrorRecordingObserver(
     private val monotonicNowMs: () -> Long
 ) {
     private var timerJob: Job? = null
+    private var activeRecordingOriginMs: Long? = null
 
     fun start() {
         scope.launch {
@@ -477,7 +482,11 @@ private class MirrorRecordingObserver(
             controller.results.collect { result ->
                 when (result) {
                     is RecordingResult.Saved -> eventChannel.trySend(
-                        MirrorViewerEvent.ShowRecordingSaved(result.displayName, result.uriString)
+                        MirrorViewerEvent.ShowRecordingSaved(
+                            displayName = result.displayName,
+                            uriString = result.uriString,
+                            subfolder = controller.recordingSubfolder
+                        )
                     )
 
                     is RecordingResult.Failed -> eventChannel.trySend(
@@ -510,6 +519,7 @@ private class MirrorRecordingObserver(
     }
 
     fun cancelTimer() {
+        activeRecordingOriginMs = null
         timerJob?.cancel()
         timerJob = null
     }
@@ -517,11 +527,18 @@ private class MirrorRecordingObserver(
     private fun applyRecordingState(state: RecordingState) {
         when (state) {
             is RecordingState.Recording -> {
-                val initialElapsed = (monotonicNowMs() - state.startedAtMs).coerceAtLeast(0L)
-                mutableState.update {
-                    it.copy(recordingState = state, recordingElapsedMs = initialElapsed)
+                val alreadyTicking =
+                    activeRecordingOriginMs == state.startedAtMs && timerJob?.isActive == true
+                if (alreadyTicking) {
+                    mutableState.update { it.copy(recordingState = state) }
+                } else {
+                    activeRecordingOriginMs = state.startedAtMs
+                    val startedAt = monotonicNowMs()
+                    mutableState.update {
+                        it.copy(recordingState = state, recordingElapsedMs = 0L)
+                    }
+                    startTicker(startedAt)
                 }
-                startTicker(initialElapsed)
             }
 
             RecordingState.Starting -> {
@@ -536,14 +553,17 @@ private class MirrorRecordingObserver(
         }
     }
 
-    private fun startTicker(initialElapsedMs: Long) {
-        cancelTimer()
+    private fun startTicker(startedAtMs: Long) {
+        timerJob?.cancel()
         timerJob = scope.launch {
-            var elapsed = initialElapsedMs
+            var tickElapsed = 0L
             while (true) {
                 delay(TICK_INTERVAL_MS)
-                elapsed += TICK_INTERVAL_MS
-                mutableState.update { it.copy(recordingElapsedMs = elapsed) }
+                tickElapsed += TICK_INTERVAL_MS
+                val clockElapsed = (monotonicNowMs() - startedAtMs).coerceAtLeast(0L)
+                mutableState.update {
+                    it.copy(recordingElapsedMs = maxOf(tickElapsed, clockElapsed))
+                }
             }
         }
     }

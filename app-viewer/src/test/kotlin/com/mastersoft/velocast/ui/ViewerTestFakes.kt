@@ -5,6 +5,7 @@ package com.mastersoft.velocast.ui
 import android.view.Surface
 import androidx.compose.ui.unit.IntOffset
 import com.mastersoft.velocast.HudBitrateUnit
+import com.mastersoft.velocast.StreamCodecPreference
 import com.mastersoft.velocast.StreamQualityPreset
 import com.mastersoft.velocast.ViewerDiagnosticsSnapshot
 import com.mastersoft.velocast.client.CoordinatorState
@@ -25,10 +26,12 @@ import com.mastersoft.velocast.launcher.adb.PrepareStepId
 import com.mastersoft.velocast.launcher.adb.PrepareStepResult
 import com.mastersoft.velocast.launcher.adb.PrepareStepStatus
 import com.mastersoft.velocast.protocol.DeviceAction
+import com.mastersoft.velocast.recording.MediaStoreRecordingOutput
 import com.mastersoft.velocast.ui.viewmodel.FeatureFlagController
 import com.mastersoft.velocast.ui.viewmodel.MirrorRecordingController
 import com.mastersoft.velocast.ui.viewmodel.OnboardingGateway
 import com.mastersoft.velocast.ui.viewmodel.SettingsTelemetryUi
+import com.mastersoft.velocast.ui.viewmodel.StreamAndRecordingSettingsController
 import com.mastersoft.velocast.ui.viewmodel.ToolboxCustomizationController
 import com.mastersoft.velocast.ui.viewmodel.ViewerDiagnosticsGateway
 import com.mastersoft.velocast.ui.viewmodel.ViewerMirrorGateway
@@ -208,8 +211,11 @@ class FakeViewerMirrorGateway(
     var startRecordingCalls = 0
     var stopRecordingCalls = 0
     var startRecordingReturnValue = true
+    var recordingSubfolderValue = MediaStoreRecordingOutput.DEFAULT_SUBFOLDER
 
     override val recording: MirrorRecordingController = object : MirrorRecordingController {
+        override val recordingSubfolder: String
+            get() = recordingSubfolderValue
         override val state: StateFlow<RecordingState> = mutableRecordingState
         override val results: Flow<RecordingResult> = mutableRecordingResults
         override fun startRecording(): Boolean {
@@ -262,6 +268,31 @@ class FakeViewerSettingsGateway(
             }
         }
 
+    override val streamAndRecording: StreamAndRecordingSettingsController =
+        object : StreamAndRecordingSettingsController {
+            override fun setStreamCodecPreference(preference: StreamCodecPreference) {
+                mutablePrefs.value = mutablePrefs.value.copy(streamCodecPreference = preference)
+            }
+
+            override fun setCustomBitrateMbps(bitrateMbps: Int?) {
+                mutablePrefs.value = mutablePrefs.value.copy(customBitrateMbps = bitrateMbps)
+            }
+
+            override fun setStreamResolutionScale(scale: Float) {
+                mutablePrefs.value = mutablePrefs.value.copy(streamResolutionScale = scale)
+            }
+
+            override fun setRecordingIncludeAudio(enabled: Boolean) {
+                mutablePrefs.value = mutablePrefs.value.copy(recordingIncludeAudio = enabled)
+            }
+
+            override fun setRecordingSubfolder(subfolder: String) {
+                mutablePrefs.value = mutablePrefs.value.copy(
+                    recordingSubfolder = MediaStoreRecordingOutput.sanitizeSubfolder(subfolder)
+                )
+            }
+        }
+
     override fun setAutoConnectEnabled(enabled: Boolean) {
         mutablePrefs.value = mutablePrefs.value.copy(autoConnectEnabled = enabled)
     }
@@ -271,7 +302,11 @@ class FakeViewerSettingsGateway(
     }
 
     override fun setQualityPreset(preset: StreamQualityPreset) {
-        mutablePrefs.value = mutablePrefs.value.copy(qualityPreset = preset)
+        mutablePrefs.value = mutablePrefs.value.copy(
+            qualityPreset = preset,
+            customBitrateMbps = null,
+            streamResolutionScale = preset.scale
+        )
     }
 
     override fun setHudEnabled(enabled: Boolean) {
