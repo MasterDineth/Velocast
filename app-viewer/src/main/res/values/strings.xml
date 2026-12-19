@@ -437,18 +437,73 @@
     <!-- Honest limit 5. -->
     <string name="rescue_limit_dead_boot">Device will not boot or charge: Hardware repair or data recovery is required first.</string>
 
+    <!-- Settings Hub subtitle below the Settings headline. -->
+    <string name="settings_hub_subtitle">Manage your devices, stream, recording &amp; recovery</string>
+    <!-- Settings Hub paired host summary card subtitle; %1$s is model name. -->
+    <string name="settings_hub_paired_host_meta">%1$s · Paired host</string>
+    <!-- Settings Hub group heading: Stream and mirroring. -->
+    <string name="settings_group_stream_mirroring">Stream &amp; mirroring</string>
+    <!-- Settings Hub group heading: Devices and security. -->
+    <string name="settings_group_devices_security">Devices &amp; security</string>
+    <!-- Settings Hub group heading: Data and diagnostics. -->
+    <string name="settings_group_data_diagnostics">Data &amp; diagnostics</string>
+    <!-- Settings Hub group heading: App and legal. -->
+    <string name="settings_group_app_legal">App &amp; legal</string>
+    <!-- Settings category title and top bar title: Connection & Stream. -->
+    <string name="settings_cat_connection_stream">Connection &amp; Stream</string>
+    <!-- Settings Hub row subtitle for Connection & Stream. -->
+    <string name="settings_cat_connection_stream_sub">Auto-connect, audio, codec &amp; bitrate</string>
+    <!-- Settings category title and top bar title: Recording, Overlay & Toolbox. -->
+    <string name="settings_cat_recording_overlay">Recording, Overlay &amp; Toolbox</string>
+    <!-- Settings Hub row subtitle for Recording, Overlay & Toolbox. -->
+    <string name="settings_cat_recording_overlay_sub">MP4 audio, folder, HUD &amp; dock buttons</string>
+    <!-- Settings top bar title: Devices & Security. -->
+    <string name="settings_cat_devices_security">Devices &amp; Security</string>
+    <!-- Settings Hub row title for Devices & Unlock Helper. -->
+    <string name="settings_cat_devices_unlock_title">Devices &amp; Unlock Helper</string>
+    <!-- Settings Hub row subtitle for Devices & Unlock Helper. -->
+    <string name="settings_cat_devices_unlock_sub">Saved PIN &amp; paired devices</string>
+    <!-- Settings category title and top bar title: Data & Diagnostics. -->
+    <string name="settings_cat_data_diagnostics">Data &amp; Diagnostics</string>
+    <!-- Settings Hub row subtitle for Data & Diagnostics. -->
+    <string name="settings_cat_data_diagnostics_sub">Clipboard, file recovery &amp; logs</string>
+    <!-- Settings category title and top bar title: App & Legal. -->
+    <string name="settings_cat_app_legal">App &amp; Legal</string>
+    <!-- Settings Hub row subtitle for App & Legal. -->
+    <string name="settings_cat_app_legal_sub">Intro walkthrough, privacy &amp; version</string>
+    <!-- Dynamic trailing summary for Connection & Stream; %1$s preset, %2$s audio status. -->
+    <string name="settings_summary_stream">%1$s · %2$s</string>
+    <!-- Trailing summary audio enabled label. -->
+    <string name="settings_summary_audio_on">Audio on</string>
+    <!-- Trailing summary audio disabled label. -->
+    <string name="settings_summary_audio_off">Audio off</string>
+    <!-- Trailing summary when HUD is enabled. -->
+    <string name="settings_summary_hud_on">HUD on</string>
+    <!-- Trailing summary when HUD is disabled. -->
+    <string name="settings_summary_hud_off">HUD off</string>
+    <!-- Trailing summary when no devices are paired. -->
+    <string name="settings_summary_devices_none">No devices</string>
+    <!-- Trailing summary when one device is paired. -->
+    <string name="settings_summary_devices_one">1 device</string>
+    <!-- Trailing summary when multiple devices are paired; %1$d is count. -->
+    <string name="settings_summary_devices_many">%1$d devices</string>
+    <!-- Generic trailing summary enabled label. -->
+    <string name="settings_summary_on">On</string>
+    <!-- Generic trailing summary disabled label. -->
+    <string name="settings_summary_off">Off</string>
+
     <!-- Settings screen auto-connect toggle title. -->
     <string name="settings_auto_connect_title">Auto-connect on launch</string>
     <!-- Settings screen auto-connect toggle supporting text. -->
-    <string name="settings_auto_connect_subtitle">Automatically connect to your last ready device when opening VeloCast.</string>
-    <!-- Settings toggle title for keeping the remote device screen awake during sessions. -->
-    <string name="settings_keep_awake_title">Keep device awake</string>
+    <string name="settings_auto_connect_subtitle">Connect automatically to your last ready host device when opening VeloCast.</string>
+    <!-- Settings toggle title for keeping the host device screen awake during sessions. -->
+    <string name="settings_keep_awake_title">Keep host device awake</string>
     <!-- Settings toggle supporting text explaining battery and wake behaviour. -->
-    <string name="settings_keep_awake_subtitle">Prevent the mirrored screen from timing out. Uses more battery when unplugged.</string>
+    <string name="settings_keep_awake_subtitle">Prevent the host device screen from timing out while mirroring. Uses more battery when unplugged.</string>
     <!-- Settings section heading for stream quality. -->
     <string name="settings_quality_title">Stream quality</string>
     <!-- Settings supporting text for stream quality choices. -->
-    <string name="settings_quality_subtitle">Choose resolution and bitrate for mirroring.</string>
+    <string name="settings_quality_subtitle">Choose resolution and bitrate balance for the mirror stream.</string>
     <!-- Quality option: Auto. -->
     <string name="settings_quality_auto_label">Auto</string>
     <!-- Quality option supporting text for Auto. -->
@@ -462,29 +517,29 @@
     <!-- Quality option supporting text for Max. -->
     <string name="settings_quality_max_desc">Native resolution at 12 Mbps for sharpest text.</string>
     <!-- Settings section heading for mirror overlay & HUD. -->
-    <string name="settings_overlay_section">Mirror overlay</string>
+    <string name="settings_overlay_section">Performance HUD</string>
     <!-- Settings section heading for mirror toolbox customization. -->
-    <string name="settings_toolbox_section">Mirror toolbox</string>
+    <string name="settings_toolbox_section">Mirror toolbox buttons</string>
     <!-- Settings subtitle explaining mirror toolbox customization. -->
-    <string name="settings_toolbox_subtitle">Add or remove controls shown in the floating mirror dock.</string>
+    <string name="settings_toolbox_subtitle">Choose which actions appear in the edge-snapping dock.</string>
     <!-- Count badge showing enabled toolbox controls out of total available controls. -->
     <string name="settings_toolbox_count">%1$d / %2$d</string>
     <!-- Supporting caption noting Disconnect always remains in the mirror toolbox. -->
     <string name="settings_toolbox_disconnect_note">Disconnect always stays available at the bottom of the toolbox.</string>
     <!-- Button label to restore all mirror toolbox controls to defaults. -->
-    <string name="settings_toolbox_reset">Reset to defaults</string>
+    <string name="settings_toolbox_reset">Reset toolbox to defaults</string>
     <!-- Accessibility state description when a toolbox control is enabled in Settings. -->
     <string name="settings_toolbox_action_added">Shown in toolbox</string>
     <!-- Accessibility state description when a toolbox control is disabled in Settings. -->
     <string name="settings_toolbox_action_removed">Hidden from toolbox</string>
-    <!-- Settings section heading for stream encoder tuning and MP4 screen recording preferences. -->
-    <string name="settings_stream_recording_section">Stream &amp; recording</string>
-    <!-- Settings subtitle explaining stream encoder and MP4 recording options. -->
-    <string name="settings_stream_recording_subtitle">Tune video codec, resolution, bitrate, and MP4 recording options.</string>
+    <!-- Settings section heading for stream encoder tuning. -->
+    <string name="settings_stream_tuning_section">Stream tuning</string>
+    <!-- Settings subtitle explaining stream encoder tuning options. -->
+    <string name="settings_stream_tuning_subtitle">Fine-tune live mirroring and zero-reencode MP4 recording output.</string>
+    <!-- Settings section heading for MP4 screen recording preferences. -->
+    <string name="settings_recording_section">Screen recording</string>
     <!-- Settings choice title for video codec preference. -->
-    <string name="settings_codec_title">Video codec</string>
-    <!-- Settings supporting text for video codec preference. -->
-    <string name="settings_codec_subtitle">Applies on the next session and determines the zero-reencode MP4 video track.</string>
+    <string name="settings_codec_title">Video codec (takes effect next connect)</string>
     <!-- Video codec option: Auto. -->
     <string name="settings_codec_auto">Auto</string>
     <!-- Video codec option: H.264 (AVC). -->
@@ -493,16 +548,12 @@
     <string name="settings_codec_hevc">HEVC</string>
     <!-- Settings choice title for stream resolution scale. -->
     <string name="settings_scale_title">Resolution scale</string>
-    <!-- Settings supporting text for stream resolution scale. -->
-    <string name="settings_scale_subtitle">Lower scale improves smoothness on busy Wi-Fi and reduces recording file size.</string>
     <!-- Resolution scale option: Native (100%). -->
-    <string name="settings_scale_native">Native</string>
+    <string name="settings_scale_native" formatted="false">Native (100%)</string>
     <!-- Resolution scale percentage option; %1$d is percentage (e.g. 75, 50). -->
     <string name="settings_scale_percent">%1$d%%</string>
     <!-- Settings choice title for custom bitrate override. -->
-    <string name="settings_bitrate_override_title">Bitrate</string>
-    <!-- Settings supporting text for custom bitrate override. -->
-    <string name="settings_bitrate_override_subtitle">Override the active quality preset bitrate for live mirroring and recordings.</string>
+    <string name="settings_bitrate_override_title">Bitrate override</string>
     <!-- Bitrate option using the selected quality preset default. -->
     <string name="settings_bitrate_preset">Preset</string>
     <!-- Custom bitrate option formatted in Mbps; %1$d is integer Mbps. -->
@@ -510,19 +561,23 @@
     <!-- Settings toggle title for recording forwarded device audio into MP4 files. -->
     <string name="settings_recording_audio_title">Record device audio</string>
     <!-- Settings toggle subtitle for recording forwarded device audio. -->
-    <string name="settings_recording_audio_subtitle">Include AAC audio in MP4 recordings when audio forwarding is active.</string>
+    <string name="settings_recording_audio_subtitle">Mux universal AAC-LC audio when audio forwarding is active.</string>
     <!-- Settings field heading for MP4 recording subfolder under Movies/. -->
-    <string name="settings_recording_folder_title">Recording folder</string>
+    <string name="settings_recording_folder_title">Save subfolder in Movies</string>
+    <!-- Prefix shown inside the MP4 recording subfolder input field. -->
+    <string name="settings_recording_folder_prefix">Movies/</string>
     <!-- Settings live preview showing sanitized destination path; %1$s is Movies/<subfolder>. -->
     <string name="settings_recording_folder_preview">Saves to %1$s</string>
     <!-- Text field label for MP4 subfolder name under Movies/. -->
-    <string name="settings_recording_folder_label">Subfolder in Movies</string>
+    <string name="settings_recording_folder_label">Subfolder name</string>
     <!-- Button label to save custom MP4 recording subfolder name. -->
     <string name="settings_recording_folder_apply">Apply folder</string>
+    <!-- Button label to reset custom MP4 recording subfolder name to default. -->
+    <string name="settings_recording_folder_reset">Reset</string>
     <!-- Settings toggle title for optional HUD. -->
-    <string name="settings_hud_title">Performance HUD</string>
+    <string name="settings_hud_title">Show performance HUD</string>
     <!-- Settings toggle supporting text for optional HUD. -->
-    <string name="settings_hud_subtitle">Off by default so nothing covers the mirrored screen.</string>
+    <string name="settings_hud_subtitle">Off by default so nothing covers the host device screen.</string>
     <!-- Settings choice title for HUD corner placement. -->
     <string name="settings_hud_corner_title">HUD corner</string>
     <!-- HUD corner option: Top left. -->
@@ -561,7 +616,7 @@
     <!-- Settings section heading for Unlock helper. -->
     <string name="settings_unlock_section">Unlock helper</string>
     <!-- Settings Unlock helper explanation. -->
-    <string name="settings_unlock_subtitle">Optionally store a device PIN in encrypted Keystore storage to unlock once per connect.</string>
+    <string name="settings_unlock_subtitle">Optionally store a host device PIN in encrypted Keystore storage to unlock once per connect.</string>
     <!-- Status text when a PIN is saved and enabled for a device. -->
     <string name="settings_unlock_status_enabled">PIN saved and enabled</string>
     <!-- Status text when a PIN is saved but paused. -->
@@ -569,7 +624,7 @@
     <!-- Status text when no PIN is stored for a device. -->
     <string name="settings_unlock_status_none">No PIN saved</string>
     <!-- Button to set up an unlock PIN. -->
-    <string name="settings_unlock_setup">Set PIN</string>
+    <string name="settings_unlock_setup">Set up PIN</string>
     <!-- Button to change an existing unlock PIN. -->
     <string name="settings_unlock_change">Change PIN</string>
     <!-- Button to remove an unlock PIN. -->
@@ -598,24 +653,32 @@
     <string name="settings_revoke_title">Revoke %1$s?</string>
     <!-- Confirmation dialog body to revoke a paired device. -->
     <string name="settings_revoke_body">This disconnects any active session and removes saved credentials and any stored unlock PIN.</string>
-    <!-- Settings section heading for Advanced options. -->
-    <string name="settings_advanced_section">Advanced</string>
     <!-- Settings toggle title for host-to-viewer clipboard sync. -->
-    <string name="settings_clipboard_host_to_viewer_title">Sync device clipboard</string>
+    <string name="settings_clipboard_host_to_viewer_title">Sync host clipboard here</string>
     <!-- Settings toggle supporting text for host-to-viewer clipboard sync. -->
-    <string name="settings_clipboard_host_to_viewer_subtitle">Copy text from the paired device clipboard to this device over the encrypted channel.</string>
-    <!-- Advanced technical note explaining launcher methods to power users. -->
-    <string name="settings_advanced_methods_note">Supported methods: Wi-Fi ADB, USB OTG, plus optional Shizuku or root via VeloCast Host.</string>
-    <!-- Settings row to reopen the onboarding walkthrough. -->
-    <string name="settings_reopen_onboarding">View introduction</string>
-    <!-- Settings row to open Diagnostics. -->
-    <string name="settings_open_diagnostics">Diagnostics</string>
+    <string name="settings_clipboard_host_to_viewer_subtitle">Opt in to copy text from the host device clipboard back to this viewer over the encrypted channel.</string>
+    <!-- Settings card heading for supported start methods. -->
+    <string name="settings_start_methods_title">Supported start methods</string>
+    <!-- Technical note explaining launcher methods to power users. -->
+    <string name="settings_advanced_methods_note">ADB over Wi-Fi or USB OTG, plus optional Shizuku or root via the Host app.</string>
+    <!-- Settings card heading for Diagnostics. -->
+    <string name="settings_diagnostics_section">Diagnostics</string>
+    <!-- Settings card subtitle for Diagnostics. -->
+    <string name="settings_diagnostics_subtitle">Inspect connection logs, ADB transport status, and device capabilities.</string>
+    <!-- Settings card heading for Introduction walkthrough. -->
+    <string name="settings_intro_section">Introduction</string>
+    <!-- Settings card subtitle for Introduction walkthrough. -->
+    <string name="settings_intro_subtitle">Revisit the quick onboarding walkthrough explaining how VeloCast pairs and mirrors your host device.</string>
+    <!-- Settings button to reopen the onboarding walkthrough. -->
+    <string name="settings_reopen_onboarding">View introduction again</string>
+    <!-- Settings button to open Diagnostics. -->
+    <string name="settings_open_diagnostics">Open Diagnostics</string>
     <!-- Settings section heading for About & licences. -->
     <string name="settings_about_section">About &amp; licences</string>
     <!-- Settings version label; %1$s is the app version name. -->
-    <string name="settings_about_version">VeloCast %1$s</string>
+    <string name="settings_about_version">VeloCast Viewer %1$s</string>
     <!-- Settings licence summary. -->
-    <string name="settings_about_licence_summary">Licensed under Apache-2.0. Private local screen mirroring, remote control, and file transfer with end-to-end encryption.</string>
+    <string name="settings_about_licence_summary">Licensed under Apache-2.0. Built for rescue-first mirroring with end-to-end authenticated encryption.</string>
     <!-- Button to open Privacy and Licences screen. -->
     <string name="settings_about_open_licences">Privacy &amp; licences</string>
     <!-- Top bar title for Privacy and Licences screen. -->
@@ -769,14 +832,14 @@
     <!-- Primary fix label for unexpected protocol errors. -->
     <string name="error_fix_protocol_violation">Copy diagnostics</string>
 
-    <!-- Settings Advanced toggle title for File transfer & recovery. -->
-    <string name="settings_file_recovery_title">File transfer &amp; recovery</string>
-    <!-- Settings Advanced toggle subtitle for File transfer & recovery. -->
-    <string name="settings_file_recovery_subtitle">Browse and copy photos, files, and backups directly over Wi-Fi or USB without broad storage permissions.</string>
-    <!-- Settings Advanced toggle title for Opus audio forwarding. -->
+    <!-- Settings toggle title for File & photo recovery. -->
+    <string name="settings_file_recovery_title">File &amp; photo recovery</string>
+    <!-- Settings toggle subtitle for File & photo recovery. -->
+    <string name="settings_file_recovery_subtitle">Browse and recover photos, downloads, and messaging media over ADB without extra storage permissions.</string>
+    <!-- Settings toggle title for Opus audio forwarding. -->
     <string name="settings_audio_forwarding_title">Audio forwarding</string>
-    <!-- Settings Advanced toggle subtitle for Opus audio forwarding. -->
-    <string name="settings_audio_forwarding_subtitle">Stream audio from the mirrored device (Android 11+).</string>
+    <!-- Settings toggle subtitle for Opus audio forwarding. -->
+    <string name="settings_audio_forwarding_subtitle">Stream internal host audio (Opus 48 kHz stereo) to this viewer over the encrypted channel.</string>
 
     <!-- Action button on Device Details to open Files. -->
     <string name="action_recover_files">Browse files</string>

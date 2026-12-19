@@ -38,7 +38,6 @@ import com.mastersoft.velocast.ui.screens.OnboardingScreen
 import com.mastersoft.velocast.ui.screens.PrepareCheckScreen
 import com.mastersoft.velocast.ui.screens.PrivacyAndLicencesScreen
 import com.mastersoft.velocast.ui.screens.RescueGuideScreen
-import com.mastersoft.velocast.ui.screens.SettingsScreen
 import com.mastersoft.velocast.ui.viewmodel.AddDeviceViewModel
 import com.mastersoft.velocast.ui.viewmodel.ConnectingViewModel
 import com.mastersoft.velocast.ui.viewmodel.DeviceDetailsViewModel
@@ -49,7 +48,6 @@ import com.mastersoft.velocast.ui.viewmodel.MirrorViewerViewModel
 import com.mastersoft.velocast.ui.viewmodel.OnboardingViewModel
 import com.mastersoft.velocast.ui.viewmodel.PrepareCheckViewModel
 import com.mastersoft.velocast.ui.viewmodel.RescueGuideViewModel
-import com.mastersoft.velocast.ui.viewmodel.SettingsViewModel
 import java.io.File
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -73,7 +71,8 @@ fun ViewerNavHost(
     val isTopLevel = destination.isTopLevelDestination(fileRecoveryEnabled)
     val isMirrorViewer = destination?.hasRoute<ViewerRoute>() == true
     val hideTopBar = destination == null || destination.hasRoute<OnboardingRoute>() ||
-        isMirrorViewer || destination.hasRoute<FileRecoveryRoute>()
+        isMirrorViewer || destination.hasRoute<FileRecoveryRoute>() ||
+        destination.hasRoute<SettingsRoute>()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val copiedMessage = stringResource(R.string.diagnostics_copied_feedback)
@@ -336,7 +335,7 @@ private fun NavGraphBuilder.prepareAndDetailsDestinations(
             onNavigateBack = { navController.popBackStack() },
             onNavigateToConnecting = { navController.navigate(ConnectingRoute(it)) },
             onNavigateToPrepareCheck = { navController.navigate(PrepareCheckRoute(it)) },
-            onNavigateToUnlockHelper = { navigateTopLevel(navController, TopLevelTab.Settings) },
+            onNavigateToUnlockHelper = { navController.navigate(SettingsDevicesSecurityRoute) },
             onNavigateToRescueGuide = { navController.navigate(RescueGuideRoute) },
             onNavigateToUsbPairing = {
                 navController.navigate(AddDeviceRoute(PairingOption.USB.name))
@@ -463,23 +462,7 @@ private fun NavGraphBuilder.utilityDestinations(
             onOpenDevices = { navigateTopLevel(navController, TopLevelTab.Devices) }
         )
     }
-    composable<SettingsRoute> {
-        val vm: SettingsViewModel = viewModel(
-            factory = singleFactory {
-                SettingsViewModel(
-                    deviceStore = dependencies.deviceStore,
-                    settingsGateway = dependencies.settingsGateway,
-                    appVersion = dependencies.appVersion
-                )
-            }
-        )
-        SettingsScreen(
-            viewModel = vm,
-            onReopenOnboarding = { navController.navigate(OnboardingRoute) },
-            onOpenDiagnostics = { navController.navigate(DiagnosticsRoute) },
-            onOpenPrivacyAndLicences = { navController.navigate(PrivacyAndLicencesRoute) }
-        )
-    }
+    settingsDestinations(navController = navController, dependencies = dependencies)
     composable<PrivacyAndLicencesRoute> {
         PrivacyAndLicencesScreen(appVersion = dependencies.appVersion)
     }

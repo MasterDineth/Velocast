@@ -206,7 +206,11 @@ internal fun ViewerTopBar(title: String, canNavigateBack: Boolean, onBack: () ->
                     onClick = {
                         haptics.tick()
                         onBack()
-                    }
+                    },
+                    modifier = Modifier.defaultMinSize(
+                        minWidth = Spacing.minTouchTarget,
+                        minHeight = Spacing.minTouchTarget
+                    )
                 ) {
                     Surface(
                         shape = CircleShape,
@@ -407,27 +411,28 @@ internal fun navigateTopLevel(navController: NavHostController, tab: TopLevelTab
     }
 }
 
-internal fun resolveTopBarTitle(destination: NavDestination?, context: Context): String = when {
-    destination == null -> context.getString(R.string.devices_title)
+internal fun resolveTopBarTitle(destination: NavDestination?, context: Context): String =
+    destination?.let { resolveSettingsSubRouteTitle(it, context) } ?: when {
+        destination == null -> context.getString(R.string.devices_title)
 
-    destination.hasRoute<DevicesRoute>() -> context.getString(R.string.devices_title)
+        destination.hasRoute<DevicesRoute>() -> context.getString(R.string.devices_title)
 
-    destination.hasRoute<AddDeviceRoute>() -> context.getString(R.string.add_device_title)
+        destination.hasRoute<AddDeviceRoute>() -> context.getString(R.string.add_device_title)
 
-    destination.hasRoute<PrepareCheckRoute>() -> context.getString(R.string.prepare_title)
+        destination.hasRoute<PrepareCheckRoute>() -> context.getString(R.string.prepare_title)
 
-    destination.hasRoute<DeviceDetailsRoute>() -> context.getString(R.string.details_title)
+        destination.hasRoute<DeviceDetailsRoute>() -> context.getString(R.string.details_title)
 
-    destination.hasRoute<FileRecoveryRoute>() -> context.getString(R.string.file_recovery_title)
+        destination.hasRoute<FileRecoveryRoute>() -> context.getString(R.string.file_recovery_title)
 
-    destination.hasRoute<RescueGuideRoute>() -> context.getString(R.string.rescue_guide_title)
+        destination.hasRoute<RescueGuideRoute>() -> context.getString(R.string.rescue_guide_title)
 
-    destination.hasRoute<SettingsRoute>() -> context.getString(R.string.settings_title)
+        destination.hasRoute<SettingsRoute>() -> context.getString(R.string.settings_title)
 
-    destination.hasRoute<DiagnosticsRoute>() -> context.getString(R.string.diagnostics_title)
+        destination.hasRoute<DiagnosticsRoute>() -> context.getString(R.string.diagnostics_title)
 
-    destination.hasRoute<PrivacyAndLicencesRoute>() ->
-        context.getString(R.string.privacy_licences_title)
+        destination.hasRoute<PrivacyAndLicencesRoute>() ->
+            context.getString(R.string.privacy_licences_title)
 
-    else -> context.getString(R.string.app_name)
-}
+        else -> context.getString(R.string.app_name)
+    }

@@ -14,8 +14,6 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
-import com.mastersoft.velocast.StreamQualityPreset
-import com.mastersoft.velocast.client.LaunchMethod
 import com.mastersoft.velocast.client.SessionError
 import com.mastersoft.velocast.designsystem.components.DiagnosticLogEntry
 import com.mastersoft.velocast.designsystem.components.LogLevel
@@ -24,16 +22,16 @@ import com.mastersoft.velocast.designsystem.theme.VeloCastTheme
 import com.mastersoft.velocast.ui.error.ViewerErrorMapper
 import com.mastersoft.velocast.ui.screens.DiagnosticsContent
 import com.mastersoft.velocast.ui.screens.RescueGuideContent
-import com.mastersoft.velocast.ui.screens.SettingsContent
+import com.mastersoft.velocast.ui.screens.SettingsDevicesSecurityContent
+import com.mastersoft.velocast.ui.screens.SettingsHubContent
+import com.mastersoft.velocast.ui.screens.SettingsHubNavigation
+import com.mastersoft.velocast.ui.screens.SettingsRecordingOverlayContent
 import com.mastersoft.velocast.ui.viewmodel.CapabilityReportRowUi
 import com.mastersoft.velocast.ui.viewmodel.CapabilitySupportStatus
 import com.mastersoft.velocast.ui.viewmodel.DiagnosticsUiState
 import com.mastersoft.velocast.ui.viewmodel.LatencyStatsUi
-import com.mastersoft.velocast.ui.viewmodel.PairedDeviceSettingsItem
 import com.mastersoft.velocast.ui.viewmodel.RescueFlowNode
 import com.mastersoft.velocast.ui.viewmodel.RescueGuideUiState
-import com.mastersoft.velocast.ui.viewmodel.SettingsTelemetryUi
-import com.mastersoft.velocast.ui.viewmodel.SettingsUiState
 import com.mastersoft.velocast.ui.viewmodel.UnlockSetupDialogState
 import org.junit.Rule
 import org.junit.Test
@@ -64,32 +62,9 @@ class ViewerScreensScreenshotPart4Test {
     @Test
     fun settingsDefaultScreenshot() {
         captureScreen("Settings_default") {
-            SettingsContent(
-                state = SettingsUiState(
-                    autoConnectEnabled = true,
-                    keepOldPhoneAwake = true,
-                    qualityPreset = StreamQualityPreset.AUTO,
-                    hudEnabled = false,
-                    telemetry = SettingsTelemetryUi(isLive = false),
-                    pairedDevices = listOf(
-                        PairedDeviceSettingsItem(
-                            id = "dev-1",
-                            displayName = "Pixel 4a",
-                            modelName = "Pixel 4a",
-                            method = LaunchMethod.ADB_WIFI,
-                            hasUnlockPin = true,
-                            unlockPinEnabled = true,
-                            requireUserAuth = true
-                        )
-                    )
-                ),
-                onPreferenceAction = {},
-                onUnlockAction = {},
-                onRequestRevoke = {},
-                onConfirmRevoke = {},
-                onOpenPrivacyAndLicences = {},
-                onReopenOnboarding = {},
-                onOpenDiagnostics = {}
+            SettingsHubContent(
+                state = sampleCategorizedSettingsState(),
+                navigation = SettingsHubNavigation()
             )
         }
     }
@@ -97,8 +72,8 @@ class ViewerScreensScreenshotPart4Test {
     @Test
     fun settingsUnlockPinPadScreenshot() {
         captureScreen("Settings_unlock_pinpad") {
-            SettingsContent(
-                state = SettingsUiState(
+            SettingsDevicesSecurityContent(
+                state = sampleCategorizedSettingsState().copy(
                     unlockSetupDialog = UnlockSetupDialogState.PinEntry(
                         deviceId = "dev-1",
                         deviceName = "Pixel 4a",
@@ -106,13 +81,9 @@ class ViewerScreensScreenshotPart4Test {
                         requireUserAuth = true
                     )
                 ),
-                onPreferenceAction = {},
                 onUnlockAction = {},
                 onRequestRevoke = {},
-                onConfirmRevoke = {},
-                onOpenPrivacyAndLicences = {},
-                onReopenOnboarding = {},
-                onOpenDiagnostics = {}
+                onConfirmRevoke = {}
             )
         }
     }
@@ -123,28 +94,22 @@ class ViewerScreensScreenshotPart4Test {
             VeloCastTheme(darkTheme = false, reduceMotion = true) {
                 Surface(modifier = Modifier.size(412.dp, 915.dp)) {
                     Box {
-                        SettingsContent(
-                            state = SettingsUiState(
+                        SettingsRecordingOverlayContent(
+                            state = sampleCategorizedSettingsState().copy(
                                 enabledToolboxActions = ToolboxAction.entries.toSet() - setOf(
                                     ToolboxAction.ScreenOff,
                                     ToolboxAction.Screenshot
-                                ),
-                                toolboxExpanded = true
+                                )
                             ),
-                            onPreferenceAction = {},
-                            onUnlockAction = {},
-                            onRequestRevoke = {},
-                            onConfirmRevoke = {},
-                            onOpenPrivacyAndLicences = {},
-                            onReopenOnboarding = {},
-                            onOpenDiagnostics = {}
+                            onPreferenceAction = {}
                         )
                     }
                 }
             }
         }
         composeRule.waitForIdle()
-        composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("Reset to defaults"))
+        composeRule.onNode(hasScrollAction())
+            .performScrollToNode(hasText("Reset toolbox to defaults"))
         composeRule.waitForIdle()
         composeRule.onRoot().captureRoboImage(
             filePath = "src/test/snapshots/Settings_toolbox_customization.png"

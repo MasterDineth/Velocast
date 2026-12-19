@@ -264,16 +264,16 @@ class FileRecoveryUiPolishTest {
             swipeUp()
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("Privacy & licences").assertIsDisplayed()
-        val buttonBounds = composeRule.onNodeWithText("Privacy & licences")
+        composeRule.onNodeWithText("App & Legal").assertIsDisplayed()
+        val rowBounds = composeRule.onNodeWithText("App & Legal")
             .getUnclippedBoundsInRoot()
         val navTabBounds = composeRule.onNode(
             hasText("Settings") and
                 SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
         ).getUnclippedBoundsInRoot()
         assertTrue(
-            "Expected Privacy & licences bottom (${buttonBounds.bottom}) above nav tab (${navTabBounds.top})",
-            buttonBounds.bottom < navTabBounds.top
+            "Expected App & Legal bottom (${rowBounds.bottom}) above nav tab (${navTabBounds.top})",
+            rowBounds.bottom < navTabBounds.top
         )
     }
 
@@ -310,7 +310,7 @@ class FileRecoveryUiPolishTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Settings").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("Auto-connect on launch").assertIsDisplayed()
+        composeRule.onNodeWithText("Connection & Stream").assertIsDisplayed()
     }
 
     @Test

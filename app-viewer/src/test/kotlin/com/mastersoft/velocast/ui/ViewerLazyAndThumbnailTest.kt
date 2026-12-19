@@ -19,7 +19,8 @@ import androidx.compose.ui.unit.dp
 import com.mastersoft.velocast.designsystem.theme.VeloCastTheme
 import com.mastersoft.velocast.ui.screens.GalleryLightboxOverlay
 import com.mastersoft.velocast.ui.screens.RescueGuideContent
-import com.mastersoft.velocast.ui.screens.SettingsContent
+import com.mastersoft.velocast.ui.screens.SettingsHubContent
+import com.mastersoft.velocast.ui.screens.SettingsHubNavigation
 import com.mastersoft.velocast.ui.screens.rememberDecodedBitmap
 import com.mastersoft.velocast.ui.viewmodel.LightboxPreviewUi
 import com.mastersoft.velocast.ui.viewmodel.RecoverableFileItem
@@ -76,15 +77,9 @@ class ViewerLazyAndThumbnailTest {
             VeloCastTheme(darkTheme = false, reduceMotion = true) {
                 Surface(modifier = Modifier.size(412.dp, 915.dp)) {
                     Box {
-                        SettingsContent(
+                        SettingsHubContent(
                             state = SettingsUiState(),
-                            onPreferenceAction = {},
-                            onUnlockAction = {},
-                            onRequestRevoke = {},
-                            onConfirmRevoke = {},
-                            onOpenPrivacyAndLicences = {},
-                            onReopenOnboarding = {},
-                            onOpenDiagnostics = {}
+                            navigation = SettingsHubNavigation()
                         )
                     }
                 }
@@ -92,8 +87,8 @@ class ViewerLazyAndThumbnailTest {
         }
         composeRule.waitForIdle()
         composeRule.onNode(hasScrollToNodeAction())
-            .performScrollToNode(hasText("Privacy & licences"))
-        composeRule.onNodeWithText("Privacy & licences").assertIsDisplayed()
+            .performScrollToNode(hasText("App & Legal"))
+        composeRule.onNodeWithText("App & Legal").assertIsDisplayed()
     }
 
     @Test
