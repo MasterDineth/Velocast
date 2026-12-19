@@ -3,7 +3,11 @@
 Update this file whenever you stop. The owner will say "Continue" and you resume from here.
 
 ## Current step
-`S18B` Opus Audio Forwarding implemented on `step/S18b-audio-forwarding` behind `FeatureFlags.AUDIO_FORWARDING` (default `false`).
+`S18C` Zero-Reencode MP4 Screen Recording implemented on `step/S18c-screen-recording`.
+
+## Done (S18C)
+- **Zero-Reencode Recording Pipeline (`:client-core`)**: Added `SessionRecorder`, `RecordingState` (`Idle`/`Starting`/`Recording`/`Finalizing`), `RecordingResult` (`Saved`/`Failed`), `MuxerBackend`, `RecordingOutputTarget`, `RecordingCsdSplitter`, and `AndroidMediaMuxerBackend` (`MediaMuxer` `MUXER_OUTPUT_MPEG_4`); wired into `ClientMediaSession` (`recordingState`, `recordingResults`, `startRecording()`, `stopRecording()`) with zero hot-path allocations when idle (verified in `PipelineZeroAllocTest`), keyframe-aligned start + monotonic PTS normalization, dedicated single-thread bounded muxer writer, optional API 29+ Opus audio muxing with graceful video-only fallback, safe auto-finalization on stop/pause/disconnect/session-end/close/mid-session resolution or codec change, and clean empty-clip discard before keyframe.
+- **Scoped Storage Output & Viewer UI (`:designsystem`, `:app-viewer`)**: Added `ic_vc_record` / `ic_vc_stop_circle` to `VeloCastIcons`, `ToolboxAction.Record("record")` with dynamic Start/Stop labels, accessible `stateDescription`, and error-tinted active highlight, plus a red recording dot on the collapsed `ToolboxSheet` handle; added `MediaStoreRecordingOutput` (`Movies/VeloCast` `IS_PENDING` on API 29+ and app-external `Movies/VeloCast` + `FileProvider` on API 26–28, zero runtime storage permissions); wired `MirrorRecordingController` in `ViewerSecondaryGateways`/`MirrorViewerViewModel`, compact top-edge `MirrorRecordingPill` (`MM:SS` live timer, 48 dp touch target, tap-to-stop, `reducedMotion`-aware), `"Saved recording to Movies/VeloCast"` snackbar with `"Open"` `ACTION_VIEW` action, and Settings -> Mirror toolbox customization; added `SessionRecorderTest`, `PipelineZeroAllocTest` idle check, `MirrorViewerViewModelTest`, `MirrorRecordingPillTest`, `AccessibilitySemanticsTest`, and refreshed Roborazzi snapshots.
 
 ## Done (real-device fixes)
 - **Pre-S18C Hardening & Access Revoked Recovery Flow (`:client-core`, `:launcher-adb`, `:app-viewer`, `:app-host`)**: Added explicit `AdbFailure.AccessRevoked` / `SessionError.AccessRevoked` (carrying `ErrorCode.NOT_PAIRED` on the wire without overloading ordinary `NotPaired`), exposed `HostPairingBridge.verifyAccessOrThrow(...)` to throw `AdbFailure.AccessRevoked`, wired `ViewerErrorMapper` + `ErrorFixAction.RemoveDevice` to render `"Access was revoked on the host device."` with **Re-pair device** + **Remove device** companion buttons across `ConnectingViewModel`, `FileRecoveryViewModel`, and other `ErrorFixAction` handlers (never auto-deleting); added host revocation check and stale-port mDNS fallback (`lastAddress` update) to `AdbFileRecoveryGateway`; moved `AudioPlayer` jitter-buffer consumption onto `consumerDispatcher = Dispatchers.Default`; cleaned up remaining `"old phone"` user-facing strings in `ConnectingViewModel` and `ChecklistEngine`.
@@ -39,11 +43,12 @@ Tagged `v2.1.0`. Core capabilities shipped across `:protocol`, `:server-core`, `
 ## Next up (v2.2.0)
 - [x] `S18A` — File & Photo Recovery + One-Tap Rescue Presets
 - [x] `S18B` — Opus Audio Forwarding
-- [ ] `S18C` — MP4 Screen Recording
+- [x] `S18C` — MP4 Screen Recording
 - [ ] `S19` — Headless Screen-Off & Remote App Drawer
 - [ ] `S20` — Play Flavor & Pro Entitlements
 
 ## Pending hardware checks
+- `S18C` MP4 Screen Recording on physical viewer + host (API 29+ and API 26–28): start/stop recording from the mirror toolbox and live timer pill, verify zero-reencode MP4 playback in Gallery/Files under `Movies/VeloCast`, verify Opus audio muxing on Android 10+ when audio forwarding is active (and video-only fallback when disabled or unsupported), and verify clean auto-finalization on rotation and disconnect.
 - `S18B` Opus Audio Forwarding on physical Android 11+ host + viewer: enable **Settings -> Advanced -> Audio forwarding**, verify media playback audio forwards over Wi-Fi/USB, verify Toolbox Mute/Unmute toggle, and verify graceful degradation on OEMs denying `REMOTE_SUBMIX`.
 - `S18A` File & Photo Recovery on physical devices: enable **Settings -> Advanced -> File & photo recovery**, verify One-Tap Rescue Presets (`DCIM`, `Download`/`Documents`, WhatsApp/Telegram) over Wireless ADB and USB OTG, SAF `OpenDocumentTree` export, mid-transfer cancel/disconnect + resume (`.velocast.part`), and SHA-256 verification.
 - 240 fps camera end-to-end latency measurement (`docs/perf-report.md`).

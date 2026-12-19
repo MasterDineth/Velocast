@@ -49,6 +49,10 @@ object VeloCastIcons {
 
     @DrawableRes val Screenshot: Int = R.drawable.ic_vc_screenshot
 
+    @DrawableRes val Record: Int = R.drawable.ic_vc_record
+
+    @DrawableRes val StopCircle: Int = R.drawable.ic_vc_stop_circle
+
     @DrawableRes val VolumeUp: Int = R.drawable.ic_vc_volume_up
 
     @DrawableRes val VolumeDown: Int = R.drawable.ic_vc_volume_down

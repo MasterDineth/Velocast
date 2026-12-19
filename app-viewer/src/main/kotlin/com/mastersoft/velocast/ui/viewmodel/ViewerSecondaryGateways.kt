@@ -18,25 +18,34 @@ import com.mastersoft.velocast.client.ClientMediaSession
 import com.mastersoft.velocast.client.ClipboardSyncPolicy
 import com.mastersoft.velocast.client.ConnectionCoordinator
 import com.mastersoft.velocast.client.CoordinatorState
+import com.mastersoft.velocast.client.RecordingResult
+import com.mastersoft.velocast.client.RecordingState
 import com.mastersoft.velocast.client.SessionError
 import com.mastersoft.velocast.client.SessionMetricsSnapshot
 import com.mastersoft.velocast.client.TouchPipeline
 import com.mastersoft.velocast.client.UnlockPinStore
 import com.mastersoft.velocast.client.sendClipboard
 import com.mastersoft.velocast.client.sendText
+import com.mastersoft.velocast.client.startRecording
+import com.mastersoft.velocast.client.stopRecording
 import com.mastersoft.velocast.client.toggleAudioMute
 import com.mastersoft.velocast.designsystem.components.HudCorner
 import com.mastersoft.velocast.designsystem.components.LogLevel
 import com.mastersoft.velocast.designsystem.components.ToolboxAction
 import com.mastersoft.velocast.protocol.DeviceAction
+import com.mastersoft.velocast.recording.MediaStoreRecordingOutput
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -95,7 +104,21 @@ interface ViewerMirrorGateway {
     fun readViewerClipboardText(): String?
     val onToggleAudioMute: () -> Unit
         get() = {}
+    val recording: MirrorRecordingController
+        get() = NoOpMirrorRecordingController
 }
+
+/** Screen recording controller exposed via [ViewerMirrorGateway.recording] (`S18C`). */
+interface MirrorRecordingController {
+    val state: StateFlow<RecordingState>
+        get() = DEFAULT_RECORDING_STATE_FLOW
+    val results: Flow<RecordingResult>
+        get() = emptyFlow()
+    fun startRecording(): Boolean = false
+    fun stopRecording() = Unit
+}
+
+private object NoOpMirrorRecordingController : MirrorRecordingController
 
 /** Feature-flag controller exposed via [ViewerSettingsGateway.featureFlags] (`S18A`, `S18B`). */
 interface FeatureFlagController {
@@ -156,6 +179,7 @@ class CoordinatorMirrorGateway(
     private val activeSessionProvider: () -> ClientMediaSession?,
     scope: CoroutineScope
 ) : ViewerMirrorGateway {
+    private val appContext = context.applicationContext
     private val clipboardBridge = AndroidViewerClipboardBridge(context)
     private val mutableHudEnabled = MutableStateFlow(prefs.hudEnabled)
     private val mutableHudCorner = MutableStateFlow(prefs.hudCorner)
@@ -247,6 +271,30 @@ class CoordinatorMirrorGateway(
 
     override val onToggleAudioMute: () -> Unit = {
         activeSessionProvider()?.toggleAudioMute()
+    }
+
+    override val recording: MirrorRecordingController = object : MirrorRecordingController {
+        override val state: StateFlow<RecordingState> = coordinator.state
+            .flatMapLatest { state ->
+                val session =
+                    if (state is CoordinatorState.Active) activeSessionProvider() else null
+                session?.recordingState ?: flowOf(RecordingState.Idle)
+            }
+            .stateIn(scope, SharingStarted.Eagerly, RecordingState.Idle)
+
+        override val results: Flow<RecordingResult> = coordinator.state
+            .mapNotNull { activeSessionProvider() }
+            .distinctUntilChanged()
+            .flatMapLatest { session -> session.recordingResults }
+
+        override fun startRecording(): Boolean {
+            val session = activeSessionProvider() ?: return false
+            return session.startRecording(MediaStoreRecordingOutput.create(appContext))
+        }
+
+        override fun stopRecording() {
+            activeSessionProvider()?.stopRecording()
+        }
     }
 }
 
@@ -397,6 +445,9 @@ private fun readViewerSettingsPrefs(prefs: MirrorPreferences): ViewerSettingsPre
 
 private val DEFAULT_TOOLBOX_ACTIONS_FLOW: StateFlow<Set<ToolboxAction>> =
     MutableStateFlow(ToolboxAction.entries.toSet())
+
+private val DEFAULT_RECORDING_STATE_FLOW: StateFlow<RecordingState> =
+    MutableStateFlow(RecordingState.Idle)
 
 /** Production implementation of [ViewerDiagnosticsGateway]. */
 class TrackerViewerDiagnosticsGateway(

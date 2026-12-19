@@ -1,5 +1,6 @@
 package com.mastersoft.velocast.ui.viewmodel
 
+import android.os.SystemClock
 import android.view.Surface
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
@@ -11,6 +12,8 @@ import com.mastersoft.velocast.R
 import com.mastersoft.velocast.client.AudioPlaybackStatus
 import com.mastersoft.velocast.client.CoordinatorState
 import com.mastersoft.velocast.client.DeviceStore
+import com.mastersoft.velocast.client.RecordingResult
+import com.mastersoft.velocast.client.RecordingState
 import com.mastersoft.velocast.client.SessionMetricsSnapshot
 import com.mastersoft.velocast.client.SessionState
 import com.mastersoft.velocast.client.TouchPipeline
@@ -76,9 +79,15 @@ data class MirrorViewerUiState(
     val keyboardDraft: String = "",
     val audioStatus: AudioPlaybackStatus = AudioPlaybackStatus.Disabled,
     val isAudioMuted: Boolean = false,
+    val recordingState: RecordingState = RecordingState.Idle,
+    val recordingElapsedMs: Long = 0L,
     val nonFatalError: ViewerErrorUiModel? = null,
     val fatalError: ViewerErrorUiModel? = null
 ) {
+    val isRecordingActive: Boolean
+        get() = recordingState is RecordingState.Starting ||
+            recordingState is RecordingState.Recording
+
     val isAudioAvailable: Boolean
         get() = audioStatus == AudioPlaybackStatus.Waiting ||
             audioStatus == AudioPlaybackStatus.Playing ||
@@ -115,6 +124,7 @@ sealed interface MirrorSessionAction {
     data object Resume : MirrorSessionAction
     data object Disconnect : MirrorSessionAction
     data object ToggleToolbox : MirrorSessionAction
+    data object StopRecording : MirrorSessionAction
 }
 
 /** One-shot events emitted by [MirrorViewerViewModel]. */
@@ -125,6 +135,8 @@ sealed interface MirrorViewerEvent {
     data class NavigateToAddDevice(val option: PairingOption) : MirrorViewerEvent
     data class RequestScreenshotCapture(val videoSize: VideoSize?) : MirrorViewerEvent
     data object RequestLegacyStoragePermission : MirrorViewerEvent
+    data class ShowRecordingSaved(val displayName: String, val uriString: String) :
+        MirrorViewerEvent
     data class ShowMessage(@StringRes val messageRes: Int, val arg: String? = null) :
         MirrorViewerEvent
     data object ShowDiagnosticsCopied : MirrorViewerEvent
@@ -140,7 +152,8 @@ class MirrorViewerViewModel(
     private val deviceStore: DeviceStore,
     private val mirrorGateway: ViewerMirrorGateway,
     private val copyDiagnosticsAction: () -> Unit = {},
-    private val nowMs: () -> Long = System::currentTimeMillis
+    private val nowMs: () -> Long = System::currentTimeMillis,
+    private val monotonicNowMs: () -> Long = SystemClock::elapsedRealtime
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(
         MirrorViewerUiState(
@@ -174,6 +187,14 @@ class MirrorViewerViewModel(
         scope = viewModelScope,
         mutableState = mutableState,
         nowMs = nowMs
+    )
+
+    private val recordingObserver = MirrorRecordingObserver(
+        controller = mirrorGateway.recording,
+        scope = viewModelScope,
+        mutableState = mutableState,
+        eventChannel = eventChannel,
+        monotonicNowMs = monotonicNowMs
     )
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -216,6 +237,7 @@ class MirrorViewerViewModel(
                 stateMapper.apply(input)
             }
         }
+        recordingObserver.start()
     }
 
     private companion object {
@@ -280,6 +302,11 @@ class MirrorViewerViewModel(
                 mirrorGateway.onToggleAudioMute()
                 mutableState.update { it.copy(isAudioMuted = !it.isAudioMuted) }
             }
+
+            ToolboxAction.Record -> {
+                mutableState.update { it.copy(isToolboxExpanded = false) }
+                recordingObserver.toggleRecording()
+            }
         }
     }
 
@@ -341,6 +368,8 @@ class MirrorViewerViewModel(
             MirrorSessionAction.ToggleToolbox -> mutableState.update {
                 it.copy(isToolboxExpanded = !it.isToolboxExpanded)
             }
+
+            MirrorSessionAction.StopRecording -> mirrorGateway.recording.stopRecording()
         }
     }
 
@@ -401,6 +430,7 @@ class MirrorViewerViewModel(
 
     private fun disconnectSession(deleteDevice: Boolean = false) {
         stateMapper.cancelCountdown()
+        recordingObserver.cancelTimer()
         viewModelScope.launch {
             try {
                 mirrorGateway.disconnect()
@@ -425,6 +455,101 @@ private fun wakeRemoteDevice(mirrorGateway: ViewerMirrorGateway, isDisplayPowerO
     mirrorGateway.sendDeviceAction(DeviceAction.WAKE)
     if (!isDisplayPowerOn) {
         mirrorGateway.sendDeviceAction(DeviceAction.DISPLAY_POWER_ON)
+    }
+}
+
+private class MirrorRecordingObserver(
+    private val controller: MirrorRecordingController,
+    private val scope: CoroutineScope,
+    private val mutableState: MutableStateFlow<MirrorViewerUiState>,
+    private val eventChannel: Channel<MirrorViewerEvent>,
+    private val monotonicNowMs: () -> Long
+) {
+    private var timerJob: Job? = null
+
+    fun start() {
+        scope.launch {
+            controller.state.collect { state ->
+                applyRecordingState(state)
+            }
+        }
+        scope.launch {
+            controller.results.collect { result ->
+                when (result) {
+                    is RecordingResult.Saved -> eventChannel.trySend(
+                        MirrorViewerEvent.ShowRecordingSaved(result.displayName, result.uriString)
+                    )
+
+                    is RecordingResult.Failed -> eventChannel.trySend(
+                        MirrorViewerEvent.ShowMessage(
+                            R.string.viewer_recording_failed,
+                            result.reason
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    fun toggleRecording() {
+        val current = mutableState.value.recordingState
+        when (current) {
+            is RecordingState.Starting, is RecordingState.Recording -> controller.stopRecording()
+
+            RecordingState.Idle -> {
+                val started = controller.startRecording()
+                if (!started) {
+                    eventChannel.trySend(
+                        MirrorViewerEvent.ShowMessage(R.string.viewer_recording_unavailable)
+                    )
+                }
+            }
+
+            RecordingState.Finalizing -> Unit
+        }
+    }
+
+    fun cancelTimer() {
+        timerJob?.cancel()
+        timerJob = null
+    }
+
+    private fun applyRecordingState(state: RecordingState) {
+        when (state) {
+            is RecordingState.Recording -> {
+                val initialElapsed = (monotonicNowMs() - state.startedAtMs).coerceAtLeast(0L)
+                mutableState.update {
+                    it.copy(recordingState = state, recordingElapsedMs = initialElapsed)
+                }
+                startTicker(initialElapsed)
+            }
+
+            RecordingState.Starting -> {
+                cancelTimer()
+                mutableState.update { it.copy(recordingState = state, recordingElapsedMs = 0L) }
+            }
+
+            RecordingState.Finalizing, RecordingState.Idle -> {
+                cancelTimer()
+                mutableState.update { it.copy(recordingState = state, recordingElapsedMs = 0L) }
+            }
+        }
+    }
+
+    private fun startTicker(initialElapsedMs: Long) {
+        cancelTimer()
+        timerJob = scope.launch {
+            var elapsed = initialElapsedMs
+            while (true) {
+                delay(TICK_INTERVAL_MS)
+                elapsed += TICK_INTERVAL_MS
+                mutableState.update { it.copy(recordingElapsedMs = elapsed) }
+            }
+        }
+    }
+
+    private companion object {
+        const val TICK_INTERVAL_MS = 1_000L
     }
 }
 
