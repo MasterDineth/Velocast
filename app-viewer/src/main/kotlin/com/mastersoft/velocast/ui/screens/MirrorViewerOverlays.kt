@@ -72,8 +72,16 @@ internal fun MirrorStatusBanners(
 
     Column(
         modifier = modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(Spacing.xs)
     ) {
+        if (state.isRecordingActive) {
+            MirrorRecordingPill(
+                recordingState = state.recordingState,
+                elapsedMs = state.recordingElapsedMs,
+                onStop = { onSessionAction(MirrorSessionAction.StopRecording) }
+            )
+        }
         if (state.isScreenOff && !screenOffDismissed) {
             ScreenOffBanner(
                 onWake = { onSessionAction(MirrorSessionAction.Wake) },

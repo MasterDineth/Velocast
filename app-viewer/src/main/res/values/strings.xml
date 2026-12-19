@@ -333,6 +333,20 @@
     <string name="viewer_screenshot_saved">Screenshot saved to %1$s</string>
     <!-- Feedback shown when a screenshot fails; %1$s is the reason. -->
     <string name="viewer_screenshot_failed">Could not save screenshot: %1$s</string>
+    <!-- Snackbar shown when an MP4 screen recording finishes saving. -->
+    <string name="viewer_recording_saved">Saved recording to Movies/VeloCast</string>
+    <!-- Snackbar action button to open a saved MP4 screen recording. -->
+    <string name="viewer_recording_action_open">Open</string>
+    <!-- Snackbar shown when screen recording fails; %1$s is the reason. -->
+    <string name="viewer_recording_failed">Could not save recording: %1$s</string>
+    <!-- Snackbar shown when recording cannot start because no active stream is available. -->
+    <string name="viewer_recording_unavailable">Screen recording is unavailable right now.</string>
+    <!-- Snackbar shown when no app can open the saved MP4 recording. -->
+    <string name="viewer_recording_open_failed">No app found to open this recording.</string>
+    <!-- Accessibility description for the live recording timer pill; %1$s is formatted duration. -->
+    <string name="viewer_recording_pill_description">Recording %1$s. Tap to stop.</string>
+    <!-- Accessibility state description for the live recording timer pill. -->
+    <string name="viewer_recording_pill_state">Recording</string>
     <!-- Feedback shown when the local clipboard is empty on paste. -->
     <string name="viewer_clipboard_empty">Clipboard is empty.</string>
     <!-- Double-back confirmation prompt while mirroring. -->

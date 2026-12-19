@@ -1,7 +1,10 @@
 package com.mastersoft.velocast.ui.screens
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.SystemClock
 import android.view.SurfaceView
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -61,6 +64,7 @@ fun MirrorViewerScreen(
     onShowMessage: (String) -> Unit,
     onShowDiagnosticsCopied: () -> Unit,
     modifier: Modifier = Modifier,
+    onShowMessageWithAction: ((String, String, () -> Unit) -> Unit)? = null,
     nowMs: () -> Long = SystemClock::elapsedRealtime
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -70,9 +74,7 @@ fun MirrorViewerScreen(
     var surfaceViewRef by remember { mutableStateOf<SurfaceView?>(null) }
     val legacyPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) {
-        capturer.onLegacyStoragePermissionResult(viewModel::onScreenshotResult)
-    }
+    ) { capturer.onLegacyStoragePermissionResult(viewModel::onScreenshotResult) }
 
     DisposableEffect(capturer) { onDispose { capturer.dispose() } }
     DoubleBackHandler(
@@ -98,6 +100,7 @@ fun MirrorViewerScreen(
         onNavigateToSettings = onNavigateToSettings,
         onNavigateToAddDevice = onNavigateToAddDevice,
         onShowMessage = onShowMessage,
+        onShowMessageWithAction = onShowMessageWithAction,
         onShowDiagnosticsCopied = onShowDiagnosticsCopied
     )
 
@@ -137,6 +140,7 @@ private fun MirrorViewerEventsEffect(
     onNavigateToSettings: () -> Unit,
     onNavigateToAddDevice: (PairingOption) -> Unit,
     onShowMessage: (String) -> Unit,
+    onShowMessageWithAction: ((String, String, () -> Unit) -> Unit)?,
     onShowDiagnosticsCopied: () -> Unit
 ) {
     LaunchedEffect(viewModel) {
@@ -159,6 +163,21 @@ private fun MirrorViewerEventsEffect(
 
                 MirrorViewerEvent.RequestLegacyStoragePermission -> requestLegacyStoragePermission()
 
+                is MirrorViewerEvent.ShowRecordingSaved -> {
+                    val savedMsg = context.getString(R.string.viewer_recording_saved)
+                    val openLabel = context.getString(R.string.viewer_recording_action_open)
+                    val openFailedMsg = context.getString(R.string.viewer_recording_open_failed)
+                    if (onShowMessageWithAction != null && event.uriString.isNotBlank()) {
+                        onShowMessageWithAction(savedMsg, openLabel) {
+                            openSavedRecording(context, event.uriString) {
+                                onShowMessage(openFailedMsg)
+                            }
+                        }
+                    } else {
+                        onShowMessage(savedMsg)
+                    }
+                }
+
                 is MirrorViewerEvent.ShowMessage -> {
                     val text = event.arg?.let { context.getString(event.messageRes, it) }
                         ?: context.getString(event.messageRes)
@@ -168,6 +187,17 @@ private fun MirrorViewerEventsEffect(
                 MirrorViewerEvent.ShowDiagnosticsCopied -> onShowDiagnosticsCopied()
             }
         }
+    }
+}
+
+private fun openSavedRecording(context: Context, uriString: String, onOpenFailed: () -> Unit) {
+    val intent = Intent(Intent.ACTION_VIEW)
+        .setDataAndType(Uri.parse(uriString), "video/mp4")
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+    try {
+        context.startActivity(intent)
+    } catch (_: ActivityNotFoundException) {
+        onOpenFailed()
     }
 }
 
@@ -296,6 +326,7 @@ private fun MirrorControlsOverlay(
             visibleActions = state.visibleToolboxActions,
             enabledActions = state.visibleToolboxActions,
             isAudioMuted = state.isAudioMuted,
+            isRecording = state.isRecordingActive,
             showStatusDot = state.isStreaming,
             onDisconnect = { onSessionAction(MirrorSessionAction.Disconnect) }
         )

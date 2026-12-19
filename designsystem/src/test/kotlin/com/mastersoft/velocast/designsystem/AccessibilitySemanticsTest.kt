@@ -296,6 +296,49 @@ class AccessibilitySemanticsTest {
     }
 
     @Test
+    fun toolboxRecordActionExposesRecordingStateAndCollapsedHandleIndicator() {
+        var expanded by mutableStateOf(true)
+        var recording by mutableStateOf(false)
+        val clicked = mutableListOf<ToolboxAction>()
+
+        composeRule.setContent {
+            VeloCastTheme(reduceMotion = true) {
+                ToolboxSheet(
+                    expanded = expanded,
+                    onExpandedChange = { expanded = it },
+                    isRecording = recording,
+                    showStatusDot = true,
+                    onAction = { clicked += it },
+                    onDisconnect = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithContentDescription("Record screen").assertIsDisplayed()
+        composeRule.onNode(
+            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Not recording")
+        ).assertExists()
+        composeRule.onNodeWithContentDescription("Record screen").performClick()
+        assertEquals(listOf(ToolboxAction.Record), clicked)
+
+        recording = true
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription("Stop recording").assertIsDisplayed()
+        composeRule.onNode(
+            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Recording")
+        ).assertExists()
+
+        expanded = false
+        composeRule.waitForIdle()
+        composeRule.onNode(
+            SemanticsMatcher.expectValue(
+                SemanticsProperties.StateDescription,
+                "Collapsed, recording"
+            )
+        ).assertExists()
+    }
+
+    @Test
     fun dynamicColorDefaultsToEnabledAndFallsBackOnRobolectric() {
         var lightPrimary: androidx.compose.ui.graphics.Color? = null
         var darkPrimary: androidx.compose.ui.graphics.Color? = null
@@ -404,6 +447,10 @@ class AccessibilitySemanticsTest {
         },
         { Hud(latencyMs = 42, bitrateMbps = 12.0f, visible = true) },
         { ToolboxSheet(onAction = {}, expanded = false, showStatusDot = true) },
-        { ToolboxSheet(onAction = {}, onDisconnect = {}, onExpandedChange = {}) }
+        { ToolboxSheet(onAction = {}, expanded = false, isRecording = true, showStatusDot = true) },
+        {
+            ToolboxSheet(onAction = {
+            }, isRecording = true, onDisconnect = {}, onExpandedChange = {})
+        }
     )
 }

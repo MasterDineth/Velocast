@@ -1,12 +1,20 @@
 package com.mastersoft.velocast.ui.navigation
 
+import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import com.mastersoft.velocast.NoOpRecoveryTransferNotifier
 import com.mastersoft.velocast.R
 import com.mastersoft.velocast.RecoveryTransferNotifier
 import com.mastersoft.velocast.client.DeviceStore
 import com.mastersoft.velocast.designsystem.theme.VeloCastIcons
+import com.mastersoft.velocast.designsystem.theme.rememberVeloCastHaptics
 import com.mastersoft.velocast.launcher.adb.AdbDirectoryUsage
 import com.mastersoft.velocast.launcher.adb.AdbSyncPullResult
 import com.mastersoft.velocast.ui.viewmodel.DeviceDataBackupKind
@@ -147,4 +155,42 @@ private object NoOpFileRecoveryGateway : FileRecoveryGateway {
     override fun readSavedDestination(): Pair<String, String>? = null
 
     override fun saveDestination(treeUri: String, displayName: String) = Unit
+}
+
+internal suspend fun showViewerSnackbar(
+    hostState: SnackbarHostState,
+    message: String,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null
+) {
+    hostState.currentSnackbarData?.dismiss()
+    val result = hostState.showSnackbar(
+        message = message,
+        actionLabel = actionLabel,
+        withDismissAction = true
+    )
+    if (result == SnackbarResult.ActionPerformed) {
+        onAction?.invoke()
+    }
+}
+
+@Composable
+internal fun RootDevicesBackHandler(
+    enabled: Boolean,
+    nowMs: () -> Long,
+    onShowMessage: (String) -> Unit,
+    onExitApp: (() -> Unit)?
+) {
+    val exitHint = stringResource(R.string.viewer_back_again_to_exit)
+    val context = LocalContext.current
+    val haptics = rememberVeloCastHaptics()
+    val guard = remember(nowMs) { DoubleBackGuard(nowMs = nowMs) }
+    BackHandler(enabled = enabled) {
+        if (guard.onBackPressed()) {
+            onExitApp?.invoke() ?: context.findHostActivity()?.finish()
+        } else {
+            haptics.tick()
+            onShowMessage(exitHint)
+        }
+    }
 }

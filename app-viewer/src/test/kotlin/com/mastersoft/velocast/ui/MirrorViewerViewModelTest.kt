@@ -4,10 +4,13 @@ package com.mastersoft.velocast.ui
 
 import androidx.compose.ui.unit.IntOffset
 import com.mastersoft.velocast.HudBitrateUnit
+import com.mastersoft.velocast.R
 import com.mastersoft.velocast.client.AudioPlaybackStatus
 import com.mastersoft.velocast.client.ConnectionLaunchSource
 import com.mastersoft.velocast.client.CoordinatorState
 import com.mastersoft.velocast.client.InMemoryDeviceStore
+import com.mastersoft.velocast.client.RecordingResult
+import com.mastersoft.velocast.client.RecordingState
 import com.mastersoft.velocast.client.ServerEndpoint
 import com.mastersoft.velocast.client.SessionError
 import com.mastersoft.velocast.client.SessionMetricsSnapshot
@@ -488,5 +491,91 @@ class MirrorViewerViewModelTest {
                 secret.fill(0)
                 auth.close()
             }
+        }
+
+    @Test
+    fun `toolbox Record toggles recording and ticks live timer`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val device = sampleDevice(id = "dev-1")
+            val store = InMemoryDeviceStore().apply { upsert(device) }
+            val mirrorGateway = FakeViewerMirrorGateway()
+            val fakeMonoMs = 1_000L
+            val vm = MirrorViewerViewModel(
+                deviceId = device.id,
+                deviceStore = store,
+                mirrorGateway = mirrorGateway,
+                monotonicNowMs = { fakeMonoMs }
+            )
+            runCurrent()
+
+            assertFalse(vm.uiState.value.isRecordingActive)
+
+            vm.onToolboxAction(ToolboxAction.Record)
+            assertEquals(1, mirrorGateway.startRecordingCalls)
+            assertFalse(vm.uiState.value.isToolboxExpanded)
+
+            mirrorGateway.mutableRecordingState.value = RecordingState.Starting
+            runCurrent()
+            assertTrue(vm.uiState.value.isRecordingActive)
+            assertEquals(0L, vm.uiState.value.recordingElapsedMs)
+
+            mirrorGateway.mutableRecordingState.value = RecordingState.Recording(
+                startedAtMs = fakeMonoMs,
+                includesAudio = true
+            )
+            runCurrent()
+            advanceTimeBy(3_000L)
+            runCurrent()
+            assertEquals(3_000L, vm.uiState.value.recordingElapsedMs)
+
+            vm.onSessionAction(MirrorSessionAction.StopRecording)
+            vm.onToolboxAction(ToolboxAction.Record)
+            assertEquals(2, mirrorGateway.stopRecordingCalls)
+
+            mirrorGateway.mutableRecordingState.value = RecordingState.Idle
+            runCurrent()
+            assertFalse(vm.uiState.value.isRecordingActive)
+            assertEquals(0L, vm.uiState.value.recordingElapsedMs)
+        }
+
+    @Test
+    fun `recording results and unavailable start emit saved and error events`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val device = sampleDevice(id = "dev-1")
+            val store = InMemoryDeviceStore().apply { upsert(device) }
+            val mirrorGateway = FakeViewerMirrorGateway()
+            val vm = MirrorViewerViewModel(device.id, store, mirrorGateway)
+            runCurrent()
+
+            mirrorGateway.mutableRecordingResults.tryEmit(
+                RecordingResult.Saved(
+                    displayName = "VeloCast_20261218_120000.mp4",
+                    uriString = "content://media/external/video/media/99",
+                    durationMs = 3_000L,
+                    includesAudio = true
+                )
+            )
+            runCurrent()
+            assertEquals(
+                MirrorViewerEvent.ShowRecordingSaved(
+                    displayName = "VeloCast_20261218_120000.mp4",
+                    uriString = "content://media/external/video/media/99"
+                ),
+                vm.events.first()
+            )
+
+            mirrorGateway.mutableRecordingResults.tryEmit(RecordingResult.Failed("Storage full"))
+            runCurrent()
+            assertEquals(
+                MirrorViewerEvent.ShowMessage(R.string.viewer_recording_failed, "Storage full"),
+                vm.events.first()
+            )
+
+            mirrorGateway.startRecordingReturnValue = false
+            vm.onToolboxAction(ToolboxAction.Record)
+            assertEquals(
+                MirrorViewerEvent.ShowMessage(R.string.viewer_recording_unavailable),
+                vm.events.first()
+            )
         }
 }

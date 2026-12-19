@@ -40,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -78,6 +79,8 @@ private const val DISABLED_ALPHA = 0.38f
 private const val DIVIDER_ALPHA = 0.16f
 private const val DISCONNECT_CONTAINER_ALPHA = 0.28f
 private const val DISCONNECT_CONTENT_TINT_WEIGHT = 0.35f
+private const val RECORDING_CONTAINER_ALPHA = 0.32f
+private const val RECORDING_CONTENT_TINT_WEIGHT = 0.35f
 private const val MUTED_CONTAINER_ALPHA = 0.36f
 private const val TRANSITION_INITIAL_SCALE = 0.92f
 private const val TWO_COLUMNS = 2
@@ -106,6 +109,7 @@ fun ToolboxSheet(
     visibleActions: Set<ToolboxAction> = ToolboxAction.entries.toSet(),
     enabledActions: Set<ToolboxAction> = visibleActions,
     isAudioMuted: Boolean = false,
+    isRecording: Boolean = false,
     showStatusDot: Boolean = false,
     onDisconnect: (() -> Unit)? = null
 ) {
@@ -135,6 +139,7 @@ fun ToolboxSheet(
             visibleActions = visibleActions,
             enabledActions = enabledActions,
             isAudioMuted = isAudioMuted,
+            isRecording = isRecording,
             showStatusDot = showStatusDot,
             onAction = { action ->
                 haptics.tick()
@@ -165,6 +170,7 @@ private fun ToolboxAnimatedDock(
     visibleActions: Set<ToolboxAction>,
     enabledActions: Set<ToolboxAction>,
     isAudioMuted: Boolean,
+    isRecording: Boolean,
     showStatusDot: Boolean,
     onAction: (ToolboxAction) -> Unit,
     onDisconnect: (() -> Unit)?,
@@ -181,6 +187,7 @@ private fun ToolboxAnimatedDock(
                 visibleActions = visibleActions,
                 enabledActions = enabledActions,
                 isAudioMuted = isAudioMuted,
+                isRecording = isRecording,
                 onAction = onAction,
                 onDisconnect = onDisconnect,
                 onCollapse = onExpandedChange?.let { cb -> { cb(false) } }
@@ -188,6 +195,7 @@ private fun ToolboxAnimatedDock(
         } else {
             ToolboxCollapsedHandle(
                 showStatusDot = showStatusDot,
+                isRecording = isRecording,
                 onClick = { onExpandedChange?.invoke(true) }
             )
         }
@@ -195,9 +203,19 @@ private fun ToolboxAnimatedDock(
 }
 
 @Composable
-private fun ToolboxCollapsedHandle(showStatusDot: Boolean, onClick: () -> Unit) {
+private fun ToolboxCollapsedHandle(
+    showStatusDot: Boolean,
+    isRecording: Boolean,
+    onClick: () -> Unit
+) {
     val toggleLabel = stringResource(R.string.vc_toolbox_toggle_description)
-    val collapsedState = stringResource(R.string.vc_toolbox_handle_state_collapsed)
+    val collapsedState = stringResource(
+        if (isRecording) {
+            R.string.vc_toolbox_handle_state_recording
+        } else {
+            R.string.vc_toolbox_handle_state_collapsed
+        }
+    )
     Surface(
         onClick = onClick,
         modifier = Modifier
@@ -222,14 +240,19 @@ private fun ToolboxCollapsedHandle(showStatusDot: Boolean, onClick: () -> Unit) 
                 contentDescription = null,
                 modifier = Modifier.size(ToolboxIconSize)
             )
-            if (showStatusDot) {
+            if (isRecording || showStatusDot) {
+                val dotColor = if (isRecording) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    VeloCastTheme.colors.success
+                }
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(top = ToolboxStatusDotInset, end = ToolboxStatusDotInset)
                         .size(ToolboxStatusDotSize)
                         .clip(CircleShape)
-                        .background(VeloCastTheme.colors.success)
+                        .background(dotColor)
                 )
             }
         }
@@ -241,6 +264,7 @@ private fun ToolboxExpandedPopover(
     visibleActions: Set<ToolboxAction>,
     enabledActions: Set<ToolboxAction>,
     isAudioMuted: Boolean,
+    isRecording: Boolean,
     onAction: (ToolboxAction) -> Unit,
     onDisconnect: (() -> Unit)?,
     onCollapse: (() -> Unit)?
@@ -271,7 +295,7 @@ private fun ToolboxExpandedPopover(
             verticalArrangement = Arrangement.spacedBy(Spacing.xs)
         ) {
             if (primary.isNotEmpty()) {
-                ToolboxActionGrid(primary, enabledActions, isAudioMuted, onAction)
+                ToolboxActionGrid(primary, enabledActions, isAudioMuted, isRecording, onAction)
             }
             if (primary.isNotEmpty() && utilities.isNotEmpty()) {
                 HorizontalDivider(
@@ -279,7 +303,7 @@ private fun ToolboxExpandedPopover(
                 )
             }
             if (utilities.isNotEmpty()) {
-                ToolboxActionGrid(utilities, enabledActions, isAudioMuted, onAction)
+                ToolboxActionGrid(utilities, enabledActions, isAudioMuted, isRecording, onAction)
             }
             if (onDisconnect != null || onCollapse != null) {
                 ToolboxFooterRow(onDisconnect = onDisconnect, onCollapse = onCollapse)
@@ -293,6 +317,7 @@ private fun ToolboxActionGrid(
     actions: List<ToolboxAction>,
     enabledActions: Set<ToolboxAction>,
     isAudioMuted: Boolean,
+    isRecording: Boolean,
     onAction: (ToolboxAction) -> Unit
 ) {
     val largeFont = LocalDensity.current.fontScale >= LARGE_FONT_SCALE_THRESHOLD
@@ -312,6 +337,7 @@ private fun ToolboxActionGrid(
                         action = action,
                         enabled = action in enabledActions,
                         isAudioMuted = isAudioMuted,
+                        isRecording = isRecording,
                         onClick = { onAction(action) },
                         modifier = Modifier.weight(1f)
                     )
@@ -326,33 +352,22 @@ private fun ToolboxActionTile(
     action: ToolboxAction,
     enabled: Boolean,
     isAudioMuted: Boolean,
+    isRecording: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val spec = toolboxActionSpec(action, isAudioMuted)
+    val spec = toolboxActionSpec(action, isAudioMuted, isRecording)
     val fullLabel = stringResource(spec.labelRes)
     val shortLabel = stringResource(spec.shortLabelRes)
-    val stateDesc = if (action == ToolboxAction.AudioMute) {
-        stringResource(
-            if (isAudioMuted) {
-                R.string.vc_toolbox_audio_state_muted
-            } else {
-                R.string.vc_toolbox_audio_state_unmuted
-            }
-        )
-    } else {
-        null
+    val stateDesc = toolboxActionStateDescriptionRes(action, isAudioMuted, isRecording)?.let {
+        stringResource(it)
     }
-    val containerColor = if (action == ToolboxAction.AudioMute && enabled && isAudioMuted) {
-        MaterialTheme.colorScheme.secondaryContainer.copy(alpha = MUTED_CONTAINER_ALPHA)
-    } else {
-        VeloCastTheme.colors.onHudScrim.copy(alpha = TILE_SURFACE_ALPHA)
-    }
-    val contentColor = if (enabled) {
-        VeloCastTheme.colors.onHudScrim
-    } else {
-        VeloCastTheme.colors.onHudScrim.copy(alpha = DISABLED_ALPHA)
-    }
+    val (containerColor, contentColor) = toolboxActionColors(
+        action = action,
+        enabled = enabled,
+        isAudioMuted = isAudioMuted,
+        isRecording = isRecording
+    )
 
     Surface(
         onClick = onClick,
@@ -388,6 +403,36 @@ private fun ToolboxActionTile(
             )
         }
     }
+}
+
+@Composable
+private fun toolboxActionColors(
+    action: ToolboxAction,
+    enabled: Boolean,
+    isAudioMuted: Boolean,
+    isRecording: Boolean
+): Pair<Color, Color> {
+    val containerColor = when {
+        action == ToolboxAction.Record && enabled && isRecording ->
+            MaterialTheme.colorScheme.error.copy(alpha = RECORDING_CONTAINER_ALPHA)
+
+        action == ToolboxAction.AudioMute && enabled && isAudioMuted ->
+            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = MUTED_CONTAINER_ALPHA)
+
+        else -> VeloCastTheme.colors.onHudScrim.copy(alpha = TILE_SURFACE_ALPHA)
+    }
+    val contentColor = when {
+        !enabled -> VeloCastTheme.colors.onHudScrim.copy(alpha = DISABLED_ALPHA)
+
+        action == ToolboxAction.Record && isRecording -> lerp(
+            VeloCastTheme.colors.onHudScrim,
+            MaterialTheme.colorScheme.error,
+            RECORDING_CONTENT_TINT_WEIGHT
+        )
+
+        else -> VeloCastTheme.colors.onHudScrim
+    }
+    return containerColor to contentColor
 }
 
 @Composable

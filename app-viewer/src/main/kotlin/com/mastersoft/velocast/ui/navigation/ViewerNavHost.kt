@@ -1,7 +1,6 @@
 package com.mastersoft.velocast.ui.navigation
 
 import android.os.SystemClock
-import androidx.activity.compose.BackHandler
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.windowsizeclass.WindowSizeClass
 import androidx.compose.runtime.Composable
@@ -28,7 +27,6 @@ import com.mastersoft.velocast.R
 import com.mastersoft.velocast.SESSION_THUMB_CACHE_DIR
 import com.mastersoft.velocast.client.CoordinatorState
 import com.mastersoft.velocast.designsystem.theme.VeloCastTheme
-import com.mastersoft.velocast.designsystem.theme.rememberVeloCastHaptics
 import com.mastersoft.velocast.ui.screens.AddDeviceScreen
 import com.mastersoft.velocast.ui.screens.ConnectingScreen
 import com.mastersoft.velocast.ui.screens.DeviceDetailsScreen
@@ -79,15 +77,11 @@ fun ViewerNavHost(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val copiedMessage = stringResource(R.string.diagnostics_copied_feedback)
-    val exitHint = stringResource(R.string.viewer_back_again_to_exit)
-    val context = LocalContext.current
-    val haptics = rememberVeloCastHaptics()
-    val rootBackGuard = remember(nowMs) { DoubleBackGuard(nowMs = nowMs) }
     val showMessage: (String) -> Unit = { msg ->
-        scope.launch {
-            snackbarHostState.currentSnackbarData?.dismiss()
-            snackbarHostState.showSnackbar(message = msg, withDismissAction = true)
-        }
+        scope.launch { showViewerSnackbar(snackbarHostState, msg) }
+    }
+    val showMessageWithAction: (String, String, () -> Unit) -> Unit = { msg, action, onAction ->
+        scope.launch { showViewerSnackbar(snackbarHostState, msg, action, onAction) }
     }
     val notifyDiagnosticsCopied: () -> Unit = {
         dependencies.sessionGateway.copyDiagnostics()
@@ -96,14 +90,12 @@ fun ViewerNavHost(
 
     val isAtRootDevices = destination?.hasRoute<DevicesRoute>() == true &&
         navController.previousBackStackEntry == null
-    BackHandler(enabled = isAtRootDevices) {
-        if (rootBackGuard.onBackPressed()) {
-            onExitApp?.invoke() ?: context.findHostActivity()?.finish()
-        } else {
-            haptics.tick()
-            showMessage(exitHint)
-        }
-    }
+    RootDevicesBackHandler(
+        enabled = isAtRootDevices,
+        nowMs = nowMs,
+        onShowMessage = showMessage,
+        onExitApp = onExitApp
+    )
 
     ViewerAdaptiveScaffold(
         destination = destination,
@@ -125,6 +117,7 @@ fun ViewerNavHost(
             openFileRecoveryNonce = openFileRecoveryNonce,
             fileRecoveryEnabled = fileRecoveryEnabled,
             onShowMessage = showMessage,
+            onShowMessageWithAction = showMessageWithAction,
             onNotifyDiagnosticsCopied = notifyDiagnosticsCopied
         )
     }
@@ -161,6 +154,7 @@ private fun ViewerNavGraph(
     openFileRecoveryNonce: Int,
     fileRecoveryEnabled: Boolean,
     onShowMessage: (String) -> Unit,
+    onShowMessageWithAction: (String, String, () -> Unit) -> Unit,
     onNotifyDiagnosticsCopied: () -> Unit
 ) {
     RecoveryDeepLinkEffect(openFileRecoveryNonce, navController, fileRecoveryEnabled)
@@ -205,6 +199,7 @@ private fun ViewerNavGraph(
             navController = navController,
             dependencies = dependencies,
             onShowMessage = onShowMessage,
+            onShowMessageWithAction = onShowMessageWithAction,
             onNotifyDiagnosticsCopied = onNotifyDiagnosticsCopied
         )
         fileRecoveryDestination(
@@ -356,6 +351,7 @@ private fun NavGraphBuilder.connectingAndViewerDestinations(
     navController: NavHostController,
     dependencies: ViewerAppDependencies,
     onShowMessage: (String) -> Unit,
+    onShowMessageWithAction: (String, String, () -> Unit) -> Unit,
     onNotifyDiagnosticsCopied: () -> Unit
 ) {
     composable<ConnectingRoute> { entry ->
@@ -408,7 +404,8 @@ private fun NavGraphBuilder.connectingAndViewerDestinations(
                 navController.navigate(AddDeviceRoute(option.name))
             },
             onShowMessage = onShowMessage,
-            onShowDiagnosticsCopied = onNotifyDiagnosticsCopied
+            onShowDiagnosticsCopied = onNotifyDiagnosticsCopied,
+            onShowMessageWithAction = onShowMessageWithAction
         )
     }
 }

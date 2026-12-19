@@ -11,6 +11,8 @@ import com.mastersoft.velocast.client.CoordinatorState
 import com.mastersoft.velocast.client.Device
 import com.mastersoft.velocast.client.InMemoryUnlockPinStore
 import com.mastersoft.velocast.client.LaunchMethod
+import com.mastersoft.velocast.client.RecordingResult
+import com.mastersoft.velocast.client.RecordingState
 import com.mastersoft.velocast.client.SessionMetricsSnapshot
 import com.mastersoft.velocast.client.TouchPipeline
 import com.mastersoft.velocast.client.UnlockPinStore
@@ -24,6 +26,7 @@ import com.mastersoft.velocast.launcher.adb.PrepareStepResult
 import com.mastersoft.velocast.launcher.adb.PrepareStepStatus
 import com.mastersoft.velocast.protocol.DeviceAction
 import com.mastersoft.velocast.ui.viewmodel.FeatureFlagController
+import com.mastersoft.velocast.ui.viewmodel.MirrorRecordingController
 import com.mastersoft.velocast.ui.viewmodel.OnboardingGateway
 import com.mastersoft.velocast.ui.viewmodel.SettingsTelemetryUi
 import com.mastersoft.velocast.ui.viewmodel.ToolboxCustomizationController
@@ -36,6 +39,8 @@ import com.mastersoft.velocast.ui.viewmodel.ViewerSettingsGateway
 import com.mastersoft.velocast.ui.viewmodel.ViewerSettingsPrefs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.TestDispatcher
@@ -196,6 +201,25 @@ class FakeViewerMirrorGateway(
 
     override val onToggleAudioMute: () -> Unit = {
         audioMuteToggleCount++
+    }
+
+    val mutableRecordingState = MutableStateFlow<RecordingState>(RecordingState.Idle)
+    val mutableRecordingResults = MutableSharedFlow<RecordingResult>(extraBufferCapacity = 8)
+    var startRecordingCalls = 0
+    var stopRecordingCalls = 0
+    var startRecordingReturnValue = true
+
+    override val recording: MirrorRecordingController = object : MirrorRecordingController {
+        override val state: StateFlow<RecordingState> = mutableRecordingState
+        override val results: Flow<RecordingResult> = mutableRecordingResults
+        override fun startRecording(): Boolean {
+            startRecordingCalls += 1
+            return startRecordingReturnValue
+        }
+
+        override fun stopRecording() {
+            stopRecordingCalls += 1
+        }
     }
 }
 

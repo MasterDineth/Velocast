@@ -17,6 +17,7 @@ import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
@@ -77,6 +78,11 @@ class ClientMediaSession(
         }
     )
 
+    val recorder: SessionRecorder = SessionRecorder(
+        clock = clock,
+        onRequestKeyframe = { reason -> requestKeyframe(reason) }
+    )
+
     @Volatile
     private var sessionEngineRef: SessionEngine? = null
 
@@ -102,23 +108,28 @@ class ClientMediaSession(
         override fun onVideoSize(videoSize: VideoSize) {
             viewportMapper.updateVideoSize(videoSize)
             decoder.onVideoSize(videoSize)
+            recorder.onVideoSize(videoSize.streamWidth, videoSize.streamHeight)
             onVideoSizeChanged(videoSize.streamWidth, videoSize.streamHeight)
         }
 
         override fun onCodecConfig(config: CodecConfig, flags: Int) {
             decoder.onCodecConfig(config, flags)
+            recorder.onCodecConfig(config)
         }
 
         override fun onVideoFrame(frame: ReceivedFrame) {
             metrics.recordVideoFrameReceived(frame.payloadLength)
+            recorder.onVideoFrame(frame)
             frameQueue.enqueue(frame)
         }
 
         override fun onAudioConfig(config: AudioConfig, flags: Int) {
+            recorder.onAudioConfig(config)
             audioPlayer.onAudioConfig(config)
         }
 
         override fun onAudioFrame(frame: ReceivedFrame) {
+            recorder.onAudioFrame(frame)
             audioPlayer.onAudioFrame(frame)
         }
 
@@ -127,6 +138,7 @@ class ClientMediaSession(
                 metrics.recordQueueDrop(status.value.toLong())
                 frameQueue.notifyExternalDropOrReset(sendKeyframeRequest = true)
             } else if (status.kind == StatusKind.DEGRADED && status.detail.trim() == "audio") {
+                recorder.setAudioForwardingActive(false)
                 audioPlayer.onAudioUnavailable()
             }
         }
@@ -148,10 +160,13 @@ class ClientMediaSession(
         }
 
         override fun onSessionNegotiated(negotiatedFeatures: Int) {
-            audioPlayer.onSessionNegotiated((negotiatedFeatures and Features.AUDIO_OPUS) != 0)
+            val audioEnabled = (negotiatedFeatures and Features.AUDIO_OPUS) != 0
+            audioPlayer.onSessionNegotiated(audioEnabled)
+            recorder.setAudioForwardingActive(audioEnabled)
         }
 
         override suspend fun onBeforePause() {
+            recorder.stopRecording().await()
             touchPipeline.flushCancelOnPauseOrDisconnect()
             frameQueue.clear(requestKeyframeAfter = false)
             audioPlayer.setPaused(true)
@@ -162,10 +177,12 @@ class ClientMediaSession(
         }
 
         override suspend fun onBeforeDisconnect() {
+            recorder.stopRecording().await()
             touchPipeline.flushCancelOnPauseOrDisconnect()
         }
 
         override fun onConnectionLost() {
+            recorder.onSessionDisconnected()
             touchPipeline.resetOnTransportLost()
             frameQueue.clear(requestKeyframeAfter = false)
             audioPlayer.reset()
@@ -174,6 +191,7 @@ class ClientMediaSession(
         }
 
         override fun onSessionEnded() {
+            recorder.onSessionDisconnected()
             touchPipeline.resetOnTransportLost()
             frameQueue.clear(requestKeyframeAfter = false)
             audioPlayer.reset()
@@ -201,6 +219,8 @@ class ClientMediaSession(
     val metricsState: StateFlow<SessionMetricsSnapshot> = metrics.state
     val audioStatus: StateFlow<AudioPlaybackStatus> = audioPlayer.status
     val isAudioMuted: StateFlow<Boolean> = audioPlayer.isMuted
+    val recordingState: StateFlow<RecordingState> = recorder.state
+    val recordingResults: SharedFlow<RecordingResult> = recorder.results
 
     init {
         sessionEngineRef = sessionEngine
@@ -315,6 +335,7 @@ class ClientMediaSession(
     }
 
     fun close() {
+        recorder.close()
         sessionEngine.close()
         touchPipeline.close()
         audioPlayer.close()
@@ -334,4 +355,13 @@ fun ClientMediaSession.setAudioMuted(muted: Boolean) {
 /** Toggles forwarded audio mute state on [ClientMediaSession] (`S18B`). */
 fun ClientMediaSession.toggleAudioMute() {
     audioPlayer.toggleMute()
+}
+
+/** Starts zero-reencode MP4 screen recording to [outputTarget] (`S18C`). */
+fun ClientMediaSession.startRecording(outputTarget: RecordingOutputTarget): Boolean =
+    recorder.startRecording(outputTarget)
+
+/** Stops and finalizes the active screen recording, if any (`S18C`). */
+fun ClientMediaSession.stopRecording() {
+    recorder.stopRecording()
 }
